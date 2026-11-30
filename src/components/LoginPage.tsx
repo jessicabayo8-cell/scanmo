@@ -1,4 +1,17 @@
-import { AlertCircle, CheckCircle2, Lock, Mail, ScanLine, User, UserPlus } from 'lucide-react';
+import {
+  AlertCircle,
+  Camera,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  FileSpreadsheet,
+  Lock,
+  Mail,
+  Printer,
+  ScanLine,
+  User,
+  UserPlus,
+} from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { DEPARTMENT_OPTIONS, GRADE_LEVEL_OPTIONS, TeacherAccount } from '../config/accounts';
 
@@ -8,11 +21,24 @@ interface LoginPageProps {
   onLoginSuccess: (user: PublicUser) => void;
 }
 
+async function parseApiResponse<T>(res: Response): Promise<T & { error?: string }> {
+  const raw = await res.text();
+  if (!raw) return {} as T & { error?: string };
+  try {
+    return JSON.parse(raw) as T & { error?: string };
+  } catch {
+    return {
+      error: `Server returned HTTP ${res.status} (${res.statusText || 'Unexpected response'}).`,
+    } as T & { error?: string };
+  }
+}
+
 export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [department, setDepartment] = useState('');
   const [gradeLevel, setGradeLevel] = useState('');
@@ -62,7 +88,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: normalizedEmail, password }),
         });
-        const data = (await res.json()) as { user?: PublicUser; error?: string };
+        const data = await parseApiResponse<{ user?: PublicUser }>(res);
         if (!res.ok || !data.user) {
           setError(data.error || 'Invalid email/username or password.');
           return;
@@ -83,7 +109,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           gradeLevel,
         }),
       });
-      const data = (await res.json()) as { user?: PublicUser; error?: string };
+      const data = await parseApiResponse<{ user?: PublicUser }>(res);
       if (!res.ok) {
         setError(data.error || 'Could not create account.');
         return;
@@ -96,7 +122,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       setPassword('');
       setConfirmPassword('');
     } catch {
-      setError('Cannot reach the ScanMO server. Make sure the server is running.');
+      setError('Cannot reach the ScanMO server. Please check your internet connection and try again.');
     } finally {
       setSubmitting(false);
     }
@@ -116,10 +142,10 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <div className="login-topbar-actions">
             <button
               type="button"
-              className={`btn btn-sm ${mode === 'login' ? 'btn-primary' : 'btn-secondary'}`}
+              className={`login-mode-pill ${mode === 'login' ? 'active' : ''}`}
               onClick={() => {
                 setMode('login');
                 setError(null);
@@ -129,7 +155,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             </button>
             <button
               type="button"
-              className={`btn btn-sm ${mode === 'signup' ? 'btn-primary' : 'btn-secondary'}`}
+              className={`login-mode-pill ${mode === 'signup' ? 'active' : ''}`}
               onClick={() => {
                 setMode('signup');
                 setError(null);
@@ -143,198 +169,262 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       </header>
 
       <main className="login-main">
-        <div className="login-card">
-          <h1 className="login-heading">
-            {mode === 'login' ? 'Teacher Login to ScanMO' : 'Create Teacher Account'}
-          </h1>
-          <p className="login-sub">
-            {mode === 'login'
-              ? 'Sign in with your ScanMO account to access quizzes, classes, and the live camera scanner.'
-              : 'Create your teacher account. Once created, you can log in from any device on your network.'}
-          </p>
+        <div className="login-split-container">
+          {/* Left Hero Showcase */}
+          <section className="login-hero-panel" aria-label="ScanMO Overview">
+            <div className="login-hero-glow" aria-hidden="true" />
+            <div className="login-hero-inner">
+              <span className="login-hero-badge">
+                <ScanLine size={14} />
+                Classroom OMR System
+              </span>
+              <h2 className="login-hero-title">
+                Check answer sheets in seconds, not hours.
+              </h2>
+              <p className="login-hero-desc">
+                Print 20, 25, or 50-item sheets, scan papers live with your phone or laptop camera,
+                and review class scores automatically.
+              </p>
 
-          {error && (
-            <div
-              className="alert-box"
-              style={{
-                background: 'var(--red-bg)',
-                color: 'var(--red-text)',
-                border: '1px solid var(--red-border)',
-              }}
-            >
-              <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {notice && (
-            <div
-              className="alert-box"
-              style={{
-                background: 'var(--green-bg)',
-                color: 'var(--green-text)',
-                border: '1px solid var(--green-border)',
-              }}
-            >
-              <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>{notice}</span>
-            </div>
-          )}
-
-          <form onSubmit={(e) => void handleSubmit(e)}>
-            {mode === 'signup' && (
-              <>
-                <div className="field">
-                  <label htmlFor="login-fullname">Full Name</label>
-                  <div className="input-icon-wrap">
-                    <User size={16} />
-                    <input
-                      id="login-fullname"
-                      className="input"
-                      type="text"
-                      placeholder="e.g. Dela Cruz, Juan"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      required
-                    />
+              <div className="login-feature-list">
+                <div className="login-feature-item">
+                  <div className="login-feature-icon">
+                    <Camera size={18} />
+                  </div>
+                  <div>
+                    <div className="login-feature-title">Live Camera Check</div>
+                    <div className="login-feature-sub">Fast &amp; accurate bubble detection</div>
                   </div>
                 </div>
 
-                <div className="two-col-grid">
-                  <div className="field">
-                    <label htmlFor="login-department">Department</label>
-                    <select
-                      id="login-department"
-                      className="input"
-                      value={department}
-                      onChange={(e) => setDepartment(e.target.value)}
-                      required
-                    >
-                      <option value="">Select department…</option>
-                      {DEPARTMENT_OPTIONS.map((dept) => (
-                        <option key={dept} value={dept}>
-                          {dept}
-                        </option>
-                      ))}
-                    </select>
+                <div className="login-feature-item">
+                  <div className="login-feature-icon">
+                    <Printer size={18} />
                   </div>
-
-                  <div className="field">
-                    <label htmlFor="login-grade">Grade Level</label>
-                    <select
-                      id="login-grade"
-                      className="input"
-                      value={gradeLevel}
-                      onChange={(e) => setGradeLevel(e.target.value)}
-                      required
-                    >
-                      <option value="">Select grade…</option>
-                      {GRADE_LEVEL_OPTIONS.map((gl) => (
-                        <option key={gl} value={gl}>
-                          {gl}
-                        </option>
-                      ))}
-                    </select>
+                  <div>
+                    <div className="login-feature-title">Flexible Answer Sheets</div>
+                    <div className="login-feature-sub">Multiple Choice, True/False &amp; Matching</div>
                   </div>
                 </div>
-              </>
+
+                <div className="login-feature-item">
+                  <div className="login-feature-icon">
+                    <FileSpreadsheet size={18} />
+                  </div>
+                  <div>
+                    <div className="login-feature-title">Instant Class Reports</div>
+                    <div className="login-feature-sub">Item analysis &amp; score exports</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Right Auth Card */}
+          <div className="login-card">
+            <div className="login-card-header">
+              <h1 className="login-heading">
+                {mode === 'login' ? 'Welcome back, Teacher' : 'Create Teacher Account'}
+              </h1>
+              <p className="login-sub">
+                {mode === 'login'
+                  ? 'Sign in with your ScanMO account to access your quizzes, classes, and scanner.'
+                  : 'Fill in your details below. Your account will sync across all your devices.'}
+              </p>
+            </div>
+
+            {error && (
+              <div
+                className="alert-box"
+                style={{
+                  background: 'var(--red-bg)',
+                  color: 'var(--red-text)',
+                  border: '1px solid var(--red-border)',
+                  marginBottom: '1rem',
+                }}
+              >
+                <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>{error}</span>
+              </div>
             )}
 
-            <div className="field">
-              <label htmlFor="login-email">Email / Username</label>
-              <div className="input-icon-wrap">
-                <Mail size={16} />
-                <input
-                  id="login-email"
-                  className="input"
-                  type="text"
-                  autoComplete="username"
-                  placeholder="Email or assigned username"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
+            {notice && (
+              <div
+                className="alert-box"
+                style={{
+                  background: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                  border: '1px solid var(--accent-border)',
+                  marginBottom: '1rem',
+                }}
+              >
+                <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>{notice}</span>
               </div>
-            </div>
+            )}
 
-            <div className="field">
-              <label htmlFor="login-password">Password</label>
-              <div className="input-icon-wrap">
-                <Lock size={16} />
-                <input
-                  id="login-password"
-                  className="input"
-                  type="password"
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-            </div>
+            <form onSubmit={(e) => void handleSubmit(e)}>
+              {mode === 'signup' && (
+                <>
+                  <div className="field">
+                    <label htmlFor="login-fullname">Full Name</label>
+                    <div className="input-icon-wrap">
+                      <User size={17} />
+                      <input
+                        id="login-fullname"
+                        className="input"
+                        type="text"
+                        placeholder="e.g. Dela Cruz, Juan"
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
 
-            {mode === 'signup' && (
+                  <div className="two-col-grid">
+                    <div className="field">
+                      <label htmlFor="login-department">Department</label>
+                      <select
+                        id="login-department"
+                        className="input"
+                        value={department}
+                        onChange={(e) => setDepartment(e.target.value)}
+                        required
+                      >
+                        <option value="">Select department…</option>
+                        {DEPARTMENT_OPTIONS.map((dept) => (
+                          <option key={dept} value={dept}>
+                            {dept}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="field">
+                      <label htmlFor="login-grade">Grade Level</label>
+                      <select
+                        id="login-grade"
+                        className="input"
+                        value={gradeLevel}
+                        onChange={(e) => setGradeLevel(e.target.value)}
+                        required
+                      >
+                        <option value="">Select grade…</option>
+                        {GRADE_LEVEL_OPTIONS.map((gl) => (
+                          <option key={gl} value={gl}>
+                            {gl}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </>
+              )}
+
               <div className="field">
-                <label htmlFor="login-confirm">Confirm Password</label>
+                <label htmlFor="login-email">Email / Username</label>
                 <div className="input-icon-wrap">
-                  <Lock size={16} />
+                  <Mail size={17} />
                   <input
-                    id="login-confirm"
+                    id="login-email"
                     className="input"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="Re-enter password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    type="text"
+                    autoComplete="username"
+                    placeholder="Email or assigned username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     required
                   />
                 </div>
               </div>
-            )}
 
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={submitting}
-              style={{ width: '100%', minHeight: 42, marginTop: '0.25rem' }}
-            >
-              {mode === 'login' ? (
-                <span>{submitting ? 'Signing in…' : 'Login'}</span>
-              ) : (
-                <>
-                  <UserPlus size={16} />
-                  <span>{submitting ? 'Creating Account…' : 'Create Account'}</span>
-                </>
+              <div className="field">
+                <label htmlFor="login-password">Password</label>
+                <div className="input-icon-wrap input-password-wrap">
+                  <Lock size={17} />
+                  <input
+                    id="login-password"
+                    className="input"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle-btn"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+              </div>
+
+              {mode === 'signup' && (
+                <div className="field">
+                  <label htmlFor="login-confirm">Confirm Password</label>
+                  <div className="input-icon-wrap">
+                    <Lock size={17} />
+                    <input
+                      id="login-confirm"
+                      className="input"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="Re-enter password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
               )}
-            </button>
-          </form>
 
-          <div className="login-switch">
-            {mode === 'login' ? (
               <button
-                type="button"
-                className="link-btn"
-                onClick={() => {
-                  setMode('signup');
-                  setError(null);
-                  setNotice(null);
-                }}
+                type="submit"
+                className="btn btn-primary login-submit-btn"
+                disabled={submitting}
               >
-                Need to create a new account? Click here.
+                {mode === 'login' ? (
+                  <span>{submitting ? 'Signing in…' : 'Sign In to ScanMO'}</span>
+                ) : (
+                  <>
+                    <UserPlus size={18} />
+                    <span>{submitting ? 'Creating Account…' : 'Create Teacher Account'}</span>
+                  </>
+                )}
               </button>
-            ) : (
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => {
-                  setMode('login');
-                  setError(null);
-                }}
-              >
-                Already have an account? Back to Login.
-              </button>
-            )}
+            </form>
+
+            <div className="login-switch">
+              {mode === 'login' ? (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => {
+                    setMode('signup');
+                    setError(null);
+                    setNotice(null);
+                  }}
+                >
+                  Don&apos;t have an account yet? Create one here.
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => {
+                    setMode('login');
+                    setError(null);
+                  }}
+                >
+                  Already have an account? Back to Login.
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </main>
