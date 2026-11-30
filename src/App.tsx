@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AboutPage } from './components/AboutPage';
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { ClassesView } from './components/ClassesView';
 import { FullScreenScanner } from './components/FullScreenScanner';
@@ -420,6 +421,9 @@ export function App() {
         {activeTab === 'account' && (
           <MyAccount currentUser={currentUser} onLogout={() => setCurrentUser(null)} />
         )}
+
+        {/* ── ABOUT TAB ── */}
+        {activeTab === 'about' && <AboutPage />}
       </main>
     </div>
   );

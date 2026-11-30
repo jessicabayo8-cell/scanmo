@@ -25,7 +25,7 @@ export const QUESTION_COUNT_OPTIONS: readonly QuestionCount[] = [20, 25, 50] as 
 
 export type AnswerKey = Record<number, AnswerOption | null>;
 
-export type NavTab = 'home' | 'quizzes' | 'classes' | 'students' | 'sheets' | 'account';
+export type NavTab = 'home' | 'quizzes' | 'classes' | 'students' | 'sheets' | 'account' | 'about';
 
 export type MarkStatus = 'correct' | 'incorrect' | 'blank' | 'ambiguous';
 

@@ -293,6 +293,10 @@ export function HomeDashboard({
                 <span>View Class Reports</span>
                 <ArrowRight size={15} />
               </button>
+              <button type="button" className="home-aside-link" onClick={() => onSelectTab('about')}>
+                <span>About ScanMO &amp; Developer</span>
+                <ArrowRight size={15} />
+              </button>
             </div>
           </div>
         </aside>

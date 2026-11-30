@@ -4,6 +4,7 @@ import {
   ClipboardList,
   FolderOpen,
   Home,
+  Info,
   LogOut,
   Printer,
   ScanLine,
@@ -126,6 +127,15 @@ export function HeaderNav({
               <Printer size={16} />
               <span className="nav-label">Sheets</span>
             </button>
+
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === 'about' ? 'active' : ''}`}
+              onClick={() => onSelectTab('about')}
+            >
+              <Info size={16} />
+              <span className="nav-label">About</span>
+            </button>
           </nav>
 
           <div className="header-status">
@@ -139,6 +149,16 @@ export function HeaderNav({
                 Key {keyReadyCount}/{questionCount}
               </span>
             )}
+
+            <button
+              type="button"
+              className={`btn-icon-logout mobile-about-btn ${activeTab === 'about' ? 'active' : ''}`}
+              onClick={() => onSelectTab('about')}
+              title="About ScanMO & Developer"
+              aria-label="About ScanMO"
+            >
+              <Info size={16} />
+            </button>
 
             <button
               type="button"
