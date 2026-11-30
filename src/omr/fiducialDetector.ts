@@ -1,0 +1,551 @@
+import { CornerQuad, Point2D } from '../types';
+
+export interface FiducialDetectionResult {
+  corners: CornerQuad;
+  autoDetected: boolean;
+  confidence: number;
+  warnings: string[];
+}
+
+interface CandidateHit {
+  x: number;
+  y: number;
+  size: number;
+  score: number;
+}
+
+/**
+ * Converts RGBA pixels to grayscale luminance and creates an adaptive binary mask
+ * using an integral image (Bradley-Roth style local mean thresholding).
+ */
+export function buildAdaptiveBinaryMask(
+  imageData: ImageData,
+): { binary: Uint8Array; gray: Uint8Array; width: number; height: number } {
+  const { width, height, data } = imageData;
+  const total = width * height;
+  const gray = new Uint8Array(total);
+  const integral = new Float64Array(total);
+
+  for (let y = 0; y < height; y++) {
+    let rowSum = 0;
+    const rowOffset = y * width;
+    for (let x = 0; x < width; x++) {
+      const idx = rowOffset + x;
+      const p = idx * 4;
+      const lum = Math.round(0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]);
+      gray[idx] = lum;
+      rowSum += lum;
+      integral[idx] = (y > 0 ? integral[idx - width] : 0) + rowSum;
+    }
+  }
+
+  const binary = new Uint8Array(total);
+  const halfWin = Math.max(12, Math.round(Math.min(width, height) * 0.042));
+
+  for (let y = 0; y < height; y++) {
+    const y1 = Math.max(0, y - halfWin);
+    const y2 = Math.min(height - 1, y + halfWin);
+    const rowOffset = y * width;
+
+    for (let x = 0; x < width; x++) {
+      const x1 = Math.max(0, x - halfWin);
+      const x2 = Math.min(width - 1, x + halfWin);
+
+      const count = (x2 - x1 + 1) * (y2 - y1 + 1);
+      const sum =
+        integral[y2 * width + x2] -
+        (y1 > 0 ? integral[(y1 - 1) * width + x2] : 0) -
+        (x1 > 0 ? integral[y2 * width + (x1 - 1)] : 0) +
+        (y1 > 0 && x1 > 0 ? integral[(y1 - 1) * width + (x1 - 1)] : 0);
+
+      const localMean = sum / count;
+      const threshold = Math.min(localMean * 0.86, localMean - 12);
+      const idx = rowOffset + x;
+      binary[idx] = gray[idx] < threshold ? 1 : 0;
+    }
+  }
+
+  return { binary, gray, width, height };
+}
+
+/**
+ * Checks whether five consecutive [dark, light, dark, light, dark] run lengths
+ * match our nested square fiducial proportions (roughly 14 : 12 : 18 : 12 : 14).
+ */
+function checkFinderPatternRuns(
+  d1: number,
+  w1: number,
+  d2: number,
+  w2: number,
+  d3: number,
+  minSize: number,
+  maxSize: number,
+): number {
+  const total = d1 + w1 + d2 + w2 + d3;
+  if (total < minSize || total > maxSize) return 0;
+
+  // Expected fractions: [0.20, 0.17, 0.26, 0.17, 0.20]
+  const f1 = d1 / total;
+  const f2 = w1 / total;
+  const f3 = d2 / total;
+  const f4 = w2 / total;
+  const f5 = d3 / total;
+
+  if (f1 < 0.08 || f1 > 0.36) return 0;
+  if (f2 < 0.07 || f2 > 0.34) return 0;
+  if (f3 < 0.11 || f3 > 0.44) return 0;
+  if (f4 < 0.07 || f4 > 0.34) return 0;
+  if (f5 < 0.08 || f5 > 0.36) return 0;
+
+  // Symmetry checks
+  const outerRatio = Math.max(d1, d3) / Math.max(1, Math.min(d1, d3));
+  const whiteRatio = Math.max(w1, w2) / Math.max(1, Math.min(w1, w2));
+  if (outerRatio > 2.2 || whiteRatio > 2.2) return 0;
+
+  const err =
+    Math.abs(f1 - 0.2) +
+    Math.abs(f2 - 0.17) +
+    Math.abs(f3 - 0.26) +
+    Math.abs(f4 - 0.17) +
+    Math.abs(f5 - 0.2);
+
+  return Math.max(0.05, 1 - err * 1.4);
+}
+
+/**
+ * Walks along a directional ray (dx, dy) from (cx, cy) through the binary image
+ * and verifies that (cx, cy) sits inside a [dark, light, dark, light, dark] slice.
+ */
+function verifyCrossRay(
+  binary: Uint8Array,
+  width: number,
+  height: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+  expectedHalfSpan: number,
+  minSize: number,
+  maxSize: number,
+): { ok: boolean; centerOffset: number; span: number; score: number } {
+  const maxSteps = Math.ceil(expectedHalfSpan * 1.85);
+  const rx = Math.round(cx);
+  const ry = Math.round(cy);
+
+  if (rx < 0 || ry < 0 || rx >= width || ry >= height) {
+    return { ok: false, centerOffset: 0, span: 0, score: 0 };
+  }
+  if (binary[ry * width + rx] !== 1) {
+    return { ok: false, centerOffset: 0, span: 0, score: 0 };
+  }
+
+  const walkDirection = (stepX: number, stepY: number) => {
+    let core = 0;
+    let white = 0;
+    let outer = 0;
+    let stage = 0; // 0 = inner core, 1 = white ring, 2 = outer black border
+
+    for (let s = 1; s <= maxSteps; s++) {
+      const px = Math.round(cx + stepX * s);
+      const py = Math.round(cy + stepY * s);
+      if (px < 0 || py < 0 || px >= width || py >= height) break;
+      const val = binary[py * width + px];
+
+      if (stage === 0) {
+        if (val === 1) core++;
+        else {
+          stage = 1;
+          white = 1;
+        }
+      } else if (stage === 1) {
+        if (val === 0) white++;
+        else {
+          stage = 2;
+          outer = 1;
+        }
+      } else {
+        if (val === 1) outer++;
+        else break;
+      }
+    }
+
+    return { core, white, outer, completed: stage === 2 && outer > 0 };
+  };
+
+  const pos = walkDirection(dx, dy);
+  const neg = walkDirection(-dx, -dy);
+
+  if (!pos.completed || !neg.completed) {
+    return { ok: false, centerOffset: 0, span: 0, score: 0 };
+  }
+
+  const d1 = neg.outer;
+  const w1 = neg.white;
+  const d2 = neg.core + 1 + pos.core;
+  const w2 = pos.white;
+  const d3 = pos.outer;
+
+  const scale = Math.hypot(dx, dy);
+  const score = checkFinderPatternRuns(
+    d1 * scale,
+    w1 * scale,
+    d2 * scale,
+    w2 * scale,
+    d3 * scale,
+    minSize,
+    maxSize,
+  );
+  if (score <= 0) {
+    return { ok: false, centerOffset: 0, span: 0, score: 0 };
+  }
+
+  const negSpan = neg.core + neg.white + neg.outer;
+  const posSpan = pos.core + pos.white + pos.outer;
+  const span = (negSpan + 1 + posSpan) * scale;
+  const centerOffset = (posSpan - negSpan) * 0.5;
+
+  return { ok: true, centerOffset, span, score };
+}
+
+function clusterHits(hits: CandidateHit[]): CandidateHit[] {
+  const sorted = [...hits].sort((a, b) => b.score - a.score);
+  const clusters: Array<{ sumX: number; sumY: number; sumSize: number; sumW: number; maxScore: number; count: number }> = [];
+
+  for (const h of sorted) {
+    let matched = false;
+    for (const c of clusters) {
+      const cx = c.sumX / c.sumW;
+      const cy = c.sumY / c.sumW;
+      const cSize = c.sumSize / c.sumW;
+      const dist = Math.hypot(h.x - cx, h.y - cy);
+      if (dist <= Math.max(14, cSize * 0.45)) {
+        const w = h.score;
+        c.sumX += h.x * w;
+        c.sumY += h.y * w;
+        c.sumSize += h.size * w;
+        c.sumW += w;
+        c.maxScore = Math.max(c.maxScore, h.score);
+        c.count += 1;
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) {
+      clusters.push({
+        sumX: h.x * h.score,
+        sumY: h.y * h.score,
+        sumSize: h.size * h.score,
+        sumW: h.score,
+        maxScore: h.score,
+        count: 1,
+      });
+    }
+  }
+
+  return clusters
+    .map((c) => ({
+      x: c.sumX / c.sumW,
+      y: c.sumY / c.sumW,
+      size: c.sumSize / c.sumW,
+      score: c.maxScore * Math.min(1.5, 0.8 + c.count * 0.12),
+    }))
+    .sort((a, b) => b.score - a.score);
+}
+
+function assignQuadFromFour(pts: Point2D[]): CornerQuad {
+  let tl = pts[0];
+  let tr = pts[0];
+  let bl = pts[0];
+  let br = pts[0];
+
+  let minSum = Infinity;
+  let maxSum = -Infinity;
+  let maxDiff = -Infinity;
+  let minDiff = Infinity;
+
+  for (const p of pts) {
+    const sum = p.x + p.y;
+    const diff = p.x - p.y;
+    if (sum < minSum) {
+      minSum = sum;
+      tl = p;
+    }
+    if (sum > maxSum) {
+      maxSum = sum;
+      br = p;
+    }
+    if (diff > maxDiff) {
+      maxDiff = diff;
+      tr = p;
+    }
+    if (diff < minDiff) {
+      minDiff = diff;
+      bl = p;
+    }
+  }
+
+  return { tl, tr, bl, br };
+}
+
+function isValidQuad(quad: CornerQuad, imgW: number, imgH: number): { valid: boolean; areaScore: number } {
+  const uniq = new Set([
+    `${Math.round(quad.tl.x)},${Math.round(quad.tl.y)}`,
+    `${Math.round(quad.tr.x)},${Math.round(quad.tr.y)}`,
+    `${Math.round(quad.bl.x)},${Math.round(quad.bl.y)}`,
+    `${Math.round(quad.br.x)},${Math.round(quad.br.y)}`,
+  ]);
+  if (uniq.size < 4) return { valid: false, areaScore: 0 };
+
+  const topW = Math.hypot(quad.tr.x - quad.tl.x, quad.tr.y - quad.tl.y);
+  const botW = Math.hypot(quad.br.x - quad.bl.x, quad.br.y - quad.bl.y);
+  const leftH = Math.hypot(quad.bl.x - quad.tl.x, quad.bl.y - quad.tl.y);
+  const rightH = Math.hypot(quad.br.x - quad.tr.x, quad.br.y - quad.tr.y);
+
+  const minSide = Math.min(imgW, imgH) * 0.2;
+  if (topW < minSide || botW < minSide || leftH < minSide || rightH < minSide) {
+    return { valid: false, areaScore: 0 };
+  }
+
+  // Opposite edges should be within reasonable perspective distortion (2.2x)
+  if (Math.max(topW, botW) / Math.min(topW, botW) > 2.2) return { valid: false, areaScore: 0 };
+  if (Math.max(leftH, rightH) / Math.min(leftH, rightH) > 2.2) return { valid: false, areaScore: 0 };
+
+  // Sheet fiducial aspect ratio ranges from ~0.91 (compact 20Q) to ~1.49 (50Q)
+  const avgW = (topW + botW) / 2;
+  const avgH = (leftH + rightH) / 2;
+  const aspect = avgH / avgW;
+  if (aspect < 0.72 || aspect > 2.4) return { valid: false, areaScore: 0 };
+
+  // Cross-product convexity check (tl->tr->br->bl clockwise in screen coords)
+  const cross = (a: Point2D, b: Point2D, c: Point2D) =>
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+  const c1 = cross(quad.tl, quad.tr, quad.br);
+  const c2 = cross(quad.tr, quad.br, quad.bl);
+  const c3 = cross(quad.br, quad.bl, quad.tl);
+  const c4 = cross(quad.bl, quad.tl, quad.tr);
+
+  if (c1 <= 0 || c2 <= 0 || c3 <= 0 || c4 <= 0) {
+    return { valid: false, areaScore: 0 };
+  }
+
+  const area = 0.5 * (Math.abs(c1) + Math.abs(c3));
+  const aspectPenalty = 1 / (1 + Math.abs(aspect - 1.487));
+  return { valid: true, areaScore: area * aspectPenalty };
+}
+
+/**
+ * Automatically locates the 4 nested square fiducial markers on the uploaded image.
+ */
+export function detectFiducialCorners(imageData: ImageData): FiducialDetectionResult {
+  const { binary, width, height } = buildAdaptiveBinaryMask(imageData);
+  const minDim = Math.min(width, height);
+  const minSize = Math.max(16, Math.round(minDim * 0.022));
+  const maxSize = Math.round(minDim * 0.16);
+
+  const hits: CandidateHit[] = [];
+  const rowStep = width > 700 ? 2 : 1;
+
+  for (let y = 4; y < height - 4; y += rowStep) {
+    const rowOffset = y * width;
+    // Collect run lengths along row y
+    const runs: Array<{ val: number; len: number; endX: number }> = [];
+    let curVal = binary[rowOffset];
+    let curLen = 1;
+
+    for (let x = 1; x < width; x++) {
+      const val = binary[rowOffset + x];
+      if (val === curVal) {
+        curLen++;
+      } else {
+        runs.push({ val: curVal, len: curLen, endX: x - 1 });
+        curVal = val;
+        curLen = 1;
+      }
+    }
+    runs.push({ val: curVal, len: curLen, endX: width - 1 });
+
+    for (let i = 0; i <= runs.length - 5; i++) {
+      if (
+        runs[i].val !== 1 ||
+        runs[i + 1].val !== 0 ||
+        runs[i + 2].val !== 1 ||
+        runs[i + 3].val !== 0 ||
+        runs[i + 4].val !== 1
+      ) {
+        continue;
+      }
+
+      const d1 = runs[i].len;
+      const w1 = runs[i + 1].len;
+      const d2 = runs[i + 2].len;
+      const w2 = runs[i + 3].len;
+      const d3 = runs[i + 4].len;
+
+      const hScore = checkFinderPatternRuns(d1, w1, d2, w2, d3, minSize, maxSize);
+      if (hScore <= 0) continue;
+
+      const spanH = d1 + w1 + d2 + w2 + d3;
+      const startX = runs[i].endX - d1 + 1;
+      const cx = startX + spanH * 0.5;
+
+      // Cross-verify vertically at cx
+      const vCheck = verifyCrossRay(
+        binary,
+        width,
+        height,
+        cx,
+        y,
+        0,
+        1,
+        spanH * 0.5,
+        minSize,
+        maxSize,
+      );
+      if (!vCheck.ok) continue;
+
+      const refinedY = y + vCheck.centerOffset;
+      const spanRatio = Math.max(spanH, vCheck.span) / Math.max(1, Math.min(spanH, vCheck.span));
+      if (spanRatio > 1.75) continue;
+
+      // Cross-verify diagonals to eliminate grid intersections / text artifacts
+      const dCheck1 = verifyCrossRay(
+        binary,
+        width,
+        height,
+        cx,
+        refinedY,
+        1,
+        1,
+        spanH * 0.72,
+        minSize * 1.15,
+        maxSize * 1.6,
+      );
+      const dCheck2 = verifyCrossRay(
+        binary,
+        width,
+        height,
+        cx,
+        refinedY,
+        1,
+        -1,
+        spanH * 0.72,
+        minSize * 1.15,
+        maxSize * 1.6,
+      );
+
+      if (!dCheck1.ok && !dCheck2.ok) continue;
+
+      const combinedScore =
+        hScore * 0.35 +
+        vCheck.score * 0.35 +
+        (dCheck1.ok ? dCheck1.score : 0) * 0.15 +
+        (dCheck2.ok ? dCheck2.score : 0) * 0.15;
+
+      hits.push({
+        x: cx,
+        y: refinedY,
+        size: (spanH + vCheck.span) * 0.5,
+        score: combinedScore,
+      });
+    }
+  }
+
+  const clustered = clusterHits(hits);
+
+  // Pick best 4 candidates that form a valid sheet quadrilateral
+  if (clustered.length >= 4) {
+    const topN = clustered.slice(0, 10);
+    let bestQuad: CornerQuad | null = null;
+    let bestMetric = -1;
+
+    for (let a = 0; a < topN.length; a++) {
+      for (let b = a + 1; b < topN.length; b++) {
+        for (let c = b + 1; c < topN.length; c++) {
+          for (let d = c + 1; d < topN.length; d++) {
+            const candidatePts = [topN[a], topN[b], topN[c], topN[d]];
+            const quad = assignQuadFromFour(candidatePts);
+            const check = isValidQuad(quad, width, height);
+            if (!check.valid) continue;
+
+            // Check fiducial sizes are consistent with each other
+            const sizes = candidatePts.map((p) => p.size);
+            const sizeRatio = Math.max(...sizes) / Math.max(1, Math.min(...sizes));
+            if (sizeRatio > 2.1) continue;
+
+            const scoreSum = topN[a].score + topN[b].score + topN[c].score + topN[d].score;
+            const metric = check.areaScore * scoreSum;
+            if (metric > bestMetric) {
+              bestMetric = metric;
+              bestQuad = quad;
+            }
+          }
+        }
+      }
+    }
+
+    if (bestQuad) {
+      return {
+        corners: bestQuad,
+        autoDetected: true,
+        confidence: 0.96,
+        warnings: [],
+      };
+    }
+  }
+
+  // Fallback: if 3 corners were found, estimate the 4th via parallelogram rule
+  if (clustered.length === 3) {
+    const pts = clustered;
+    // Assign each point to closest quadrant of the image
+    const qMap: Partial<Record<'tl' | 'tr' | 'bl' | 'br', Point2D>> = {};
+    for (const p of pts) {
+      const isRight = p.x > width / 2;
+      const isBottom = p.y > height / 2;
+      const key = `${isBottom ? 'b' : 't'}${isRight ? 'r' : 'l'}` as keyof CornerQuad;
+      if (!qMap[key]) qMap[key] = { x: p.x, y: p.y };
+    }
+
+    if (qMap.tl && qMap.tr && qMap.bl && !qMap.br) {
+      qMap.br = { x: qMap.tr.x + qMap.bl.x - qMap.tl.x, y: qMap.tr.y + qMap.bl.y - qMap.tl.y };
+    } else if (qMap.tl && qMap.tr && qMap.br && !qMap.bl) {
+      qMap.bl = { x: qMap.tl.x + qMap.br.x - qMap.tr.x, y: qMap.tl.y + qMap.br.y - qMap.tr.y };
+    } else if (qMap.tl && qMap.bl && qMap.br && !qMap.tr) {
+      qMap.tr = { x: qMap.tl.x + qMap.br.x - qMap.bl.x, y: qMap.tl.y + qMap.br.y - qMap.bl.y };
+    } else if (qMap.tr && qMap.bl && qMap.br && !qMap.tl) {
+      qMap.tl = { x: qMap.tr.x + qMap.bl.x - qMap.br.x, y: qMap.tr.y + qMap.bl.y - qMap.br.y };
+    }
+
+    if (qMap.tl && qMap.tr && qMap.bl && qMap.br) {
+      const quad: CornerQuad = { tl: qMap.tl, tr: qMap.tr, bl: qMap.bl, br: qMap.br };
+      const check = isValidQuad(quad, width, height);
+      if (check.valid) {
+        return {
+          corners: quad,
+          autoDetected: true,
+          confidence: 0.72,
+          warnings: [
+            'Only 3 corner markers were clearly detected; the 4th corner was estimated. Drag corner handles if alignment looks slightly off.',
+          ],
+        };
+      }
+    }
+  }
+
+  // Final fallback: default inset corners so user can manually align
+  const marginX = width * 0.075;
+  const marginY = height * 0.053;
+  return {
+    corners: {
+      tl: { x: marginX, y: marginY },
+      tr: { x: width - marginX, y: marginY },
+      bl: { x: marginX, y: height - marginY },
+      br: { x: width - marginX, y: height - marginY },
+    },
+    autoDetected: false,
+    confidence: 0,
+    warnings: [
+      'Could not automatically detect all 4 corner alignment squares. Adjust the 4 corner handles on the image and click "Re-scan Sheet", or upload a clearer photo with all 4 corner markers visible.',
+    ],
+  };
+}

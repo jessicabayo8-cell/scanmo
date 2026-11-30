@@ -1,0 +1,283 @@
+import { Download, FolderOpen, GraduationCap, Users } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { AnswerKey, QuestionCount, SavedScanResult, StudentRecord } from '../types';
+import { computeQuizStatistics, exportZipGradeCsv } from '../utils/zipgradeExport';
+
+interface ClassesViewProps {
+  students: StudentRecord[];
+  results: SavedScanResult[];
+  questionCount: QuestionCount;
+  quizName: string;
+  answerKey: AnswerKey;
+  onGoToStudents: () => void;
+  onOpenCameraScan: () => void;
+}
+
+export function ClassesView({
+  students,
+  results,
+  questionCount,
+  quizName,
+  answerKey,
+  onGoToStudents,
+  onOpenCameraScan,
+}: ClassesViewProps) {
+  const [selectedGrade, setSelectedGrade] = useState<string>('ALL');
+  const [selectedClass, setSelectedClass] = useState<string | null>(null);
+
+  const classGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        quizClass: string;
+        gradeLevel: string;
+        section: string;
+        students: StudentRecord[];
+        results: SavedScanResult[];
+      }
+    >();
+
+    const ensure = (quizClass: string, gradeLevel: string, section: string) => {
+      const key = quizClass || 'Unassigned';
+      if (!map.has(key)) {
+        map.set(key, {
+          quizClass: key,
+          gradeLevel: gradeLevel || 'Unassigned',
+          section: section || key,
+          students: [],
+          results: [],
+        });
+      }
+      return map.get(key)!;
+    };
+
+    for (const s of students) {
+      ensure(s.quizClass || s.section, s.gradeLevel, s.section).students.push(s);
+    }
+    for (const r of results) {
+      ensure(r.quizClass || r.section, r.gradeLevel, r.section).results.push(r);
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.quizClass.localeCompare(b.quizClass));
+  }, [results, students]);
+
+  const gradeLevels = useMemo(() => {
+    const set = new Set<string>();
+    for (const g of classGroups) {
+      if (g.gradeLevel) set.add(g.gradeLevel);
+    }
+    return Array.from(set).sort();
+  }, [classGroups]);
+
+  const visibleGroups = useMemo(() => {
+    if (selectedGrade === 'ALL') return classGroups;
+    return classGroups.filter((g) => g.gradeLevel === selectedGrade);
+  }, [classGroups, selectedGrade]);
+
+  const activeGroup =
+    visibleGroups.find((g) => g.quizClass === selectedClass) ?? visibleGroups[0] ?? null;
+
+  return (
+    <section>
+      <div className="section-header">
+        <div>
+          <h1 className="section-title">Classes (Grade Level &amp; Section)</h1>
+          <p className="section-desc">
+            Every scanned paper is automatically routed to its student&apos;s Grade Level and
+            Section using their StudentID.
+          </p>
+        </div>
+
+        <button type="button" className="btn btn-primary" onClick={onOpenCameraScan}>
+          <span>Scan Paper to Class</span>
+        </button>
+      </div>
+
+      {gradeLevels.length > 0 && (
+        <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${selectedGrade === 'ALL' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setSelectedGrade('ALL')}
+          >
+            All Grade Levels ({classGroups.length})
+          </button>
+          {gradeLevels.map((gl) => (
+            <button
+              key={gl}
+              type="button"
+              className={`btn btn-sm ${selectedGrade === gl ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setSelectedGrade(gl)}
+            >
+              <GraduationCap size={14} />
+              <span>{gl}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {visibleGroups.length === 0 ? (
+        <div className="card">
+          <div className="empty-state">
+            <Users size={38} style={{ color: '#94a3b8', marginBottom: 8 }} />
+            <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
+              No Classes or Sections yet
+            </div>
+            <p style={{ margin: '0 0 1rem', fontSize: '0.9rem' }}>
+              Import your Student Roster (with Grade Level &amp; Section) so scanned papers route
+              straight into each class automatically.
+            </p>
+            <button type="button" className="btn btn-primary" onClick={onGoToStudents}>
+              Go to Students Roster
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="split-layout">
+          <aside style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            {visibleGroups.map((g) => {
+              const stats = computeQuizStatistics(g.results, questionCount);
+              const isSelected = activeGroup?.quizClass === g.quizClass;
+              return (
+                <button
+                  key={g.quizClass}
+                  type="button"
+                  className={`class-select-card ${isSelected ? 'active' : ''}`}
+                  onClick={() => setSelectedClass(g.quizClass)}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: '0.98rem' }}>{g.quizClass}</strong>
+                    <span className="badge badge-neutral">{g.gradeLevel}</span>
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: '0.5rem',
+                      marginTop: '0.45rem',
+                      fontSize: '0.78rem',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <span>{g.students.length} students</span>
+                    <span>•</span>
+                    <span>{g.results.length} scanned</span>
+                    {g.results.length > 0 && (
+                      <>
+                        <span>•</span>
+                        <strong style={{ color: 'var(--accent)' }}>
+                          Avg {stats.avgPercent.toFixed(1)}%
+                        </strong>
+                      </>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </aside>
+
+          {activeGroup && (
+            <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+              <div
+                style={{
+                  padding: '1rem 1.15rem',
+                  borderBottom: '1px solid var(--border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800 }}>
+                    <FolderOpen
+                      size={17}
+                      style={{ verticalAlign: 'middle', marginRight: 6, color: 'var(--accent)' }}
+                    />
+                    {activeGroup.quizClass}
+                  </h2>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    {activeGroup.gradeLevel} · {activeGroup.results.length} graded paper(s)
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={activeGroup.results.length === 0}
+                  onClick={() =>
+                    exportZipGradeCsv(
+                      'full',
+                      activeGroup.results,
+                      `${quizName}-${activeGroup.quizClass}`,
+                      questionCount,
+                      answerKey,
+                    )
+                  }
+                >
+                  <Download size={14} />
+                  <span>Export Section CSV</span>
+                </button>
+              </div>
+
+              {activeGroup.results.length === 0 ? (
+                <div className="empty-state" style={{ padding: '2.25rem 1rem' }}>
+                  <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                    No papers scanned for {activeGroup.quizClass} yet
+                  </div>
+                  <p style={{ margin: '0.3rem 0 0', fontSize: '0.85rem' }}>
+                    Scan a student&apos;s sheet with their StudentID and it will appear here
+                    automatically.
+                  </p>
+                </div>
+              ) : (
+                <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+                  <table className="results-table">
+                    <thead>
+                      <tr>
+                        <th>StudentID</th>
+                        <th>CustomID / LRN</th>
+                        <th>FirstName</th>
+                        <th>LastName</th>
+                        <th>Earned</th>
+                        <th>Percent</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeGroup.results.map((r) => (
+                        <tr key={r.id}>
+                          <td>
+                            <span className="badge badge-blue mono-num">{r.scanmoId}</span>
+                          </td>
+                          <td className="mono-num" style={{ fontWeight: 500, color: 'var(--text-secondary)' }}>
+                            {r.lrn}
+                          </td>
+                          <td style={{ fontWeight: 700 }}>{r.firstName || r.fullName}</td>
+                          <td style={{ fontWeight: 700 }}>{r.lastName || '—'}</td>
+                          <td className="mono-num">
+                            {r.score}/{r.total}
+                          </td>
+                          <td className="mono-num">{r.percentage}%</td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                r.status === 'Scanned' ? 'badge-green' : 'badge-amber'
+                              }`}
+                            >
+                              {r.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,1064 @@
+import { Download, Plus, Printer, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  createAllTrueFalsePreset,
+  createMixedSectionPreset,
+} from '../config/testSections';
+import { embedDpiMetadata } from '../utils/imageDpi';
+import {
+  FIDUCIAL_CORE_SIZE,
+  FIDUCIAL_OUTER_SIZE,
+  FIDUCIAL_WHITE_SIZE,
+  SHEET_WIDTH,
+  getCanonicalFiducials,
+  getFormCodeBits,
+  getFormTypeMarkers,
+  getSheetLayout,
+} from '../omr/sheetLayout';
+import {
+  QUESTION_COUNT_OPTIONS,
+  QuestionCount,
+  SheetMetadata,
+  TestSection,
+  TestSectionType,
+} from '../types';
+
+interface AnswerSheetGeneratorProps {
+  metadata: SheetMetadata;
+  onChangeMetadata: (next: SheetMetadata) => void;
+}
+
+/** ZipGrade-style nested-square fiducial corner marker */
+function FiducialMarkerSvg({ cx, cy }: { cx: number; cy: number }) {
+  return (
+    <g>
+      <rect
+        x={cx - FIDUCIAL_OUTER_SIZE / 2}
+        y={cy - FIDUCIAL_OUTER_SIZE / 2}
+        width={FIDUCIAL_OUTER_SIZE}
+        height={FIDUCIAL_OUTER_SIZE}
+        fill="#000000"
+      />
+      <rect
+        x={cx - FIDUCIAL_WHITE_SIZE / 2}
+        y={cy - FIDUCIAL_WHITE_SIZE / 2}
+        width={FIDUCIAL_WHITE_SIZE}
+        height={FIDUCIAL_WHITE_SIZE}
+        fill="#ffffff"
+      />
+      <rect
+        x={cx - FIDUCIAL_CORE_SIZE / 2}
+        y={cy - FIDUCIAL_CORE_SIZE / 2}
+        width={FIDUCIAL_CORE_SIZE}
+        height={FIDUCIAL_CORE_SIZE}
+        fill="#000000"
+      />
+    </g>
+  );
+}
+
+export function AnswerSheetGenerator({
+  metadata,
+  onChangeMetadata,
+}: AnswerSheetGeneratorProps) {
+  const includeE = Boolean(metadata.includeOptionE);
+  const layout = getSheetLayout(metadata.questionCount, includeE, metadata.sections);
+  const fiducials = getCanonicalFiducials(metadata.questionCount);
+  const formMarkers = getFormTypeMarkers(metadata.questionCount);
+  const [bitA, bitB] = getFormCodeBits(metadata.questionCount);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [downloadingFmt, setDownloadingFmt] = useState<'png' | 'jpeg' | null>(null);
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  /**
+   * Renders the answer sheet SVG at true 4R 300 DPI (1200×1800 px)
+   * and embeds DPI metadata so it prints at exact 4" × 6".
+   */
+  const handleDownloadImage = async (format: 'png' | 'jpeg') => {
+    const svgEl = svgRef.current;
+    if (!svgEl) return;
+
+    setDownloadingFmt(format);
+    try {
+      // HD export (1800px wide, proportional height) for crisp printing & photocopying
+      const exportW = 1800;
+      const exportH = Math.round((exportW * layout.sheetHeight) / SHEET_WIDTH);
+
+      const clone = svgEl.cloneNode(true) as SVGSVGElement;
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      clone.setAttribute('width', String(exportW));
+      clone.setAttribute('height', String(exportH));
+
+      const svgXml = new XMLSerializer().serializeToString(clone);
+      const svgBlob = new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('Failed to rasterize answer sheet.'));
+        image.src = svgUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = exportW;
+      canvas.height = exportH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        URL.revokeObjectURL(svgUrl);
+        return;
+      }
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, exportW, exportH);
+      ctx.drawImage(img, 0, 0, exportW, exportH);
+      URL.revokeObjectURL(svgUrl);
+
+      const mime = format === 'png' ? 'image/png' : 'image/jpeg';
+      const rawBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, mime, format === 'jpeg' ? 0.96 : undefined),
+      );
+      if (!rawBlob) return;
+
+      const blob = await embedDpiMetadata(rawBlob, format, 300);
+
+      const outUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const safeTitle = (metadata.testTitle || 'scanmo-sheet')
+        .trim()
+        .replace(/[^a-zA-Z0-9._-]+/g, '-');
+      link.href = outUrl;
+      link.download = `${safeTitle}-${metadata.questionCount}Q-${includeE ? 'AE' : 'AD'}-4R.${format === 'jpeg' ? 'jpg' : 'png'}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(outUrl);
+    } finally {
+      setDownloadingFmt(null);
+    }
+  };
+
+  const handleSelectCount = (count: QuestionCount) => {
+    let nextSections = metadata.sections;
+    if (metadata.sections && metadata.sections.length > 0) {
+      if (metadata.sections.length === 1 && metadata.sections[0].type === 'true_false') {
+        nextSections = createAllTrueFalsePreset(count);
+      } else if (metadata.sections.length >= 2) {
+        nextSections = createMixedSectionPreset(count);
+      } else {
+        nextSections = undefined;
+      }
+    }
+    onChangeMetadata({
+      ...metadata,
+      questionCount: count,
+      sections: nextSections,
+      subtitle: `${count} Questions • Multiple Choice (${includeE ? 'A–E' : 'A–D'})`,
+    });
+  };
+
+  const handleToggleOptionE = (nextIncludeE: boolean) => {
+    onChangeMetadata({
+      ...metadata,
+      includeOptionE: nextIncludeE,
+      subtitle: `${metadata.questionCount} Questions • Multiple Choice (${nextIncludeE ? 'A–E' : 'A–D'})`,
+    });
+  };
+
+  const updateSection = (idx: number, patch: Partial<TestSection>) => {
+    const base = [...(metadata.sections ?? [])];
+    base[idx] = { ...base[idx], ...patch };
+    onChangeMetadata({ ...metadata, sections: base });
+  };
+
+  const addSection = () => {
+    const existing = metadata.sections ?? [];
+    const lastEnd = existing.length > 0 ? existing[existing.length - 1].endQuestion : 0;
+    const start = Math.min(metadata.questionCount, lastEnd + 1);
+    const next: TestSection = {
+      id: `sec-${Date.now()}`,
+      title: `PART ${existing.length + 1}`,
+      type: 'multiple_choice',
+      startQuestion: start,
+      endQuestion: metadata.questionCount,
+      optionCount: 4,
+    };
+    onChangeMetadata({ ...metadata, sections: [...existing, next] });
+  };
+
+  const removeSection = (idx: number) => {
+    const next = (metadata.sections ?? []).filter((_, i) => i !== idx);
+    onChangeMetadata({ ...metadata, sections: next.length > 0 ? next : undefined });
+  };
+
+  // ── SVG rendering helpers ──────────────────────────────────────────
+
+  /**
+   * 20Q/25Q Header matching the clean sample layout:
+   *   Centered ScanMO brand + Test Title above a rounded box:
+   *   Row1: NAME
+   *   Row2: GRADE & SECTION | SUBJECT | SCORE
+   */
+  const render20QHeader = () => {
+    const hx = 112, hy = 100, hw = 776, hh = 116, hrx = 14;
+    const row1H = 54;
+    const divY = hy + row1H;
+    const gradeRightX = hx + 424;
+    const subjRightX = hx + 634;
+
+    return (
+      <g>
+        {/* Top centered ScanMO branding */}
+        <text
+          x={SHEET_WIDTH / 2}
+          y={48}
+          textAnchor="middle"
+          fill="#1e3a8a"
+          fontSize={26}
+          fontWeight={900}
+          fontFamily="Arial Black, Arial, sans-serif"
+          letterSpacing={-0.5}
+        >
+          ScanMO
+        </text>
+
+        {/* Bold Test Title */}
+        <text
+          x={SHEET_WIDTH / 2}
+          y={84}
+          textAnchor="middle"
+          fill="#0f172a"
+          fontSize={22}
+          fontWeight={900}
+          fontFamily="Arial, sans-serif"
+        >
+          {(metadata.testTitle || 'ASSESSMENT ANSWER SHEET').toUpperCase()}
+        </text>
+
+        {/* Outer rounded info box */}
+        <rect
+          x={hx}
+          y={hy}
+          width={hw}
+          height={hh}
+          rx={hrx}
+          fill="#ffffff"
+          stroke="#1e293b"
+          strokeWidth={2.2}
+        />
+        <line x1={hx} y1={divY} x2={hx + hw} y2={divY} stroke="#1e293b" strokeWidth={1.6} />
+        <line x1={gradeRightX} y1={divY} x2={gradeRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
+        <line x1={subjRightX} y1={divY} x2={subjRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
+
+        {/* Labels */}
+        <text x={hx + 14} y={hy + 21} fill="#0f172a" fontSize={13} fontWeight={800} fontFamily="Arial, sans-serif">
+          NAME
+        </text>
+        <text x={hx + 14} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          GRADE &amp; SECTION
+        </text>
+        <text x={gradeRightX + 12} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          SUBJECT
+        </text>
+        {metadata.subject && (
+          <text x={gradeRightX + 12} y={divY + 46} fill="#334155" fontSize={14.5} fontWeight={700} fontFamily="Arial, sans-serif">
+            {metadata.subject}
+          </text>
+        )}
+        <text x={subjRightX + 12} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          SCORE
+        </text>
+
+        {/* Small solid edge alignment boxes matching sample sheet */}
+        <rect x={54} y={248} width={20} height={20} fill="#000000" />
+        <rect x={926} y={248} width={20} height={20} fill="#000000" />
+        <rect x={54} y={layout.sheetHeight - 140} width={20} height={20} fill="#000000" />
+        <rect x={926} y={layout.sheetHeight - 140} width={20} height={20} fill="#000000" />
+      </g>
+    );
+  };
+
+  /**
+   * 50Q header: Test Title above + NAME / GRADE & SECTION / SUBJECT / SCORE box,
+   * fitting inside y=48..168 so the 50Q ID grid and 3x2 bubble layout stay untouched.
+   */
+  const render50QHeader = () => {
+    const hx = 108, hy = 48, hw = 784, hh = 120, hrx = 14;
+    const divY = hy + 56;
+    const gradeRightX = hx + 426;
+    const subjRightX = hx + 640;
+
+    return (
+      <g>
+        {metadata.testTitle && (
+          <text
+            x={SHEET_WIDTH / 2}
+            y={36}
+            textAnchor="middle"
+            fill="#0f172a"
+            fontSize={20}
+            fontWeight={900}
+            fontFamily="Arial, sans-serif"
+          >
+            {metadata.testTitle.toUpperCase()}
+          </text>
+        )}
+        <rect x={hx} y={hy} width={hw} height={hh} rx={hrx} fill="#ffffff" stroke="#1e293b" strokeWidth={2.4} />
+        <line x1={hx} y1={divY} x2={hx + hw} y2={divY} stroke="#1e293b" strokeWidth={1.6} />
+        <line x1={gradeRightX} y1={divY} x2={gradeRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
+        <line x1={subjRightX} y1={divY} x2={subjRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
+
+        <text x={hx + 14} y={hy + 21} fill="#0f172a" fontSize={13} fontWeight={800} fontFamily="Arial, sans-serif">
+          NAME
+        </text>
+        <text x={hx + 14} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          GRADE &amp; SECTION
+        </text>
+        <text x={gradeRightX + 12} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          SUBJECT
+        </text>
+        {metadata.subject && (
+          <text x={gradeRightX + 12} y={divY + 46} fill="#334155" fontSize={14.5} fontWeight={700} fontFamily="Arial, sans-serif">
+            {metadata.subject}
+          </text>
+        )}
+        <text x={subjRightX + 12} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          SCORE
+        </text>
+      </g>
+    );
+  };
+
+  /**
+   * ZipGrade 50Q "Key Version" box on the upper-left margin (cleanly separated from ID grid and Teachers note).
+   */
+  const render50QKeyVersion = () => {
+    const keyOpts = includeE ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'];
+    const boxX = 30, boxY = 208, boxW = 68, kStep = 48;
+    const boxH = 56 + keyOpts.length * kStep;
+    const cx = boxX + boxW / 2;
+    return (
+      <g>
+        <rect x={boxX} y={boxY} width={boxW} height={boxH} fill="#ffffff" stroke="#cccccc" strokeWidth={1.5} />
+        <text x={cx} y={boxY + 19} textAnchor="middle" fill="#000000" fontSize={12.5} fontWeight={700} fontFamily="Arial, sans-serif">Key</text>
+        <text x={cx} y={boxY + 34} textAnchor="middle" fill="#000000" fontSize={12.5} fontWeight={700} fontFamily="Arial, sans-serif">Version</text>
+        {keyOpts.map((opt, idx) => {
+          const itemTop = boxY + 52 + idx * kStep;
+          return (
+            <g key={`kv-${opt}`}>
+              <text x={cx} y={itemTop + 4} textAnchor="middle" fill="#000000" fontSize={13} fontWeight={700} fontFamily="Arial, sans-serif">{opt}</text>
+              <circle cx={cx} cy={itemTop + 23} r={12} fill="#ffffff" stroke="#999999" strokeWidth={1.8} />
+            </g>
+          );
+        })}
+      </g>
+    );
+  };
+
+  /**
+   * ZipGrade 50Q black separator bullet (■) before column headers
+   */
+  const BulletSquare = ({ x, y }: { x: number; y: number }) => (
+    <rect x={x - 8} y={y - 8} width={16} height={16} fill="#000000" />
+  );
+
+  /**
+   * Render column header letters (A B C D [E]) above bubble columns.
+   * For 50Q sections (Q11-20, Q21-30, Q31-40, Q41-50), precede with a ■ bullet.
+   */
+  const renderColumnHeaders = () => {
+    const is50Q = layout.questionCount === 50;
+    if (!is50Q) {
+      // Render per-row section headers (covers both column tops and mid-column section starts)
+      return layout.rows.map((row) => {
+        if (!row.sectionHeader) return null;
+        const sh = row.sectionHeader;
+        const midX =
+          sh.bubbleXs.length > 0
+            ? (sh.bubbleXs[0] + sh.bubbleXs[sh.bubbleXs.length - 1]) / 2
+            : row.labelX + 90;
+        return (
+          <g key={`sec-hdr-${row.question}`}>
+            {sh.title && (
+              <text
+                x={midX}
+                y={sh.titleY}
+                textAnchor="middle"
+                fill="#0f172a"
+                fontSize={12.5}
+                fontWeight={800}
+                fontFamily="Arial, sans-serif"
+              >
+                {sh.title}
+              </text>
+            )}
+            {sh.bubbleXs.slice(0, sh.options.length).map((bx, optIdx) => (
+              <text
+                key={`hdr-${row.question}-${optIdx}`}
+                x={bx}
+                y={sh.headerY}
+                textAnchor="middle"
+                fill="#000000"
+                fontSize={layout.headerFontSize}
+                fontWeight={700}
+                fontFamily="Arial, sans-serif"
+              >
+                {sh.options[optIdx]}
+              </text>
+            ))}
+          </g>
+        );
+      });
+    }
+
+    return layout.columns.map((col, idx) => {
+      const hasBullet = idx >= 1;
+      const firstRow = layout.rows[col.firstRowIndex];
+      const hdrOptions = firstRow ? firstRow.options : col.options;
+
+      return (
+        <g key={`col-hdr-${idx}`}>
+          {hasBullet && <BulletSquare x={col.x + 28} y={col.headerY - 7} />}
+          {col.bubbleXs.slice(0, hdrOptions.length).map((bx, optIdx) => (
+            <text
+              key={`hdr-${idx}-${optIdx}`}
+              x={bx}
+              y={col.headerY}
+              textAnchor="middle"
+              fill="#000000"
+              fontSize={layout.headerFontSize}
+              fontWeight={700}
+              fontFamily="Arial, sans-serif"
+            >
+              {hdrOptions[optIdx]}
+            </text>
+          ))}
+        </g>
+      );
+    });
+  };
+
+  /**
+   * Render all question rows: bold number + open circles.
+   */
+  const renderQuestionRows = () => {
+    const is50Q = layout.questionCount === 50;
+    const bottomBullets = is50Q ? (
+      <g>
+        <BulletSquare x={layout.columns[2].x + 28} y={1232} />
+        <BulletSquare x={layout.columns[4].x + 28} y={1232} />
+      </g>
+    ) : null;
+
+    return (
+      <>
+        {bottomBullets}
+        {layout.rows.map((row) => (
+          <g key={`q-${row.question}`}>
+            <text
+              x={row.labelX}
+              y={row.y + layout.labelFontSize * 0.36}
+              textAnchor="end"
+              fill="#000000"
+              fontSize={layout.labelFontSize}
+              fontWeight={800}
+              fontFamily="Arial, sans-serif"
+            >
+              {row.question}
+            </text>
+            {row.bubbles.map((bubble) => (
+              <circle
+                key={`q-${row.question}-${bubble.option}`}
+                cx={bubble.cx}
+                cy={bubble.cy}
+                r={layout.bubbleRadius}
+                fill="#ffffff"
+                stroke="#999999"
+                strokeWidth={2}
+              />
+            ))}
+          </g>
+        ))}
+      </>
+    );
+  };
+
+  /**
+   * Render 5-digit Student ScanMO ID grid (+ Test Version & Directions below ID on 20Q/25Q).
+   */
+  const renderIdGrid = () => {
+    if (layout.idGrid.length === 0) return null;
+    const is50Q = layout.questionCount === 50;
+    const boxHalfW = is50Q ? 15 : 16.5;
+    const gridLeft = layout.idColXs[0] - boxHalfW - 6;
+    const gridRight = layout.idColXs[layout.idColXs.length - 1] + boxHalfW + 6;
+    const gridBottom = layout.idGrid[0][9].cy + layout.idBubbleRadius + 14;
+    const cardW = gridRight - gridLeft;
+
+    return (
+      <g>
+        {/* Title */}
+        <text
+          x={layout.idCenterX}
+          y={layout.idTitleY}
+          textAnchor="middle"
+          fill="#000000"
+          fontSize={is50Q ? 14 : 14.5}
+          fontWeight={700}
+          fontFamily="Arial, sans-serif"
+        >
+          Student ScanMO ID
+        </text>
+
+        {/* Outer light border around ID grid like ZipGrade */}
+        <rect
+          x={gridLeft}
+          y={layout.idBoxY}
+          width={cardW}
+          height={gridBottom - layout.idBoxY}
+          fill="none"
+          stroke="#cccccc"
+          strokeWidth={1.5}
+        />
+
+        {/* Write-in boxes at top */}
+        {layout.idColXs.map((x, idx) => (
+          <rect
+            key={`id-box-${idx}`}
+            x={x - boxHalfW}
+            y={layout.idBoxY}
+            width={boxHalfW * 2}
+            height={layout.idBoxHeight}
+            rx={2.5}
+            fill="#ffffff"
+            stroke="#888888"
+            strokeWidth={1.6}
+          />
+        ))}
+
+        {/* Row digit labels (0-9) on left */}
+        {Array.from({ length: 10 }, (_, digit) => (
+          <text
+            key={`id-lbl-${digit}`}
+            x={layout.idLabelX}
+            y={layout.idGrid[0][digit].cy + 5}
+            textAnchor="end"
+            fill="#000000"
+            fontSize={layout.idLabelFontSize}
+            fontWeight={700}
+            fontFamily="Arial, sans-serif"
+          >
+            {digit}
+          </text>
+        ))}
+
+        {/* Bubble circles */}
+        {layout.idGrid.map((col, colIdx) =>
+          col.map((cell) => (
+            <circle
+              key={`id-${colIdx}-${cell.digit}`}
+              cx={cell.cx}
+              cy={cell.cy}
+              r={layout.idBubbleRadius}
+              fill="#ffffff"
+              stroke="#999999"
+              strokeWidth={1.8}
+            />
+          )),
+        )}
+
+        {/* Directions below ScanMO ID on 20Q & 25Q (dynamically anchored below ID grid) */}
+        {!is50Q && (() => {
+          const dirY = gridBottom + 16;
+          const dirH = Math.max(105, layout.sheetHeight - 92 - dirY);
+          const dirLineGap = Math.max(18, Math.floor((dirH - 42) / 4));
+          const dirFirstLineY = dirY + 46;
+          return (
+            <g>
+              {/* Directions Card */}
+              <rect
+                x={gridLeft}
+                y={dirY}
+                width={cardW}
+                height={dirH}
+                rx={6}
+                fill="#f8fafc"
+                stroke="#cccccc"
+                strokeWidth={1.5}
+              />
+              <text
+                x={layout.idCenterX}
+                y={dirY + 20}
+                textAnchor="middle"
+                fill="#000000"
+                fontSize={12.5}
+                fontWeight={800}
+                fontFamily="Arial, sans-serif"
+              >
+                DIRECTIONS
+              </text>
+              <line
+                x1={gridLeft + 14}
+                y1={dirY + 28}
+                x2={gridRight - 14}
+                y2={dirY + 28}
+                stroke="#cbd5e1"
+                strokeWidth={1.2}
+              />
+              <text x={gridLeft + 14} y={dirFirstLineY} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
+                • Use dark pencil or black pen.
+              </text>
+              <text x={gridLeft + 14} y={dirFirstLineY + dirLineGap} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
+                • Shade the entire circle darkly.
+              </text>
+              <text x={gridLeft + 14} y={dirFirstLineY + dirLineGap * 2} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
+                • Erase stray marks completely.
+              </text>
+              <text x={gridLeft + 14} y={dirFirstLineY + dirLineGap * 3} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
+                • Keep corner squares clear.
+              </text>
+            </g>
+          );
+        })()}
+      </g>
+    );
+  };
+
+  /**
+   * Footer: form-type marker bits + ScanMO branding (positioned dynamically by sheetHeight).
+   */
+  const renderFooter = () => {
+    const baseY = layout.sheetHeight - 42;
+    const is50Q = layout.questionCount === 50;
+    return (
+      <g>
+        {/* Form type detector bits */}
+        <rect
+          x={formMarkers.bitA.cx - formMarkers.bitA.size / 2}
+          y={formMarkers.bitA.cy - formMarkers.bitA.size / 2}
+          width={formMarkers.bitA.size}
+          height={formMarkers.bitA.size}
+          fill={bitA ? '#000000' : '#ffffff'}
+          stroke="#555555"
+          strokeWidth={1.5}
+        />
+        <rect
+          x={formMarkers.bitB.cx - formMarkers.bitB.size / 2}
+          y={formMarkers.bitB.cy - formMarkers.bitB.size / 2}
+          width={formMarkers.bitB.size}
+          height={formMarkers.bitB.size}
+          fill={bitB ? '#000000' : '#ffffff'}
+          stroke="#555555"
+          strokeWidth={1.5}
+        />
+        <rect
+          x={formMarkers.bitE.cx - formMarkers.bitE.size / 2}
+          y={formMarkers.bitE.cy - formMarkers.bitE.size / 2}
+          width={formMarkers.bitE.size}
+          height={formMarkers.bitE.size}
+          fill={includeE ? '#000000' : '#ffffff'}
+          stroke="#555555"
+          strokeWidth={1.5}
+        />
+
+        {!is50Q ? (
+          <text
+            x={390}
+            y={layout.sheetHeight - 58}
+            textAnchor="middle"
+            fill="#475569"
+            fontSize={12.5}
+            fontWeight={600}
+            fontFamily="Arial, sans-serif"
+          >
+            Shade the bubble fully with a dark pen or pencil. One bubble per question.
+          </text>
+        ) : (
+          <>
+            {/* "Get this form at ScanMO" branding */}
+            <text x={114} y={baseY - 14} fill="#555555" fontSize={13} fontFamily="Arial, sans-serif">Get this form</text>
+            <text x={114} y={baseY + 2} fill="#555555" fontSize={13} fontFamily="Arial, sans-serif">and more at:</text>
+            <text
+              x={328}
+              y={baseY + 4}
+              textAnchor="middle"
+              fill="#000000"
+              fontSize={40}
+              fontWeight={900}
+              fontFamily="Arial Black, Arial, sans-serif"
+              letterSpacing={-0.6}
+            >
+              ScanMO
+            </text>
+
+            {/* Copyright note */}
+            <text x={456} y={baseY - 14} fill="#555555" fontSize={10.5} fontFamily="Arial, sans-serif">© ScanMO {new Date().getFullYear()}</text>
+            <text x={456} y={baseY} fill="#555555" fontSize={10.5} fontFamily="Arial, sans-serif">Free to print &amp; use.</text>
+          </>
+        )}
+      </g>
+    );
+  };
+
+  /**
+   * 50Q side margin text (rotated, matching ZipGrade: Teachers lower-left, Students upper-right)
+   */
+  const render50QSideText = () => (
+    <g>
+      <text
+        transform="rotate(-90)"
+        x={-1240}
+        y={46}
+        fill="#333333"
+        fontSize={12}
+        fontFamily="Arial, sans-serif"
+      >
+        Teachers: Hold paper on flat surface when grading.
+      </text>
+      <text
+        transform="rotate(-90)"
+        x={-1210}
+        y={62}
+        fill="#333333"
+        fontSize={12}
+        fontFamily="Arial, sans-serif"
+      >
+        Be aware of bright lights and shadows.
+      </text>
+      <text
+        transform="rotate(90)"
+        x={230}
+        y={-954}
+        fill="#333333"
+        fontSize={12}
+        fontFamily="Arial, sans-serif"
+      >
+        Students: Fill circles completely with black ink or pencil.
+      </text>
+      <text
+        transform="rotate(90)"
+        x={260}
+        y={-938}
+        fill="#333333"
+        fontSize={12}
+        fontFamily="Arial, sans-serif"
+      >
+        Erase all stray marks completely.
+      </text>
+    </g>
+  );
+
+  return (
+    <section>
+      <div className="section-header no-print">
+        <div>
+          <h1 className="section-title">Printable 4R Answer Sheet Generator</h1>
+          <p className="section-desc">
+            ZipGrade-style compact 4R (4&quot; × 6&quot;) answer sheet — {metadata.questionCount} items,
+            {includeE ? ' A–E (5 choices)' : ' A–D (4 choices)'}.
+          </p>
+        </div>
+
+        <div className="sheet-download-btns">
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={downloadingFmt !== null}
+            onClick={() => void handleDownloadImage('png')}
+            title="Download as high-resolution 4R PNG (1200×1800, 300 DPI)"
+          >
+            <Download size={16} />
+            <span>{downloadingFmt === 'png' ? 'Exporting PNG…' : '4R PNG (300 DPI)'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={downloadingFmt !== null}
+            onClick={() => void handleDownloadImage('jpeg')}
+            title="Download as high-resolution 4R JPEG (1200×1800, 300 DPI)"
+          >
+            <Download size={16} />
+            <span>{downloadingFmt === 'jpeg' ? 'Exporting JPEG…' : '4R JPEG (300 DPI)'}</span>
+          </button>
+
+          <button type="button" className="btn btn-primary" onClick={handlePrint}>
+            <Printer size={17} />
+            <span>Print / PDF</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="split-layout">
+        <aside className="card no-print">
+          <h2 className="card-title">Sheet Settings</h2>
+
+          <div className="field">
+            <label>Number of Items</label>
+            <div className="seg-control" role="group" aria-label="Number of questions">
+              {QUESTION_COUNT_OPTIONS.map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  className={`seg-btn ${metadata.questionCount === count ? 'active' : ''}`}
+                  onClick={() => handleSelectCount(count)}
+                >
+                  {count} Items
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field">
+            <label>Answer Choices</label>
+            <div
+              className="seg-control"
+              style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}
+              role="group"
+              aria-label="Answer choices A to D or A to E"
+            >
+              <button
+                type="button"
+                className={`seg-btn ${!includeE ? 'active' : ''}`}
+                onClick={() => handleToggleOptionE(false)}
+              >
+                A – D (4 choices)
+              </button>
+              <button
+                type="button"
+                className={`seg-btn ${includeE ? 'active' : ''}`}
+                onClick={() => handleToggleOptionE(true)}
+              >
+                A – E (5 choices)
+              </button>
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="sheet-title">Test Title</label>
+            <input
+              id="sheet-title"
+              className="input"
+              type="text"
+              value={metadata.testTitle}
+              placeholder="e.g. VALUES EDUCATION SUMMATIVE TEST II"
+              onChange={(e) => onChangeMetadata({ ...metadata, testTitle: e.target.value })}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="sheet-subject">Subject (Optional)</label>
+            <input
+              id="sheet-subject"
+              className="input"
+              type="text"
+              value={metadata.subject ?? ''}
+              placeholder="e.g. Values Education"
+              onChange={(e) => onChangeMetadata({ ...metadata, subject: e.target.value })}
+            />
+          </div>
+
+          {/* Test Types / Sections Editor */}
+          <div className="field">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+              <label style={{ margin: 0 }}>Test Types / Sections</label>
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                onClick={addSection}
+              >
+                <Plus size={13} />
+                <span>Add Part</span>
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => onChangeMetadata({ ...metadata, sections: undefined })}
+              >
+                Standard MC
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  onChangeMetadata({
+                    ...metadata,
+                    sections: createMixedSectionPreset(metadata.questionCount),
+                  })
+                }
+              >
+                3-Part Mixed
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  onChangeMetadata({
+                    ...metadata,
+                    sections: createAllTrueFalsePreset(metadata.questionCount),
+                  })
+                }
+              >
+                All True/False
+              </button>
+            </div>
+
+            {(metadata.sections ?? []).map((sec, idx) => (
+              <div
+                key={sec.id}
+                style={{
+                  border: '1px solid var(--border)',
+                  borderRadius: 9,
+                  padding: '0.55rem',
+                  marginBottom: '0.45rem',
+                  background: 'var(--bg-subtle)',
+                  display: 'grid',
+                  gap: '0.4rem',
+                }}
+              >
+                <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                  <input
+                    className="input"
+                    style={{ padding: '0.35rem 0.5rem', fontSize: '0.8rem' }}
+                    value={sec.title}
+                    placeholder="Section Title (e.g. PART I — TRUE OR FALSE)"
+                    onChange={(e) => updateSection(idx, { title: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-danger-ghost btn-sm"
+                    onClick={() => removeSection(idx)}
+                    title="Remove section"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.8fr 0.8fr', gap: '0.35rem' }}>
+                  <select
+                    className="input"
+                    style={{ padding: '0.32rem 0.45rem', fontSize: '0.78rem' }}
+                    value={sec.type}
+                    onChange={(e) =>
+                      updateSection(idx, {
+                        type: e.target.value as TestSectionType,
+                        optionCount:
+                          e.target.value === 'matching'
+                            ? 6
+                            : e.target.value === 'true_false'
+                              ? undefined
+                              : 4,
+                      })
+                    }
+                  >
+                    <option value="multiple_choice">Multiple Choice</option>
+                    <option value="true_false">True or False (T/F)</option>
+                    <option value="matching">Matching (A–F)</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={1}
+                    max={metadata.questionCount}
+                    className="input"
+                    style={{ padding: '0.32rem 0.45rem', fontSize: '0.78rem' }}
+                    value={sec.startQuestion}
+                    title="From item #"
+                    onChange={(e) =>
+                      updateSection(idx, { startQuestion: Math.max(1, Number(e.target.value) || 1) })
+                    }
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={metadata.questionCount}
+                    className="input"
+                    style={{ padding: '0.32rem 0.45rem', fontSize: '0.78rem' }}
+                    value={sec.endQuestion}
+                    title="To item #"
+                    onChange={(e) =>
+                      updateSection(idx, {
+                        endQuestion: Math.min(metadata.questionCount, Number(e.target.value) || 1),
+                      })
+                    }
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div
+            style={{
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--border)',
+              borderRadius: '10px',
+              padding: '0.85rem',
+              fontSize: '0.82rem',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: 4 }}>
+              Print Tips
+            </strong>
+            <ul style={{ margin: 0, paddingLeft: '1.1rem', display: 'grid', gap: '0.3rem' }}>
+              <li>
+                4R (4&quot; × 6&quot;) at 300 DPI — fits <strong>{metadata.questionCount} items</strong> compactly.
+              </li>
+              <li>Keep all 4 corner squares visible when scanning.</li>
+              <li>Fill bubbles darkly with black ink or pencil.</li>
+              <li>Erase stray marks completely before scanning.</li>
+            </ul>
+          </div>
+        </aside>
+
+        <div className="sheet-preview-stage">
+          <div
+            className="printable-sheet-frame"
+            style={{ aspectRatio: `1000 / ${layout.sheetHeight}` }}
+          >
+            <svg
+              ref={svgRef}
+              className="printable-sheet-svg"
+              viewBox={`0 0 ${SHEET_WIDTH} ${layout.sheetHeight}`}
+              xmlns="http://www.w3.org/2000/svg"
+              role="img"
+              aria-label={`ScanMO ${metadata.questionCount}-question answer sheet`}
+            >
+              {/* White background */}
+              <rect x={0} y={0} width={SHEET_WIDTH} height={layout.sheetHeight} fill="#ffffff" />
+
+              {/* 4 Corner Alignment Squares (ZipGrade-style nested) */}
+              <FiducialMarkerSvg cx={fiducials.tl.x} cy={fiducials.tl.y} />
+              <FiducialMarkerSvg cx={fiducials.tr.x} cy={fiducials.tr.y} />
+              <FiducialMarkerSvg cx={fiducials.bl.x} cy={fiducials.bl.y} />
+              <FiducialMarkerSvg cx={fiducials.br.x} cy={fiducials.br.y} />
+
+              {/* Header */}
+              {layout.questionCount !== 50 ? render20QHeader() : render50QHeader()}
+
+              {/* 50Q extras: Key Version + side text */}
+              {layout.questionCount === 50 && render50QKeyVersion()}
+              {layout.questionCount === 50 && render50QSideText()}
+
+              {/* Student ID grid */}
+              {renderIdGrid()}
+
+              {/* Column letter headers */}
+              {renderColumnHeaders()}
+
+              {/* Question rows (numbers + circles) */}
+              {renderQuestionRows()}
+
+              {/* Footer */}
+              {renderFooter()}
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

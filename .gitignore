@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.certs/
+.vercel/
+.env
+.env.*
+*.local
+data/scanmo-db.json

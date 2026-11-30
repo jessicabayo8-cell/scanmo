@@ -1,0 +1,335 @@
+import { BookOpen, Calendar, FileText, Plus, Search } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { DEPARTMENT_OPTIONS, GRADE_LEVEL_OPTIONS } from '../config/accounts';
+import { Quiz, QuestionCount, SavedScanResult } from '../types';
+import { PublicUser } from './LoginPage';
+
+interface QuizListProps {
+  quizzes: Quiz[];
+  results: SavedScanResult[];
+  currentUser: PublicUser;
+  onSelectQuiz: (quiz: Quiz) => void;
+  onCreateQuiz: () => void;
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function getQuizClasses(quiz: Quiz, results: SavedScanResult[]): string[] {
+  const quizResults = results.filter((r) => r.testTitle === quiz.name);
+  const sections = new Set<string>();
+  for (const r of quizResults) {
+    if (r.quizClass || r.section) sections.add(r.quizClass || r.section);
+  }
+  return Array.from(sections).sort();
+}
+
+function getQuizPaperCount(quiz: Quiz, results: SavedScanResult[]): number {
+  return results.filter((r) => r.testTitle === quiz.name).length;
+}
+
+export function QuizList({ quizzes, results, currentUser, onSelectQuiz, onCreateQuiz }: QuizListProps) {
+  const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<'date' | 'name' | 'papers'>('date');
+  const isAdmin = currentUser.role === 'developer';
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    let list = q
+      ? quizzes.filter((quiz) => quiz.name.toLowerCase().includes(q))
+      : [...quizzes];
+
+    list = list.sort((a, b) => {
+      if (sortBy === 'date') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'papers')
+        return getQuizPaperCount(b, results) - getQuizPaperCount(a, results);
+      return 0;
+    });
+
+    return list;
+  }, [quizzes, results, search, sortBy]);
+
+  return (
+    <section>
+      <div className="section-header no-print">
+        <div>
+          <h1 className="section-title">Quizzes</h1>
+          <p className="section-desc">
+            {isAdmin
+              ? 'Admin view — showing quizzes across all departments and grade levels.'
+              : `Showing quizzes for ${currentUser.department || 'Unassigned'} • ${currentUser.gradeLevel || 'Unassigned'}.`}
+          </p>
+        </div>
+        <button type="button" className="btn btn-primary" onClick={onCreateQuiz}>
+          <Plus size={17} />
+          <span>New Quiz</span>
+        </button>
+      </div>
+
+      {/* Sort + Search bar */}
+      <div className="quiz-list-toolbar">
+        <div className="quiz-sort-wrap">
+          <label className="quiz-sort-label">Sort</label>
+          <select
+            className="input quiz-sort-select"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'date' | 'name' | 'papers')}
+          >
+            <option value="date">Date</option>
+            <option value="name">Name</option>
+            <option value="papers">Papers</option>
+          </select>
+        </div>
+        <div className="quiz-search-wrap">
+          <Search size={15} className="quiz-search-icon" />
+          <input
+            className="input quiz-search-input"
+            type="search"
+            placeholder="Search quizzes…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="empty-state" style={{ marginTop: '2rem' }}>
+          <BookOpen size={36} style={{ marginBottom: 10, opacity: 0.3 }} />
+          <div style={{ fontWeight: 700, marginBottom: 4 }}>
+            {quizzes.length === 0 ? 'No quizzes yet' : 'No matching quizzes'}
+          </div>
+          <div style={{ fontSize: '0.86rem' }}>
+            {quizzes.length === 0
+              ? 'Tap "+ New Quiz" to create your first quiz.'
+              : 'Try a different search term.'}
+          </div>
+          {quizzes.length === 0 && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ marginTop: '1rem' }}
+              onClick={onCreateQuiz}
+            >
+              <Plus size={16} />
+              <span>New Quiz</span>
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="quiz-card-list">
+          {filtered.map((quiz) => {
+            const paperCount = getQuizPaperCount(quiz, results);
+            const classes = getQuizClasses(quiz, results);
+            return (
+              <button
+                key={quiz.id}
+                type="button"
+                className="quiz-list-card"
+                onClick={() => onSelectQuiz(quiz)}
+              >
+                <div className="quiz-card-main">
+                  <div className="quiz-card-name">{quiz.name}</div>
+                  <div className="quiz-card-meta">
+                    {(quiz.department || quiz.gradeLevel) && (
+                      <span className="badge badge-neutral" style={{ marginRight: 6 }}>
+                        {[quiz.department, quiz.gradeLevel].filter(Boolean).join(' • ')}
+                      </span>
+                    )}
+                    {classes.length > 0 ? (
+                      <span className="quiz-card-classes">{classes.join(', ')}</span>
+                    ) : (
+                      <span className="quiz-card-classes quiz-card-no-classes">No papers yet</span>
+                    )}
+                  </div>
+                </div>
+                <div className="quiz-card-side">
+                  <div className="quiz-card-papers">
+                    <FileText size={13} />
+                    <span>Papers: {paperCount}</span>
+                  </div>
+                  <div className="quiz-card-date">
+                    <Calendar size={12} />
+                    <span>{formatDate(quiz.createdAt)}</span>
+                  </div>
+                  <div className="quiz-card-qcount">
+                    <span className="badge badge-blue">{quiz.questionCount}Q</span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ─── New Quiz Modal ────────────────────────────────────────────────────── */
+interface NewQuizModalProps {
+  currentUser: PublicUser;
+  onClose: () => void;
+  onCreate: (
+    name: string,
+    questionCount: QuestionCount,
+    includeOptionE: boolean,
+    department: string,
+    gradeLevel: string,
+  ) => void;
+}
+
+const QC_OPTIONS: QuestionCount[] = [20, 25, 50];
+
+export function NewQuizModal({ currentUser, onClose, onCreate }: NewQuizModalProps) {
+  const isAdmin = currentUser.role === 'developer';
+  const [name, setName] = useState('');
+  const [qCount, setQCount] = useState<QuestionCount>(25);
+  const [includeOptionE, setIncludeOptionE] = useState(false);
+  const [department, setDepartment] = useState<string>(
+    currentUser.department || DEPARTMENT_OPTIONS[0],
+  );
+  const [gradeLevel, setGradeLevel] = useState<string>(
+    currentUser.gradeLevel || GRADE_LEVEL_OPTIONS[0],
+  );
+  const [error, setError] = useState('');
+
+  const handleCreate = () => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setError('Please enter a quiz name.');
+      return;
+    }
+    const finalDept = isAdmin ? department : currentUser.department || department;
+    const finalGrade = isAdmin ? gradeLevel : currentUser.gradeLevel || gradeLevel;
+    onCreate(trimmed, qCount, includeOptionE, finalDept, finalGrade);
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2 className="modal-title">New Quiz</h2>
+          <button type="button" className="modal-close-btn" onClick={onClose}>✕</button>
+        </div>
+
+        <div className="field">
+          <label htmlFor="new-quiz-name">Quiz Name</label>
+          <input
+            id="new-quiz-name"
+            className="input"
+            type="text"
+            placeholder="e.g. ENG9.ST2.T2.26-27"
+            value={name}
+            autoFocus
+            onChange={(e) => { setName(e.target.value); setError(''); }}
+            onKeyDown={(e) => { if (e.key === 'Enter') handleCreate(); }}
+          />
+          {error && <span style={{ color: 'var(--red-text)', fontSize: '0.8rem' }}>{error}</span>}
+        </div>
+
+        <div className="field">
+          <label>Number of Questions</label>
+          <div className="seg-control" role="group">
+            {QC_OPTIONS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`seg-btn ${qCount === c ? 'active' : ''}`}
+                onClick={() => setQCount(c)}
+              >
+                {c} Items
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <label>Answer Choices</label>
+          <div
+            className="seg-control"
+            style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}
+            role="group"
+          >
+            <button
+              type="button"
+              className={`seg-btn ${!includeOptionE ? 'active' : ''}`}
+              onClick={() => setIncludeOptionE(false)}
+            >
+              A – D (4 choices)
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${includeOptionE ? 'active' : ''}`}
+              onClick={() => setIncludeOptionE(true)}
+            >
+              A – E (5 choices)
+            </button>
+          </div>
+        </div>
+
+        {isAdmin ? (
+          <div className="two-col-grid">
+            <div className="field">
+              <label htmlFor="new-quiz-dept">Department</label>
+              <select
+                id="new-quiz-dept"
+                className="input"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+              >
+                {DEPARTMENT_OPTIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="new-quiz-grade">Grade Level</label>
+              <select
+                id="new-quiz-grade"
+                className="input"
+                value={gradeLevel}
+                onChange={(e) => setGradeLevel(e.target.value)}
+              >
+                {GRADE_LEVEL_OPTIONS.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        ) : (
+          <div
+            style={{
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--border)',
+              borderRadius: '8px',
+              padding: '0.55rem 0.75rem',
+              fontSize: '0.82rem',
+              color: 'var(--text-secondary)',
+              marginBottom: '0.75rem',
+            }}
+          >
+            Visible to: <strong>{currentUser.department || 'Unassigned'}</strong> •{' '}
+            <strong>{currentUser.gradeLevel || 'Unassigned'}</strong>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.5rem' }}>
+          <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={handleCreate}>
+            <Plus size={16} />
+            <span>Create Quiz</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
