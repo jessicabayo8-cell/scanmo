@@ -19,7 +19,6 @@ import {
   gradeFromConsensusSamples,
   scanImageDataFast,
 } from '../omr/omrEngine';
-import { getSheetHeight } from '../omr/sheetLayout';
 import {
   AnswerKey,
   CornerQuad,
@@ -388,22 +387,22 @@ export function FullScreenScanner({
       if (!oCtx) return;
       oCtx.clearRect(0, 0, vw, vh);
 
-      // Capture downscaled frame (960px max side) for fast, consistent detection & grading
-      const maxDim = 960;
-      const scale = Math.max(vw, vh) > maxDim ? maxDim / Math.max(vw, vh) : 1;
-      const sw = Math.max(100, Math.round(vw * scale));
-      const sh = Math.max(100, Math.round(vh * scale));
+      // Fast fiducial detection on 760px frame, then high-resolution grading on 1440px frame
+      const detectMaxDim = 760;
+      const detectScale = Math.max(vw, vh) > detectMaxDim ? detectMaxDim / Math.max(vw, vh) : 1;
+      const dw = Math.max(100, Math.round(vw * detectScale));
+      const dh = Math.max(100, Math.round(vh * detectScale));
 
       const workCanvas = workCanvasRef.current ?? document.createElement('canvas');
       workCanvasRef.current = workCanvas;
-      workCanvas.width = sw;
-      workCanvas.height = sh;
+      workCanvas.width = dw;
+      workCanvas.height = dh;
       const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
       if (!wCtx) return;
 
-      wCtx.drawImage(video, 0, 0, sw, sh);
-      const frameData = wCtx.getImageData(0, 0, sw, sh);
-      const detection = detectFiducialCorners(frameData);
+      wCtx.drawImage(video, 0, 0, dw, dh);
+      const detectData = wCtx.getImageData(0, 0, dw, dh);
+      const detection = detectFiducialCorners(detectData);
 
       if (!detection.autoDetected || detection.confidence < 0.88) {
         lastQuadRef.current = null;
@@ -415,7 +414,7 @@ export function FullScreenScanner({
 
       const prev = lastQuadRef.current;
       const shift = prev ? quadDistance(prev, detection.corners) : Infinity;
-      const maxAllowedShift = Math.max(sw, sh) * 0.028;
+      const maxAllowedShift = Math.max(dw, dh) * 0.025;
 
       if (prev && shift <= maxAllowedShift) {
         stableHitsRef.current += 1;
@@ -428,8 +427,8 @@ export function FullScreenScanner({
       const isSteady = stableHitsRef.current >= 2;
       setLockState(isSteady ? 'locked' : 'locking');
 
-      // Draw AR alignment overlay in full video coordinates
-      const inv = 1 / scale;
+      // Draw clean AR alignment overlay in full video coordinates
+      const inv = 1 / detectScale;
       const quad = {
         tl: { x: detection.corners.tl.x * inv, y: detection.corners.tl.y * inv },
         tr: { x: detection.corners.tr.x * inv, y: detection.corners.tr.y * inv },
@@ -461,16 +460,37 @@ export function FullScreenScanner({
 
       if (isSteady) {
         const t0 = performance.now();
+        // Grade using high-res frame (up to 1440px) so light pencil & 50Q bubbles are razor-sharp
+        const gradeMaxDim = 1440;
+        const gradeScale = Math.max(vw, vh) > gradeMaxDim ? gradeMaxDim / Math.max(vw, vh) : 1;
+        const gw = Math.max(100, Math.round(vw * gradeScale));
+        const gh = Math.max(100, Math.round(vh * gradeScale));
+        const cornerScale = gradeScale / detectScale;
+        const hiResCorners = {
+          tl: { x: detection.corners.tl.x * cornerScale, y: detection.corners.tl.y * cornerScale },
+          tr: { x: detection.corners.tr.x * cornerScale, y: detection.corners.tr.y * cornerScale },
+          bl: { x: detection.corners.bl.x * cornerScale, y: detection.corners.bl.y * cornerScale },
+          br: { x: detection.corners.br.x * cornerScale, y: detection.corners.br.y * cornerScale },
+        };
+
+        const gradeCanvas = document.createElement('canvas');
+        gradeCanvas.width = gw;
+        gradeCanvas.height = gh;
+        const gCtx = gradeCanvas.getContext('2d', { willReadFrequently: true });
+        if (!gCtx) return;
+        gCtx.drawImage(video, 0, 0, gw, gh);
+        const hiResData = gCtx.getImageData(0, 0, gw, gh);
+
         const sample = extractFrameSample(
-          frameData,
+          hiResData,
           questionCount,
-          detection.corners,
+          hiResCorners,
           includeOptionE,
           sections,
         );
         if (sample) {
           consensusBufferRef.current.push(sample);
-          if (consensusBufferRef.current.length >= 2) {
+          if (consensusBufferRef.current.length >= 3) {
             const analysis = gradeFromConsensusSamples(
               consensusBufferRef.current,
               questionCount,
@@ -684,22 +704,7 @@ export function FullScreenScanner({
           <video ref={videoRef} playsInline muted className="fs-video" />
           <canvas ref={overlayCanvasRef} className="fs-overlay" />
 
-          {/* ZipGrade-style 4 corner viewfinder boxes (aspect-matched & flexible for any sheet size) */}
-          {!activeResult && (
-            <div className={`fs-viewfinder-layer fs-vf-${lockState}`} aria-hidden="true">
-              <div
-                className="fs-viewfinder-frame"
-                style={{ aspectRatio: `1000 / ${getSheetHeight(questionCount)}` }}
-              >
-                <div className="fs-vf-box fs-vf-tl" />
-                <div className="fs-vf-box fs-vf-tr" />
-                <div className="fs-vf-box fs-vf-bl" />
-                <div className="fs-vf-box fs-vf-br" />
-              </div>
-            </div>
-          )}
-
-          {/* Bottom ZipGrade-style alignment guide pill */}
+          {/* Clean bottom alignment guide (no bulky boxes blocking the sheet) */}
           {!activeResult && (
             <div className="fs-bottom-guide">
               <div className="fs-bottom-guide-title">
@@ -707,7 +712,7 @@ export function FullScreenScanner({
                   ? 'Locked — Grading…'
                   : lockState === 'locking'
                     ? 'Hold steady…'
-                    : 'Align 4 squares in viewfinders'}
+                    : 'Point camera at all 4 corner squares'}
               </div>
               <div className="fs-bottom-guide-sub">{testTitle}</div>
             </div>

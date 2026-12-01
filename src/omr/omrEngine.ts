@@ -135,7 +135,7 @@ function measureCircularMark(
   innerLums.sort((a, b) => a - b);
   let innerSum = 0;
   let darkPixels = 0;
-  const darkCutoff = effectivePaper * 0.84;
+  const darkCutoff = effectivePaper * 0.89;
 
   for (let i = 0; i < innerLums.length; i++) {
     const l = innerLums[i];
@@ -398,7 +398,7 @@ function classifyRows(
 
     // Accept if above global threshold OR clearly darker than empty bubbles in the same row (dots / light pencil)
     const isAbsoluteMark = topS >= globalMarkThreshold;
-    const isRelativeMark = netTop >= 0.06 && topS >= 0.095 && gap >= 0.04;
+    const isRelativeMark = netTop >= 0.055 && topS >= 0.085 && gap >= 0.035;
     if (!isAbsoluteMark && !isRelativeMark) {
       return {
         question: row.question,
