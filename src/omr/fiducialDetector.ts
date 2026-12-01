@@ -306,15 +306,21 @@ function isValidQuad(quad: CornerQuad, imgW: number, imgH: number): { valid: boo
     return { valid: false, areaScore: 0 };
   }
 
-  // Opposite edges should be within reasonable perspective distortion (2.2x)
-  if (Math.max(topW, botW) / Math.min(topW, botW) > 2.2) return { valid: false, areaScore: 0 };
-  if (Math.max(leftH, rightH) / Math.min(leftH, rightH) > 2.2) return { valid: false, areaScore: 0 };
+  // Opposite edges & diagonals should match real handheld perspective (rejects off-sheet false quads)
+  if (Math.max(topW, botW) / Math.min(topW, botW) > 1.55) return { valid: false, areaScore: 0 };
+  if (Math.max(leftH, rightH) / Math.min(leftH, rightH) > 1.55) return { valid: false, areaScore: 0 };
 
-  // Sheet fiducial aspect ratio ranges from ~0.91 (compact 20Q) to ~1.49 (50Q)
+  const diag1 = Math.hypot(quad.br.x - quad.tl.x, quad.br.y - quad.tl.y);
+  const diag2 = Math.hypot(quad.bl.x - quad.tr.x, quad.bl.y - quad.tr.y);
+  if (Math.max(diag1, diag2) / Math.min(diag1, diag2) > 1.45) {
+    return { valid: false, areaScore: 0 };
+  }
+
+  // Sheet fiducial aspect ratio ranges from ~0.91 (compact 20Q) to ~1.35 (50Q)
   const avgW = (topW + botW) / 2;
   const avgH = (leftH + rightH) / 2;
   const aspect = avgH / avgW;
-  if (aspect < 0.72 || aspect > 2.4) return { valid: false, areaScore: 0 };
+  if (aspect < 0.72 || aspect > 1.95) return { valid: false, areaScore: 0 };
 
   // Cross-product convexity check (tl->tr->br->bl clockwise in screen coords)
   const cross = (a: Point2D, b: Point2D, c: Point2D) =>
@@ -340,7 +346,8 @@ function isValidQuad(quad: CornerQuad, imgW: number, imgH: number): { valid: boo
 export function detectFiducialCorners(imageData: ImageData): FiducialDetectionResult {
   const { binary, width, height } = buildAdaptiveBinaryMask(imageData);
   const minDim = Math.min(width, height);
-  const minSize = Math.max(16, Math.round(minDim * 0.022));
+  // Allow smaller fiducials so sheets held farther away (or smaller on screen) still lock reliably
+  const minSize = Math.max(10, Math.round(minDim * 0.012));
   const maxSize = Math.round(minDim * 0.16);
 
   const hits: CandidateHit[] = [];

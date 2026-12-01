@@ -4342,15 +4342,25 @@ table.results-table {
   inset: 0;
   pointer-events: none;
   z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 4.5rem 1rem 5.4rem;
+}
+
+.fs-viewfinder-frame {
+  position: relative;
+  width: min(88vw, 460px);
+  max-height: 100%;
+  max-width: 100%;
 }
 
 .fs-vf-box {
   position: absolute;
-  width: clamp(64px, 19vw, 96px);
-  height: clamp(64px, 19vw, 96px);
-  background: rgba(255, 255, 255, 0.16);
+  width: clamp(50px, 16%, 76px);
+  aspect-ratio: 1 / 1;
+  background: rgba(255, 255, 255, 0.14);
   border: 2.5px solid rgba(255, 255, 255, 0.88);
-  border-radius: 6px;
+  border-radius: 8px;
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35);
   transition: border-color 0.15s ease, background 0.15s ease;
 }
@@ -4366,23 +4376,23 @@ table.results-table {
 }
 
 .fs-vf-tl {
-  top: max(4.6rem, 12%);
-  left: 6%;
+  top: 0;
+  left: 0;
 }
 
 .fs-vf-tr {
-  top: max(4.6rem, 12%);
-  right: 6%;
+  top: 0;
+  right: 0;
 }
 
 .fs-vf-bl {
-  bottom: max(5.6rem, 14%);
-  left: 6%;
+  bottom: 0;
+  left: 0;
 }
 
 .fs-vf-br {
-  bottom: max(5.6rem, 14%);
-  right: 6%;
+  bottom: 0;
+  right: 0;
 }
 
 .fs-bottom-guide {

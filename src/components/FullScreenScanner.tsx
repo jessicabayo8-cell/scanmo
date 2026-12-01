@@ -19,6 +19,7 @@ import {
   gradeFromConsensusSamples,
   scanImageDataFast,
 } from '../omr/omrEngine';
+import { getSheetHeight } from '../omr/sheetLayout';
 import {
   AnswerKey,
   CornerQuad,
@@ -387,8 +388,8 @@ export function FullScreenScanner({
       if (!oCtx) return;
       oCtx.clearRect(0, 0, vw, vh);
 
-      // Capture downscaled frame (1200px max side) so detection + grading reuse the exact same buffer
-      const maxDim = 1200;
+      // Capture downscaled frame (960px max side) for fast, consistent detection & grading
+      const maxDim = 960;
       const scale = Math.max(vw, vh) > maxDim ? maxDim / Math.max(vw, vh) : 1;
       const sw = Math.max(100, Math.round(vw * scale));
       const sh = Math.max(100, Math.round(vh * scale));
@@ -469,7 +470,7 @@ export function FullScreenScanner({
         );
         if (sample) {
           consensusBufferRef.current.push(sample);
-          if (consensusBufferRef.current.length >= 3) {
+          if (consensusBufferRef.current.length >= 2) {
             const analysis = gradeFromConsensusSamples(
               consensusBufferRef.current,
               questionCount,
@@ -683,13 +684,18 @@ export function FullScreenScanner({
           <video ref={videoRef} playsInline muted className="fs-video" />
           <canvas ref={overlayCanvasRef} className="fs-overlay" />
 
-          {/* ZipGrade-style 4 corner viewfinder boxes (always visible in viewport) */}
+          {/* ZipGrade-style 4 corner viewfinder boxes (aspect-matched & flexible for any sheet size) */}
           {!activeResult && (
             <div className={`fs-viewfinder-layer fs-vf-${lockState}`} aria-hidden="true">
-              <div className="fs-vf-box fs-vf-tl" />
-              <div className="fs-vf-box fs-vf-tr" />
-              <div className="fs-vf-box fs-vf-bl" />
-              <div className="fs-vf-box fs-vf-br" />
+              <div
+                className="fs-viewfinder-frame"
+                style={{ aspectRatio: `1000 / ${getSheetHeight(questionCount)}` }}
+              >
+                <div className="fs-vf-box fs-vf-tl" />
+                <div className="fs-vf-box fs-vf-tr" />
+                <div className="fs-vf-box fs-vf-bl" />
+                <div className="fs-vf-box fs-vf-br" />
+              </div>
             </div>
           )}
 
