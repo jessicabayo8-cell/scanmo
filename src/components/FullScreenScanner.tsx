@@ -387,7 +387,7 @@ export function FullScreenScanner({
 
     const loop = (now: number) => {
       rafId = window.requestAnimationFrame(loop);
-      if (now - lastTick < 90) return;
+      if (now - lastTick < 80) return;
       lastTick = now;
 
       const video = videoRef.current;
@@ -405,7 +405,21 @@ export function FullScreenScanner({
       if (!oCtx) return;
       oCtx.clearRect(0, 0, vw, vh);
 
-      // Fast fiducial detection on 720px frame, then sharp grading on 1150px pre-allocated canvas
+      // 1. Freeze ONE crisp 1150px frame first so detection & grading use the 100% IDENTICAL frame!
+      const gradeMaxDim = 1150;
+      const gradeScale = Math.max(vw, vh) > gradeMaxDim ? gradeMaxDim / Math.max(vw, vh) : 1;
+      const gw = Math.max(100, Math.round(vw * gradeScale));
+      const gh = Math.max(100, Math.round(vh * gradeScale));
+
+      const gradeCanvas = gradeCanvasRef.current ?? document.createElement('canvas');
+      gradeCanvasRef.current = gradeCanvas;
+      gradeCanvas.width = gw;
+      gradeCanvas.height = gh;
+      const gCtx = gradeCanvas.getContext('2d', { willReadFrequently: true });
+      if (!gCtx) return;
+      gCtx.drawImage(video, 0, 0, gw, gh);
+
+      // 2. Downscale from the SAME frozen gradeCanvas to 720px for fast fiducial detection
       const detectMaxDim = 720;
       const detectScale = Math.max(vw, vh) > detectMaxDim ? detectMaxDim / Math.max(vw, vh) : 1;
       const dw = Math.max(100, Math.round(vw * detectScale));
@@ -418,13 +432,13 @@ export function FullScreenScanner({
       const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
       if (!wCtx) return;
 
-      wCtx.drawImage(video, 0, 0, dw, dh);
+      wCtx.drawImage(gradeCanvas, 0, 0, dw, dh);
       const detectData = wCtx.getImageData(0, 0, dw, dh);
       const detection = detectFiducialCorners(detectData);
 
-      if (!detection.autoDetected || detection.confidence < 0.85) {
+      // Accept 4-corner (0.96) OR 3-corner verified fallback (0.72); verifyRectifiedSheet validates all 4 corners!
+      if (!detection.autoDetected || detection.confidence < 0.70) {
         missCountRef.current += 1;
-        // 2-frame grace window so brief glare/autofocus doesn't reset lock
         if (missCountRef.current >= 3) {
           lastQuadRef.current = null;
           stableHitsRef.current = 0;
@@ -437,11 +451,12 @@ export function FullScreenScanner({
 
       const prev = lastQuadRef.current;
       const shift = prev ? quadDistance(prev, detection.corners) : Infinity;
-      const maxAllowedShift = Math.max(dw, dh) * 0.055;
+      const maxAllowedShift = Math.max(dw, dh) * 0.06;
 
-      const smoothedCorners =
+      // Smooth quad ONLY for visual overlay; NEVER lag the grading corners!
+      const visualCorners =
         prev && shift <= maxAllowedShift * 1.4
-          ? smoothQuad(prev, detection.corners, 0.55)
+          ? smoothQuad(prev, detection.corners, 0.6)
           : detection.corners;
 
       if (prev && shift <= maxAllowedShift) {
@@ -450,23 +465,25 @@ export function FullScreenScanner({
         stableHitsRef.current = 1;
         consensusBufferRef.current = [];
       }
-      lastQuadRef.current = smoothedCorners;
+      lastQuadRef.current = visualCorners;
 
-      const isSteady = stableHitsRef.current >= 2;
-      setLockState(isSteady ? 'locked' : 'locking');
+      // Instant lock on 4-corner detection (confidence >= 0.85) or 2nd frame for 3-corner fallback
+      const readyToGrade =
+        detection.confidence >= 0.85 ? stableHitsRef.current >= 1 : stableHitsRef.current >= 2;
+      setLockState(readyToGrade ? 'locked' : 'locking');
 
       // Draw clean AR alignment overlay in full video coordinates
       const inv = 1 / detectScale;
       const quad = {
-        tl: { x: smoothedCorners.tl.x * inv, y: smoothedCorners.tl.y * inv },
-        tr: { x: smoothedCorners.tr.x * inv, y: smoothedCorners.tr.y * inv },
-        bl: { x: smoothedCorners.bl.x * inv, y: smoothedCorners.bl.y * inv },
-        br: { x: smoothedCorners.br.x * inv, y: smoothedCorners.br.y * inv },
+        tl: { x: visualCorners.tl.x * inv, y: visualCorners.tl.y * inv },
+        tr: { x: visualCorners.tr.x * inv, y: visualCorners.tr.y * inv },
+        bl: { x: visualCorners.bl.x * inv, y: visualCorners.bl.y * inv },
+        br: { x: visualCorners.br.x * inv, y: visualCorners.br.y * inv },
       };
 
       oCtx.save();
-      oCtx.strokeStyle = isSteady ? '#2563eb' : '#38bdf8';
-      oCtx.fillStyle = isSteady ? 'rgba(37, 99, 235, 0.16)' : 'rgba(56, 189, 248, 0.12)';
+      oCtx.strokeStyle = readyToGrade ? '#2563eb' : '#38bdf8';
+      oCtx.fillStyle = readyToGrade ? 'rgba(37, 99, 235, 0.16)' : 'rgba(56, 189, 248, 0.12)';
       oCtx.lineWidth = 4.5;
       oCtx.beginPath();
       oCtx.moveTo(quad.tl.x, quad.tl.y);
@@ -477,8 +494,7 @@ export function FullScreenScanner({
       oCtx.fill();
       oCtx.stroke();
 
-      // Highlight each locked corner fiducial center
-      oCtx.fillStyle = isSteady ? '#1d4ed8' : '#38bdf8';
+      oCtx.fillStyle = readyToGrade ? '#1d4ed8' : '#38bdf8';
       for (const pt of [quad.tl, quad.tr, quad.br, quad.bl]) {
         oCtx.beginPath();
         oCtx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
@@ -486,50 +502,35 @@ export function FullScreenScanner({
       }
       oCtx.restore();
 
-      if (isSteady) {
+      if (readyToGrade) {
         const t0 = performance.now();
-        // Grade using 1150px pre-allocated canvas (fast + sharp for 50Q bubbles)
-        const gradeMaxDim = 1150;
-        const gradeScale = Math.max(vw, vh) > gradeMaxDim ? gradeMaxDim / Math.max(vw, vh) : 1;
-        const gw = Math.max(100, Math.round(vw * gradeScale));
-        const gh = Math.max(100, Math.round(vh * gradeScale));
+        // Use EXACT unlagged detection.corners from THIS frozen frame for 100% bubble alignment!
         const cornerScale = gradeScale / detectScale;
-        const hiResCorners = {
-          tl: { x: smoothedCorners.tl.x * cornerScale, y: smoothedCorners.tl.y * cornerScale },
-          tr: { x: smoothedCorners.tr.x * cornerScale, y: smoothedCorners.tr.y * cornerScale },
-          bl: { x: smoothedCorners.bl.x * cornerScale, y: smoothedCorners.bl.y * cornerScale },
-          br: { x: smoothedCorners.br.x * cornerScale, y: smoothedCorners.br.y * cornerScale },
+        const exactCorners = {
+          tl: { x: detection.corners.tl.x * cornerScale, y: detection.corners.tl.y * cornerScale },
+          tr: { x: detection.corners.tr.x * cornerScale, y: detection.corners.tr.y * cornerScale },
+          bl: { x: detection.corners.bl.x * cornerScale, y: detection.corners.bl.y * cornerScale },
+          br: { x: detection.corners.br.x * cornerScale, y: detection.corners.br.y * cornerScale },
         };
 
-        const gradeCanvas = gradeCanvasRef.current ?? document.createElement('canvas');
-        gradeCanvasRef.current = gradeCanvas;
-        gradeCanvas.width = gw;
-        gradeCanvas.height = gh;
-        const gCtx = gradeCanvas.getContext('2d', { willReadFrequently: true });
-        if (!gCtx) return;
-        gCtx.drawImage(video, 0, 0, gw, gh);
         const hiResData = gCtx.getImageData(0, 0, gw, gh);
-
         const sample = extractFrameSample(
           hiResData,
           questionCount,
-          hiResCorners,
+          exactCorners,
           includeOptionE,
           sections,
         );
         if (sample) {
-          consensusBufferRef.current.push(sample);
-          if (consensusBufferRef.current.length >= 2) {
-            const analysis = gradeFromConsensusSamples(
-              consensusBufferRef.current,
-              questionCount,
-              answerKey,
-              sections,
-            );
-            consensusBufferRef.current = [];
-            if (analysis) {
-              applyAnalysisResult(analysis, Math.round(performance.now() - t0));
-            }
+          const analysis = gradeFromConsensusSamples(
+            [sample],
+            questionCount,
+            answerKey,
+            sections,
+          );
+          consensusBufferRef.current = [];
+          if (analysis) {
+            applyAnalysisResult(analysis, Math.round(performance.now() - t0));
           }
         }
       }
