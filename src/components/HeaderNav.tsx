@@ -8,7 +8,6 @@ import {
   LogOut,
   Printer,
   ScanLine,
-  Users,
 } from 'lucide-react';
 import { NavTab, QuestionCount } from '../types';
 
@@ -53,7 +52,110 @@ export function HeaderNav({
 
   return (
     <>
-      <header className="app-header no-print">
+      {/* ── DESKTOP / LAPTOP ZIPGRADE-STYLE COMPANION WEBSITE HEADER ── */}
+      <header className="web-header no-print">
+        {/* Top White Identity Strip */}
+        <div className="web-header-top">
+          <div className="web-header-top-inner">
+            <button
+              type="button"
+              className="web-brand-btn"
+              onClick={() => onSelectTab('home')}
+              title="ScanMO Home"
+            >
+              <div className="web-brand-badge" aria-hidden="true">
+                <ScanLine size={22} />
+              </div>
+              <span className="web-brand-wordmark">SCANMO</span>
+            </button>
+
+            <div className="web-user-meta">
+              <span className="web-current-user">
+                Current User: <strong>{currentUserEmail}</strong>
+              </span>
+              {isKeyReady ? (
+                <span className="badge badge-blue">
+                  <CheckCircle2 size={13} />
+                  Key {questionCount}/{questionCount}
+                </span>
+              ) : (
+                <span className="badge badge-amber">
+                  Key {keyReadyCount}/{questionCount}
+                </span>
+              )}
+              <button
+                type="button"
+                className="web-logout-btn"
+                onClick={onLogout}
+                title="Sign Out"
+              >
+                <LogOut size={15} />
+                <span>Logout</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Deep Navy Navigation Bar */}
+        <nav className="web-navbar" aria-label="Website Navigation">
+          <div className="web-navbar-inner">
+            <button
+              type="button"
+              className={`web-nav-link ${activeTab === 'home' ? 'active' : ''}`}
+              onClick={() => onSelectTab('home')}
+            >
+              Home
+            </button>
+            <button
+              type="button"
+              className={`web-nav-link ${activeTab === 'quizzes' ? 'active' : ''}`}
+              onClick={() => onSelectTab('quizzes')}
+            >
+              Quizzes
+              {resultsCount > 0 && <span className="web-nav-pill">{resultsCount}</span>}
+            </button>
+            <button
+              type="button"
+              className={`web-nav-link ${activeTab === 'classes' ? 'active' : ''}`}
+              onClick={() => onSelectTab('classes')}
+            >
+              Classes
+            </button>
+            <button
+              type="button"
+              className={`web-nav-link ${activeTab === 'students' ? 'active' : ''}`}
+              onClick={() => onSelectTab('students')}
+            >
+              Students
+              {studentsCount > 0 && <span className="web-nav-pill">{studentsCount}</span>}
+            </button>
+            <button
+              type="button"
+              className={`web-nav-link ${activeTab === 'sheets' ? 'active' : ''}`}
+              onClick={() => onSelectTab('sheets')}
+            >
+              Answer Sheets
+            </button>
+            <button
+              type="button"
+              className={`web-nav-link ${activeTab === 'account' ? 'active' : ''}`}
+              onClick={() => onSelectTab('account')}
+            >
+              My Account
+            </button>
+            <button
+              type="button"
+              className={`web-nav-link ${activeTab === 'about' ? 'active' : ''}`}
+              onClick={() => onSelectTab('about')}
+            >
+              About
+            </button>
+          </div>
+        </nav>
+      </header>
+
+      {/* ── MOBILE HEADER (<= 768px) ── */}
+      <header className="app-header mobile-only-header no-print">
         <div className="app-header-inner">
           <button
             type="button"
@@ -70,86 +172,7 @@ export function HeaderNav({
             </div>
           </button>
 
-          {/* Desktop / Laptop Top Navigation */}
-          <nav className="nav-tabs desktop-nav" aria-label="Primary Navigation">
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'home' ? 'active' : ''}`}
-              onClick={() => onSelectTab('home')}
-            >
-              <Home size={16} />
-              <span className="nav-label">Home</span>
-            </button>
-
-            <button
-              type="button"
-              className="nav-tab nav-tab-camera"
-              onClick={onOpenCameraScan}
-            >
-              <Camera size={16} />
-              <span className="nav-label">Camera Check</span>
-            </button>
-
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'quizzes' ? 'active' : ''}`}
-              onClick={() => onSelectTab('quizzes')}
-            >
-              <ClipboardList size={16} />
-              <span className="nav-label">Tests</span>
-              {resultsCount > 0 && <span className="nav-count">{resultsCount}</span>}
-            </button>
-
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'classes' ? 'active' : ''}`}
-              onClick={() => onSelectTab('classes')}
-            >
-              <FolderOpen size={16} />
-              <span className="nav-label">Classes</span>
-            </button>
-
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'students' ? 'active' : ''}`}
-              onClick={() => onSelectTab('students')}
-            >
-              <Users size={16} />
-              <span className="nav-label">Students</span>
-              {studentsCount > 0 && <span className="nav-count">{studentsCount}</span>}
-            </button>
-
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'sheets' ? 'active' : ''}`}
-              onClick={() => onSelectTab('sheets')}
-            >
-              <Printer size={16} />
-              <span className="nav-label">Sheets</span>
-            </button>
-
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'about' ? 'active' : ''}`}
-              onClick={() => onSelectTab('about')}
-            >
-              <Info size={16} />
-              <span className="nav-label">About</span>
-            </button>
-          </nav>
-
           <div className="header-status">
-            {isKeyReady ? (
-              <span className="badge badge-blue header-key-badge">
-                <CheckCircle2 size={13} />
-                Key {questionCount}/{questionCount}
-              </span>
-            ) : (
-              <span className="badge badge-amber header-key-badge">
-                Key {keyReadyCount}/{questionCount}
-              </span>
-            )}
-
             <button
               type="button"
               className={`btn-icon-logout mobile-about-btn ${activeTab === 'about' ? 'active' : ''}`}
@@ -182,7 +205,7 @@ export function HeaderNav({
         </div>
       </header>
 
-      {/* Mobile Bottom Navigation with Floating Center Camera Check Button */}
+      {/* ── MOBILE BOTTOM NAVIGATION WITH FLOATING CAMERA CHECK FAB (<= 768px) ── */}
       <nav className="mobile-bottom-nav no-print" aria-label="Mobile Navigation">
         <button
           type="button"
