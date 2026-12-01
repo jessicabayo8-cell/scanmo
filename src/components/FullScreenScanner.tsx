@@ -387,30 +387,6 @@ export function FullScreenScanner({
       if (!oCtx) return;
       oCtx.clearRect(0, 0, vw, vh);
 
-      // ZipGrade-style 4 corner viewfinder boxes
-      const mx = vw * 0.08;
-      const my = vh * 0.1;
-      const boxSize = Math.max(48, Math.min(vw, vh) * 0.16);
-      const halfBox = boxSize / 2;
-      const cornerCenters = [
-        { x: mx + halfBox, y: my + halfBox },
-        { x: vw - mx - halfBox, y: my + halfBox },
-        { x: mx + halfBox, y: vh - my - halfBox },
-        { x: vw - mx - halfBox, y: vh - my - halfBox },
-      ];
-
-      oCtx.save();
-      for (const c of cornerCenters) {
-        const bx = c.x - halfBox;
-        const by = c.y - halfBox;
-        oCtx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-        oCtx.fillRect(bx, by, boxSize, boxSize);
-        oCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-        oCtx.lineWidth = 2.5;
-        oCtx.strokeRect(bx, by, boxSize, boxSize);
-      }
-      oCtx.restore();
-
       // Capture downscaled frame (1200px max side) so detection + grading reuse the exact same buffer
       const maxDim = 1200;
       const scale = Math.max(vw, vh) > maxDim ? maxDim / Math.max(vw, vh) : 1;
@@ -624,24 +600,22 @@ export function FullScreenScanner({
           }}
           aria-label="Exit Camera Scanner"
         >
-          <X size={20} />
-          <span>Exit</span>
+          <X size={18} />
+          <span className="fs-btn-label">Exit</span>
         </button>
 
         <div className="fs-status-center">
           <span className="fs-pill-dark">
             <ScanLine size={14} />
-            {activeResult
-              ? `Graded in ${activeResult.scanTimeMs} ms`
-              : lockState === 'locked'
-                ? 'Locked!'
-                : lockState === 'locking'
-                  ? 'Hold Steady…'
-                  : `Align 4 squares in boxes (${questionCount}Q)`}
+            <span>
+              {activeResult
+                ? `Graded (${activeResult.scanTimeMs}ms)`
+                : `SCANNING • ${questionCount}Q`}
+            </span>
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.45rem' }}>
+        <div className="fs-top-actions">
           {!activeResult && cameraReady && (torchSupported || devices.length > 0) && (
             <button
               type="button"
@@ -655,8 +629,8 @@ export function FullScreenScanner({
                   : undefined
               }
             >
-              <Flashlight size={18} />
-              <span>{torchOn ? 'Flash On' : 'Flash'}</span>
+              <Flashlight size={17} />
+              <span className="fs-btn-label">{torchOn ? 'On' : 'Flash'}</span>
             </button>
           )}
           {devices.length > 1 && (
@@ -666,7 +640,7 @@ export function FullScreenScanner({
               onClick={handleSwitchCamera}
               aria-label="Switch Camera"
             >
-              <SwitchCamera size={18} />
+              <SwitchCamera size={17} />
             </button>
           )}
           {!activeResult && cameraReady && (
@@ -708,6 +682,30 @@ export function FullScreenScanner({
         <div className="fs-viewport">
           <video ref={videoRef} playsInline muted className="fs-video" />
           <canvas ref={overlayCanvasRef} className="fs-overlay" />
+
+          {/* ZipGrade-style 4 corner viewfinder boxes (always visible in viewport) */}
+          {!activeResult && (
+            <div className={`fs-viewfinder-layer fs-vf-${lockState}`} aria-hidden="true">
+              <div className="fs-vf-box fs-vf-tl" />
+              <div className="fs-vf-box fs-vf-tr" />
+              <div className="fs-vf-box fs-vf-bl" />
+              <div className="fs-vf-box fs-vf-br" />
+            </div>
+          )}
+
+          {/* Bottom ZipGrade-style alignment guide pill */}
+          {!activeResult && (
+            <div className="fs-bottom-guide">
+              <div className="fs-bottom-guide-title">
+                {lockState === 'locked'
+                  ? 'Locked — Grading…'
+                  : lockState === 'locking'
+                    ? 'Hold steady…'
+                    : 'Align 4 squares in viewfinders'}
+              </div>
+              <div className="fs-bottom-guide-sub">{testTitle}</div>
+            </div>
+          )}
         </div>
       )}
 

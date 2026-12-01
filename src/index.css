@@ -4300,3 +4300,120 @@ table.results-table {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── ZipGrade-style 4 Corner Viewfinder Boxes & Mobile Scanner Top Bar ── */
+.fs-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.fs-status-center {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.fs-pill-dark {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 460px) {
+  .fs-btn-label {
+    display: none;
+  }
+
+  .fs-icon-btn,
+  .fs-snap-btn {
+    padding: 0.45rem 0.62rem;
+    font-size: 0.78rem;
+  }
+
+  .fs-pill-dark {
+    padding: 0.38rem 0.65rem;
+    font-size: 0.75rem;
+  }
+}
+
+.fs-viewfinder-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.fs-vf-box {
+  position: absolute;
+  width: clamp(64px, 19vw, 96px);
+  height: clamp(64px, 19vw, 96px);
+  background: rgba(255, 255, 255, 0.16);
+  border: 2.5px solid rgba(255, 255, 255, 0.88);
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.35);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.fs-vf-locking .fs-vf-box {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.22);
+}
+
+.fs-vf-locked .fs-vf-box {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.26);
+}
+
+.fs-vf-tl {
+  top: max(4.6rem, 12%);
+  left: 6%;
+}
+
+.fs-vf-tr {
+  top: max(4.6rem, 12%);
+  right: 6%;
+}
+
+.fs-vf-bl {
+  bottom: max(5.6rem, 14%);
+  left: 6%;
+}
+
+.fs-vf-br {
+  bottom: max(5.6rem, 14%);
+  right: 6%;
+}
+
+.fs-bottom-guide {
+  position: absolute;
+  left: 50%;
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 8;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  padding: 0.55rem 1.1rem;
+  text-align: center;
+  color: #ffffff;
+  max-width: 90vw;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.fs-bottom-guide-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.fs-bottom-guide-sub {
+  font-size: 0.76rem;
+  color: #93c5fd;
+  margin-top: 0.1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
