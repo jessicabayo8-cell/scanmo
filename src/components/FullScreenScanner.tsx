@@ -52,6 +52,16 @@ function quadDistance(a: CornerQuad, b: CornerQuad): number {
   );
 }
 
+function smoothQuad(prev: CornerQuad, next: CornerQuad, alpha = 0.55): CornerQuad {
+  const lerp = (p: number, n: number) => p + (n - p) * alpha;
+  return {
+    tl: { x: lerp(prev.tl.x, next.tl.x), y: lerp(prev.tl.y, next.tl.y) },
+    tr: { x: lerp(prev.tr.x, next.tr.x), y: lerp(prev.tr.y, next.tr.y) },
+    bl: { x: lerp(prev.bl.x, next.bl.x), y: lerp(prev.bl.y, next.bl.y) },
+    br: { x: lerp(prev.br.x, next.br.x), y: lerp(prev.br.y, next.br.y) },
+  };
+}
+
 export function FullScreenScanner({
   questionCount,
   includeOptionE = false,
@@ -68,6 +78,8 @@ export function FullScreenScanner({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const workCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const gradeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const missCountRef = useRef(0);
   const streamRef = useRef<MediaStream | null>(null);
 
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -369,7 +381,7 @@ export function FullScreenScanner({
 
     const loop = (now: number) => {
       rafId = window.requestAnimationFrame(loop);
-      if (now - lastTick < 130) return;
+      if (now - lastTick < 90) return;
       lastTick = now;
 
       const video = videoRef.current;
@@ -387,8 +399,8 @@ export function FullScreenScanner({
       if (!oCtx) return;
       oCtx.clearRect(0, 0, vw, vh);
 
-      // Fast fiducial detection on 760px frame, then high-resolution grading on 1440px frame
-      const detectMaxDim = 760;
+      // Fast fiducial detection on 720px frame, then sharp grading on 1150px pre-allocated canvas
+      const detectMaxDim = 720;
       const detectScale = Math.max(vw, vh) > detectMaxDim ? detectMaxDim / Math.max(vw, vh) : 1;
       const dw = Math.max(100, Math.round(vw * detectScale));
       const dh = Math.max(100, Math.round(vh * detectScale));
@@ -404,17 +416,27 @@ export function FullScreenScanner({
       const detectData = wCtx.getImageData(0, 0, dw, dh);
       const detection = detectFiducialCorners(detectData);
 
-      if (!detection.autoDetected || detection.confidence < 0.88) {
-        lastQuadRef.current = null;
-        stableHitsRef.current = 0;
-        consensusBufferRef.current = [];
-        setLockState('searching');
+      if (!detection.autoDetected || detection.confidence < 0.85) {
+        missCountRef.current += 1;
+        // 2-frame grace window so brief glare/autofocus doesn't reset lock
+        if (missCountRef.current >= 3) {
+          lastQuadRef.current = null;
+          stableHitsRef.current = 0;
+          consensusBufferRef.current = [];
+          setLockState('searching');
+        }
         return;
       }
+      missCountRef.current = 0;
 
       const prev = lastQuadRef.current;
       const shift = prev ? quadDistance(prev, detection.corners) : Infinity;
-      const maxAllowedShift = Math.max(dw, dh) * 0.025;
+      const maxAllowedShift = Math.max(dw, dh) * 0.055;
+
+      const smoothedCorners =
+        prev && shift <= maxAllowedShift * 1.4
+          ? smoothQuad(prev, detection.corners, 0.55)
+          : detection.corners;
 
       if (prev && shift <= maxAllowedShift) {
         stableHitsRef.current += 1;
@@ -422,7 +444,7 @@ export function FullScreenScanner({
         stableHitsRef.current = 1;
         consensusBufferRef.current = [];
       }
-      lastQuadRef.current = detection.corners;
+      lastQuadRef.current = smoothedCorners;
 
       const isSteady = stableHitsRef.current >= 2;
       setLockState(isSteady ? 'locked' : 'locking');
@@ -430,10 +452,10 @@ export function FullScreenScanner({
       // Draw clean AR alignment overlay in full video coordinates
       const inv = 1 / detectScale;
       const quad = {
-        tl: { x: detection.corners.tl.x * inv, y: detection.corners.tl.y * inv },
-        tr: { x: detection.corners.tr.x * inv, y: detection.corners.tr.y * inv },
-        bl: { x: detection.corners.bl.x * inv, y: detection.corners.bl.y * inv },
-        br: { x: detection.corners.br.x * inv, y: detection.corners.br.y * inv },
+        tl: { x: smoothedCorners.tl.x * inv, y: smoothedCorners.tl.y * inv },
+        tr: { x: smoothedCorners.tr.x * inv, y: smoothedCorners.tr.y * inv },
+        bl: { x: smoothedCorners.bl.x * inv, y: smoothedCorners.bl.y * inv },
+        br: { x: smoothedCorners.br.x * inv, y: smoothedCorners.br.y * inv },
       };
 
       oCtx.save();
@@ -460,20 +482,21 @@ export function FullScreenScanner({
 
       if (isSteady) {
         const t0 = performance.now();
-        // Grade using high-res frame (up to 1440px) so light pencil & 50Q bubbles are razor-sharp
-        const gradeMaxDim = 1440;
+        // Grade using 1150px pre-allocated canvas (fast + sharp for 50Q bubbles)
+        const gradeMaxDim = 1150;
         const gradeScale = Math.max(vw, vh) > gradeMaxDim ? gradeMaxDim / Math.max(vw, vh) : 1;
         const gw = Math.max(100, Math.round(vw * gradeScale));
         const gh = Math.max(100, Math.round(vh * gradeScale));
         const cornerScale = gradeScale / detectScale;
         const hiResCorners = {
-          tl: { x: detection.corners.tl.x * cornerScale, y: detection.corners.tl.y * cornerScale },
-          tr: { x: detection.corners.tr.x * cornerScale, y: detection.corners.tr.y * cornerScale },
-          bl: { x: detection.corners.bl.x * cornerScale, y: detection.corners.bl.y * cornerScale },
-          br: { x: detection.corners.br.x * cornerScale, y: detection.corners.br.y * cornerScale },
+          tl: { x: smoothedCorners.tl.x * cornerScale, y: smoothedCorners.tl.y * cornerScale },
+          tr: { x: smoothedCorners.tr.x * cornerScale, y: smoothedCorners.tr.y * cornerScale },
+          bl: { x: smoothedCorners.bl.x * cornerScale, y: smoothedCorners.bl.y * cornerScale },
+          br: { x: smoothedCorners.br.x * cornerScale, y: smoothedCorners.br.y * cornerScale },
         };
 
-        const gradeCanvas = document.createElement('canvas');
+        const gradeCanvas = gradeCanvasRef.current ?? document.createElement('canvas');
+        gradeCanvasRef.current = gradeCanvas;
         gradeCanvas.width = gw;
         gradeCanvas.height = gh;
         const gCtx = gradeCanvas.getContext('2d', { willReadFrequently: true });
@@ -490,7 +513,7 @@ export function FullScreenScanner({
         );
         if (sample) {
           consensusBufferRef.current.push(sample);
-          if (consensusBufferRef.current.length >= 3) {
+          if (consensusBufferRef.current.length >= 2) {
             const analysis = gradeFromConsensusSamples(
               consensusBufferRef.current,
               questionCount,

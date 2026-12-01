@@ -307,12 +307,12 @@ function isValidQuad(quad: CornerQuad, imgW: number, imgH: number): { valid: boo
   }
 
   // Opposite edges & diagonals should match real handheld perspective (rejects off-sheet false quads)
-  if (Math.max(topW, botW) / Math.min(topW, botW) > 1.55) return { valid: false, areaScore: 0 };
-  if (Math.max(leftH, rightH) / Math.min(leftH, rightH) > 1.55) return { valid: false, areaScore: 0 };
+  if (Math.max(topW, botW) / Math.min(topW, botW) > 1.8) return { valid: false, areaScore: 0 };
+  if (Math.max(leftH, rightH) / Math.min(leftH, rightH) > 1.8) return { valid: false, areaScore: 0 };
 
   const diag1 = Math.hypot(quad.br.x - quad.tl.x, quad.br.y - quad.tl.y);
   const diag2 = Math.hypot(quad.bl.x - quad.tr.x, quad.bl.y - quad.tr.y);
-  if (Math.max(diag1, diag2) / Math.min(diag1, diag2) > 1.45) {
+  if (Math.max(diag1, diag2) / Math.min(diag1, diag2) > 1.65) {
     return { valid: false, areaScore: 0 };
   }
 
@@ -320,7 +320,7 @@ function isValidQuad(quad: CornerQuad, imgW: number, imgH: number): { valid: boo
   const avgW = (topW + botW) / 2;
   const avgH = (leftH + rightH) / 2;
   const aspect = avgH / avgW;
-  if (aspect < 0.72 || aspect > 1.95) return { valid: false, areaScore: 0 };
+  if (aspect < 0.70 || aspect > 2.1) return { valid: false, areaScore: 0 };
 
   // Cross-product convexity check (tl->tr->br->bl clockwise in screen coords)
   const cross = (a: Point2D, b: Point2D, c: Point2D) =>

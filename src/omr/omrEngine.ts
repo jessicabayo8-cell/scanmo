@@ -92,7 +92,8 @@ function measureCircularMark(
   const outerMax2 = outerRingMax * outerRingMax;
 
   const paperLums: number[] = [];
-  const innerLums: number[] = [];
+  const innerSamples: Array<{ lum: number; weight: number }> = [];
+  const coreR2 = (radius * 0.45) * (radius * 0.45);
 
   for (let y = minY; y <= maxY; y++) {
     const dy = y - cy;
@@ -107,7 +108,8 @@ function measureCircularMark(
         0.299 * rectifiedData[p] + 0.587 * rectifiedData[p + 1] + 0.114 * rectifiedData[p + 2];
 
       if (dist2 <= innerR2) {
-        innerLums.push(lum);
+        // Center-weight the bubble core (1.5x inside 45% radius) so slight 1-2px jitter never drops accuracy
+        innerSamples.push({ lum, weight: dist2 <= coreR2 ? 1.5 : 0.85 });
       } else if (dist2 >= outerMin2 && dist2 <= outerMax2) {
         paperLums.push(lum);
       }
@@ -128,31 +130,33 @@ function measureCircularMark(
   }
   const effectivePaper = Math.max(85, Math.min(255, paperLum));
 
-  if (innerLums.length === 0) {
+  if (innerSamples.length === 0) {
     return { darkness: 0, fillRatio: 0, peakDarkness: 0 };
   }
 
-  innerLums.sort((a, b) => a - b);
-  let innerSum = 0;
-  let darkPixels = 0;
+  innerSamples.sort((a, b) => a.lum - b.lum);
+  let weightedSum = 0;
+  let totalWeight = 0;
+  let darkWeight = 0;
   const darkCutoff = effectivePaper * 0.89;
 
-  for (let i = 0; i < innerLums.length; i++) {
-    const l = innerLums[i];
-    innerSum += l;
-    if (l < darkCutoff) darkPixels++;
+  for (let i = 0; i < innerSamples.length; i++) {
+    const { lum, weight } = innerSamples[i];
+    weightedSum += lum * weight;
+    totalWeight += weight;
+    if (lum < darkCutoff) darkWeight += weight;
   }
 
-  const darkestCount = Math.max(4, Math.floor(innerLums.length * 0.25));
+  const darkestCount = Math.max(4, Math.floor(innerSamples.length * 0.25));
   let darkestSum = 0;
   for (let i = 0; i < darkestCount; i++) {
-    darkestSum += innerLums[i];
+    darkestSum += innerSamples[i].lum;
   }
   const meanDarkest25 = darkestSum / darkestCount;
 
-  const meanInner = innerSum / innerLums.length;
+  const meanInner = weightedSum / Math.max(1, totalWeight);
   const darkness = Math.max(0, Math.min(1, (effectivePaper - meanInner) / effectivePaper));
-  const fillRatio = darkPixels / innerLums.length;
+  const fillRatio = darkWeight / Math.max(1, totalWeight);
   // Darkest 25% of inner pixels reliably detects small dots & light pencil marks without single-pixel noise
   const peakDarkness = Math.max(0, Math.min(1, (effectivePaper - meanDarkest25) / effectivePaper));
 
