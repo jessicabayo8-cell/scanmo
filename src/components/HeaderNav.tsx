@@ -3,13 +3,16 @@ import {
   CheckCircle2,
   ClipboardList,
   FolderOpen,
+  HelpCircle,
   Home,
   Info,
   LogOut,
   Printer,
   ScanLine,
 } from 'lucide-react';
+import { useState } from 'react';
 import { NavTab, QuestionCount } from '../types';
+import { HelpModal } from './HelpModal';
 
 interface HeaderNavProps {
   activeTab: NavTab;
@@ -49,6 +52,7 @@ export function HeaderNav({
 }: HeaderNavProps) {
   const isKeyReady = keyReadyCount === questionCount;
   const initials = getInitials(currentUserName, currentUserEmail);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   return (
     <>
@@ -83,6 +87,15 @@ export function HeaderNav({
                   Key {keyReadyCount}/{questionCount}
                 </span>
               )}
+              <button
+                type="button"
+                className="web-logout-btn"
+                onClick={() => setHelpOpen(true)}
+                title="Teacher Guide & Install App"
+              >
+                <HelpCircle size={15} />
+                <span>Help</span>
+              </button>
               <button
                 type="button"
                 className="web-logout-btn"
@@ -175,6 +188,16 @@ export function HeaderNav({
           <div className="header-status">
             <button
               type="button"
+              className="btn-icon-logout"
+              onClick={() => setHelpOpen(true)}
+              title="Teacher Guide & Install App"
+              aria-label="Help & Install App"
+            >
+              <HelpCircle size={16} />
+            </button>
+
+            <button
+              type="button"
               className={`btn-icon-logout mobile-about-btn ${activeTab === 'about' ? 'active' : ''}`}
               onClick={() => onSelectTab('about')}
               title="About ScanMO & Developer"
@@ -255,6 +278,8 @@ export function HeaderNav({
           <span>Sheets</span>
         </button>
       </nav>
+
+      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </>
   );
 }
