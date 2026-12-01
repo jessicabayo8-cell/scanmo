@@ -269,6 +269,12 @@ export function App() {
     void pushSync({ results: next });
   };
 
+  const handleReplaceResult = (oldId: string, newResult: SavedScanResult) => {
+    const next = [newResult, ...results.filter((item) => item.id !== oldId)];
+    setResults(next);
+    void pushSync({ results: next });
+  };
+
   // ── Sheet / answer key (global for Sheets tab) ─────────────────────
   const handleChangeSheetMeta = (next: SheetMetadata) => {
     setSheetMeta(next);
@@ -350,7 +356,11 @@ export function App() {
           answerKey={globalScanQuiz.answerKey}
           testTitle={globalScanQuiz.name}
           students={students}
+          existingResults={results}
           onSaveResult={(r) => handleSaveResult({ ...r, testTitle: globalScanQuiz.name })}
+          onReplaceResult={(oldId, newR) =>
+            handleReplaceResult(oldId, { ...newR, testTitle: globalScanQuiz.name })
+          }
           onUpsertStudent={handleUpsertStudent}
           onExit={() => setGlobalScanOpen(false)}
         />
@@ -400,6 +410,7 @@ export function App() {
             onUpdateAnswerKey={handleUpdateAnswerKey}
             onUpdateIncludeOptionE={handleUpdateIncludeOptionE}
             onSaveResult={handleSaveResult}
+            onReplaceResult={handleReplaceResult}
             onUpsertStudent={handleUpsertStudent}
             onDeleteResult={handleDeleteResult}
             onClearResults={handleClearResults}

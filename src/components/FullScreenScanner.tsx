@@ -36,7 +36,9 @@ interface FullScreenScannerProps {
   answerKey: AnswerKey;
   testTitle: string;
   students: StudentRecord[];
+  existingResults?: SavedScanResult[];
   onSaveResult: (result: SavedScanResult) => void;
+  onReplaceResult?: (oldResultId: string, newResult: SavedScanResult) => void;
   onUpsertStudent?: (student: StudentRecord) => void;
   onExit: () => void;
 }
@@ -57,7 +59,9 @@ export function FullScreenScanner({
   answerKey,
   testTitle,
   students,
+  existingResults = [],
   onSaveResult,
+  onReplaceResult,
   onUpsertStudent,
   onExit,
 }: FullScreenScannerProps) {
@@ -92,6 +96,11 @@ export function FullScreenScanner({
   } | null>(null);
   const [showAnnotatedPaper, setShowAnnotatedPaper] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
+  const [duplicatePrompt, setDuplicatePrompt] = useState<{
+    oldResult: SavedScanResult;
+    newResult: SavedScanResult;
+    newStudent?: StudentRecord;
+  } | null>(null);
 
   const lastQuadRef = useRef<CornerQuad | null>(null);
   const stableHitsRef = useRef(0);
@@ -291,26 +300,17 @@ export function FullScreenScanner({
         quizClass: matched?.quizClass ?? '',
       };
 
-      // Auto-record immediately when the student is recognized by ScanMO ID
-      let autoRecorded = false;
-      if (matched) {
-        onSaveResult(buildSavedResult(analysis, fields));
-        scanCounterRef.current += 1;
-        autoRecorded = true;
-        setSavedToast(`Auto-recorded: ${matched.fullName} (${analysis.score}/${analysis.total})`);
-        window.setTimeout(() => setSavedToast(null), 2600);
-      }
-
+      // Do NOT auto-save when scanning; let the user review or rescan freely without creating duplicates.
       setActiveResult({
         analysis,
         scanTimeMs,
         matchedStudent: matched,
-        autoRecorded,
+        autoRecorded: false,
         ...fields,
       });
       setShowAnnotatedPaper(false);
     },
-    [buildSavedResult, findStudent, onSaveResult],
+    [findStudent],
   );
 
   const gradeFrame = useCallback(
@@ -510,73 +510,95 @@ export function FullScreenScanner({
     return () => window.cancelAnimationFrame(rafId);
   }, [activeResult, answerKey, applyAnalysisResult, cameraReady, includeOptionE, questionCount]);
 
+  const resetToScanLoop = () => {
+    lastQuadRef.current = null;
+    stableHitsRef.current = 0;
+    consensusBufferRef.current = [];
+    setLockState('searching');
+    setActiveResult(null);
+    setDuplicatePrompt(null);
+  };
+
+  const commitNewResult = (newResult: SavedScanResult, newStudent?: StudentRecord) => {
+    onSaveResult(newResult);
+    if (newStudent && onUpsertStudent) {
+      onUpsertStudent(newStudent);
+    }
+    scanCounterRef.current += 1;
+    setSavedToast(`Saved ${newResult.fullName} (${newResult.score}/${newResult.total})`);
+    window.setTimeout(() => setSavedToast(null), 2200);
+    resetToScanLoop();
+  };
+
   const handleSaveAndNext = () => {
     if (!activeResult) return;
 
-    if (!activeResult.autoRecorded) {
-      const {
-        analysis,
-        matchedStudent,
-        scanmoId,
-        lrn,
-        firstName,
-        lastName,
-        fullName,
-        gradeLevel,
-        section,
-        quizClass,
-      } = activeResult;
+    const {
+      analysis,
+      matchedStudent,
+      scanmoId,
+      lrn,
+      firstName,
+      lastName,
+      fullName,
+      gradeLevel,
+      section,
+      quizClass,
+    } = activeResult;
 
-      const cleanName = fullName.trim() || `Scanned Sheet #${scanCounterRef.current}`;
-      const cleanId =
-        scanmoId.trim() || String(Math.floor(10000 + Math.random() * 89999));
-      const cleanGrade = gradeLevel.trim() || 'Unassigned';
-      const cleanSection = section.trim() || 'Unassigned';
+    const cleanName = fullName.trim() || `Scanned Sheet #${scanCounterRef.current}`;
+    const cleanId =
+      scanmoId.trim() || String(Math.floor(10000 + Math.random() * 89999));
+    const cleanGrade = gradeLevel.trim() || 'Unassigned';
+    const cleanSection = section.trim() || 'Unassigned';
 
-      onSaveResult(
-        buildSavedResult(analysis, {
-          scanmoId: cleanId,
-          lrn,
-          firstName: firstName.trim() || cleanName.split(' ')[0] || cleanName,
-          lastName: lastName.trim() || cleanName.split(' ').slice(1).join(' '),
-          fullName: cleanName,
-          gradeLevel: cleanGrade,
-          section: cleanSection,
-          quizClass: quizClass.trim() || cleanSection,
-        }),
-      );
+    const newResult = buildSavedResult(analysis, {
+      scanmoId: cleanId,
+      lrn,
+      firstName: firstName.trim() || cleanName.split(' ')[0] || cleanName,
+      lastName: lastName.trim() || cleanName.split(' ').slice(1).join(' '),
+      fullName: cleanName,
+      gradeLevel: cleanGrade,
+      section: cleanSection,
+      quizClass: quizClass.trim() || cleanSection,
+    });
 
-      // If unrecognized student had a name entered, add them to roster so future scans auto-detect them
-      if (!matchedStudent && onUpsertStudent && fullName.trim()) {
-        onUpsertStudent({
-          id: `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          scanmoId: cleanId,
-          lrn: lrn.trim() || '—',
-          firstName: firstName.trim() || cleanName.split(' ')[0] || cleanName,
-          lastName: lastName.trim() || cleanName.split(' ').slice(1).join(' '),
-          fullName: cleanName,
-          gradeLevel: cleanGrade,
-          section: cleanSection,
-          quizClass: cleanSection,
-        });
-      }
+    const newStudent: StudentRecord | undefined =
+      !matchedStudent && onUpsertStudent && fullName.trim()
+        ? {
+            id: `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            scanmoId: cleanId,
+            lrn: lrn.trim() || '—',
+            firstName: firstName.trim() || cleanName.split(' ')[0] || cleanName,
+            lastName: lastName.trim() || cleanName.split(' ').slice(1).join(' '),
+            fullName: cleanName,
+            gradeLevel: cleanGrade,
+            section: cleanSection,
+            quizClass: cleanSection,
+          }
+        : undefined;
 
-      scanCounterRef.current += 1;
-      setSavedToast(`Saved ${cleanName} (${analysis.score}/${analysis.total})`);
-      window.setTimeout(() => setSavedToast(null), 2200);
+    // Check if this same student's answer sheet was already saved for this quiz
+    const normTitle = newResult.testTitle.trim().toLowerCase();
+    const normId = cleanId.trim().toUpperCase();
+    const normName = cleanName.trim().toLowerCase();
+    const existingMatch = existingResults.find((r) => {
+      if (r.testTitle.trim().toLowerCase() !== normTitle) return false;
+      if (normId && normId !== '—' && r.scanmoId.trim().toUpperCase() === normId) return true;
+      if (fullName.trim() && r.fullName.trim().toLowerCase() === normName) return true;
+      return false;
+    });
+
+    if (existingMatch) {
+      setDuplicatePrompt({ oldResult: existingMatch, newResult, newStudent });
+      return;
     }
 
-    lastQuadRef.current = null;
-    stableHitsRef.current = 0;
-    setLockState('searching');
-    setActiveResult(null);
+    commitNewResult(newResult, newStudent);
   };
 
   const handleRescan = () => {
-    lastQuadRef.current = null;
-    stableHitsRef.current = 0;
-    setLockState('searching');
-    setActiveResult(null);
+    resetToScanLoop();
   };
 
   const handleSwitchCamera = () => {
@@ -901,8 +923,114 @@ export function FullScreenScanner({
               onClick={handleSaveAndNext}
             >
               <Save size={15} />
-              <span>{activeResult.autoRecorded ? 'Scan Next' : 'Save & Scan Next'}</span>
+              <span>Save &amp; Scan Next</span>
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Duplicate Scan Confirmation Popup */}
+      {duplicatePrompt && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dup-scan-title">
+          <div className="modal-card" style={{ maxWidth: 440 }}>
+            <h2 id="dup-scan-title" style={{ margin: '0 0 0.45rem', fontSize: '1.18rem', fontWeight: 800 }}>
+              Duplicate Answer Sheet Detected
+            </h2>
+            <p style={{ margin: '0 0 0.9rem', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+              <strong>{duplicatePrompt.newResult.fullName}</strong> (ID:{' '}
+              <strong>{duplicatePrompt.newResult.scanmoId}</strong>) already has a saved score for{' '}
+              <strong>{duplicatePrompt.newResult.testTitle}</strong>. Which one would you like to keep?
+            </p>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '0.65rem',
+                marginBottom: '1.1rem',
+              }}
+            >
+              <div
+                style={{
+                  border: '1px solid var(--border)',
+                  borderRadius: 10,
+                  padding: '0.7rem',
+                  background: 'var(--bg-subtle)',
+                }}
+              >
+                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)' }}>
+                  PREVIOUS SAVED
+                </div>
+                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                  {duplicatePrompt.oldResult.score}/{duplicatePrompt.oldResult.total}
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                  {duplicatePrompt.oldResult.percentage}%
+                </div>
+              </div>
+
+              <div
+                style={{
+                  border: '1px solid var(--accent-border)',
+                  borderRadius: 10,
+                  padding: '0.7rem',
+                  background: 'var(--accent-soft)',
+                }}
+              >
+                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent)' }}>
+                  NEW SCAN
+                </div>
+                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--accent)' }}>
+                  {duplicatePrompt.newResult.score}/{duplicatePrompt.newResult.total}
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--accent)' }}>
+                  {duplicatePrompt.newResult.percentage}%
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  const { oldResult, newResult, newStudent } = duplicatePrompt;
+                  if (onReplaceResult) {
+                    onReplaceResult(oldResult.id, newResult);
+                  } else {
+                    onSaveResult(newResult);
+                  }
+                  if (newStudent && onUpsertStudent) {
+                    onUpsertStudent(newStudent);
+                  }
+                  setSavedToast(`Kept New: ${newResult.fullName} (${newResult.score}/${newResult.total})`);
+                  window.setTimeout(() => setSavedToast(null), 2400);
+                  resetToScanLoop();
+                }}
+              >
+                Keep New (Replace Old)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setSavedToast(
+                    `Kept Old: ${duplicatePrompt.oldResult.fullName} (${duplicatePrompt.oldResult.score}/${duplicatePrompt.oldResult.total})`,
+                  );
+                  window.setTimeout(() => setSavedToast(null), 2400);
+                  resetToScanLoop();
+                }}
+              >
+                Keep Old (Discard New)
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-ghost"
+                onClick={() => setDuplicatePrompt(null)}
+              >
+                Cancel &amp; Review
+              </button>
+            </div>
           </div>
         </div>
       )}

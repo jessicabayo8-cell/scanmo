@@ -30,6 +30,7 @@ interface QuizMenuProps {
   onUpdateAnswerKey: (quizId: string, key: AnswerKey) => void;
   onUpdateIncludeOptionE: (quizId: string, includeE: boolean) => void;
   onSaveResult: (result: SavedScanResult) => void;
+  onReplaceResult?: (oldId: string, newResult: SavedScanResult) => void;
   onUpsertStudent?: (student: StudentRecord) => void;
   onDeleteResult: (id: string) => void;
   onClearResults: (quizId: string) => void;
@@ -60,6 +61,7 @@ export function QuizMenu({
   onUpdateAnswerKey,
   onUpdateIncludeOptionE,
   onSaveResult,
+  onReplaceResult,
   onUpsertStudent,
   onDeleteResult,
   onClearResults,
@@ -129,8 +131,16 @@ export function QuizMenu({
         answerKey={quiz.answerKey}
         testTitle={quiz.name}
         students={students}
+        existingResults={results}
         onSaveResult={(r) => {
           onSaveResult({ ...r, testTitle: quiz.name });
+        }}
+        onReplaceResult={(oldId, newR) => {
+          if (onReplaceResult) {
+            onReplaceResult(oldId, { ...newR, testTitle: quiz.name });
+          } else {
+            onSaveResult({ ...newR, testTitle: quiz.name });
+          }
         }}
         onUpsertStudent={onUpsertStudent}
         onExit={() => setFsOpen(false)}
