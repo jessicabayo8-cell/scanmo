@@ -84,8 +84,11 @@ export function App() {
           setCurrentUser((prev) =>
             prev &&
             prev.role === fresh.role &&
+            prev.schoolName === fresh.schoolName &&
             prev.department === fresh.department &&
             prev.gradeLevel === fresh.gradeLevel &&
+            prev.licenseDuration === fresh.licenseDuration &&
+            prev.licenseExpiresAt === fresh.licenseExpiresAt &&
             prev.fullName === fresh.fullName
               ? prev
               : fresh,
@@ -100,17 +103,20 @@ export function App() {
     };
   }, [currentUser?.id]);
 
-  // Load from server on login
+  // Load private workspace from server on login (isolated per userId)
   useEffect(() => {
     if (!currentUser) {
       hydratedRef.current = false;
+      setStudents([]);
+      setResults([]);
+      setQuizzes([]);
       return;
     }
 
     let cancelled = false;
     const fetchSync = async () => {
       try {
-        const res = await fetch('/api/sync');
+        const res = await fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`);
         if (!res.ok) return;
         const data = (await res.json()) as {
           students: StudentRecord[];
@@ -133,7 +139,7 @@ export function App() {
 
     void fetchSync();
     return () => { cancelled = true; };
-  }, [currentUser]);
+  }, [currentUser?.id]);
 
   const pushSync = async (
     patch: Partial<{
@@ -144,8 +150,9 @@ export function App() {
       quizzes: Quiz[];
     }>,
   ) => {
+    if (!currentUser) return;
     try {
-      await fetch('/api/sync', {
+      await fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
@@ -159,17 +166,8 @@ export function App() {
     return <LoginPage onLoginSuccess={(user) => setCurrentUser(user)} />;
   }
 
-  // ── Filter quizzes by Department & Grade Level (Admin sees all) ────
-  const visibleQuizzes =
-    currentUser.role === 'developer'
-      ? quizzes
-      : quizzes.filter(
-          (q) =>
-            Boolean(currentUser.department) &&
-            Boolean(currentUser.gradeLevel) &&
-            q.department === currentUser.department &&
-            q.gradeLevel === currentUser.gradeLevel,
-        );
+  // Each teacher now has their own private workspace (students, results, quizzes)
+  const visibleQuizzes = quizzes;
 
   // ── Open global camera scanner from nav ────────────────────────────
   const openNavCameraScanner = () => {
@@ -258,7 +256,7 @@ export function App() {
   // ── Results CRUD ───────────────────────────────────────────────────
   const handleSaveResult = (result: SavedScanResult) => {
     setResults((prev) => [result, ...prev]);
-    void fetch('/api/results', {
+    void fetch(`/api/results?userId=${encodeURIComponent(currentUser.id)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(result),

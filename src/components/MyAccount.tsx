@@ -98,13 +98,15 @@ export function MyAccount({
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'teacher' | 'developer'>('teacher');
+  const [schoolName, setSchoolName] = useState('');
   const [department, setDepartment] = useState<string>(DEPARTMENT_OPTIONS[0]);
   const [gradeLevel, setGradeLevel] = useState<string>(GRADE_LEVEL_OPTIONS[0]);
   const [msg, setMsg] = useState<string | null>(null);
 
-  // Inline edit state for admin editing a teacher's role/dept/grade
+  // Inline edit state for admin editing a teacher's role/school/dept/grade
   const [editId, setEditId] = useState<string | null>(null);
   const [editRole, setEditRole] = useState<'teacher' | 'developer'>('teacher');
+  const [editSchool, setEditSchool] = useState('');
   const [editDept, setEditDept] = useState<string>(DEPARTMENT_OPTIONS[0]);
   const [editGrade, setEditGrade] = useState<string>(GRADE_LEVEL_OPTIONS[0]);
 
@@ -258,6 +260,7 @@ export function MyAccount({
           password,
           fullName: fullName.trim(),
           role,
+          schoolName: schoolName.trim() || undefined,
           department: role === 'teacher' ? department : undefined,
           gradeLevel: role === 'teacher' ? gradeLevel : undefined,
         }),
@@ -271,6 +274,7 @@ export function MyAccount({
       setEmail('');
       setFullName('');
       setPassword('');
+      setSchoolName('');
       setMsg(`Assigned account "${normEmail}" — works on all devices immediately.`);
       await loadAccounts();
     } catch {
@@ -290,6 +294,7 @@ export function MyAccount({
   const startEdit = (acct: PublicUser) => {
     setEditId(acct.id);
     setEditRole(acct.role as 'teacher' | 'developer');
+    setEditSchool(acct.schoolName ?? '');
     setEditDept(acct.department ?? DEPARTMENT_OPTIONS[0]);
     setEditGrade(acct.gradeLevel ?? GRADE_LEVEL_OPTIONS[0]);
   };
@@ -303,6 +308,7 @@ export function MyAccount({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           role: editRole,
+          schoolName: editSchool.trim(),
           department: editRole === 'teacher' ? editDept : '',
           gradeLevel: editRole === 'teacher' ? editGrade : '',
         }),
@@ -371,12 +377,16 @@ export function MyAccount({
               <strong>{currentUser.email}</strong>
             </div>
             <div className="account-info-row">
+              <span>School</span>
+              <strong>{currentUser.schoolName || (isAdmin ? 'ScanMO Admin' : '—')}</strong>
+            </div>
+            <div className="account-info-row">
               <span>Department</span>
               <strong>{isAdmin ? 'All Departments (Admin)' : (currentUser.department ?? '—')}</strong>
             </div>
             <div className="account-info-row">
               <span>Grade Level</span>
-              <strong>{isAdmin ? 'All Grades (7–10)' : (currentUser.gradeLevel ?? '—')}</strong>
+              <strong>{isAdmin ? 'All Grades (1–12 & College)' : (currentUser.gradeLevel ?? '—')}</strong>
             </div>
             <div className="account-info-row">
               <span>Subscription / License</span>
@@ -737,6 +747,18 @@ export function MyAccount({
                 </div>
                 {role === 'teacher' && (
                   <>
+                    <div className="field" style={{ gridColumn: '1 / -1' }}>
+                      <label htmlFor="assign-school">School Name</label>
+                      <input
+                        id="assign-school"
+                        className="input"
+                        type="text"
+                        placeholder="e.g. Las Piñas City National High School"
+                        value={schoolName}
+                        onChange={(e) => setSchoolName(e.target.value)}
+                        required
+                      />
+                    </div>
                     <div className="field">
                       <label htmlFor="assign-dept">Department</label>
                       <select
@@ -823,6 +845,7 @@ export function MyAccount({
                           return (
                             acct.fullName.toLowerCase().includes(q) ||
                             acct.email.toLowerCase().includes(q) ||
+                            (acct.schoolName ?? '').toLowerCase().includes(q) ||
                             (acct.department ?? '').toLowerCase().includes(q) ||
                             (acct.gradeLevel ?? '').toLowerCase().includes(q)
                           );
@@ -848,6 +871,13 @@ export function MyAccount({
                             </select>
                             {editRole === 'teacher' && (
                               <>
+                                <input
+                                  className="input"
+                                  style={{ minWidth: 150, padding: '2px 6px', fontSize: '0.8rem' }}
+                                  value={editSchool}
+                                  placeholder="School Name"
+                                  onChange={(e) => setEditSchool(e.target.value)}
+                                />
                                 <select
                                   className="input"
                                   style={{ minWidth: 110, padding: '2px 6px', fontSize: '0.8rem' }}
@@ -904,9 +934,14 @@ export function MyAccount({
                           {acct.role === 'developer' ? (
                             <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>All</span>
                           ) : (
-                            <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
-                              {acct.department || '—'} • {acct.gradeLevel || '—'}
-                            </span>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+                              <div>{acct.department || '—'} • {acct.gradeLevel || '—'}</div>
+                              {acct.schoolName && (
+                                <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
+                                  {acct.schoolName}
+                                </div>
+                              )}
+                            </div>
                           )}
                         </td>
                         <td>

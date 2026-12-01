@@ -40,6 +40,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
+  const [schoolName, setSchoolName] = useState('');
   const [department, setDepartment] = useState('');
   const [gradeLevel, setGradeLevel] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -62,12 +63,16 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         setError('Please enter your full name.');
         return;
       }
+      if (!schoolName.trim()) {
+        setError('Please enter your school name.');
+        return;
+      }
       if (!department) {
         setError('Please select your department.');
         return;
       }
       if (!gradeLevel) {
-        setError('Please select your grade level (Grades 7–10).');
+        setError('Please select your grade level.');
         return;
       }
       if (password.length < 6) {
@@ -105,6 +110,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           password,
           fullName: fullName.trim(),
           role: 'teacher',
+          schoolName: schoolName.trim(),
           department,
           gradeLevel,
         }),
@@ -280,6 +286,19 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                         required
                       />
                     </div>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="login-school">School Name</label>
+                    <input
+                      id="login-school"
+                      className="input"
+                      type="text"
+                      placeholder="e.g. Las Piñas City National High School"
+                      value={schoolName}
+                      onChange={(e) => setSchoolName(e.target.value)}
+                      required
+                    />
                   </div>
 
                   <div className="two-col-grid">

@@ -11,10 +11,19 @@ export const DEPARTMENT_OPTIONS = [
 ] as const;
 
 export const GRADE_LEVEL_OPTIONS = [
+  'Grade 1',
+  'Grade 2',
+  'Grade 3',
+  'Grade 4',
+  'Grade 5',
+  'Grade 6',
   'Grade 7',
   'Grade 8',
   'Grade 9',
   'Grade 10',
+  'Grade 11',
+  'Grade 12',
+  'College',
 ] as const;
 
 export type LicenseDuration = 'trial' | '1m' | '3m' | '1y' | 'lifetime';
@@ -36,6 +45,7 @@ export interface TeacherAccount {
   password: string;
   fullName: string;
   role: 'developer' | 'teacher';
+  schoolName?: string;
   department?: string;
   gradeLevel?: string;
   licenseDuration?: LicenseDuration;

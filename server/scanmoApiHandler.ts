@@ -7,9 +7,18 @@ import {
 } from '../src/config/accounts';
 import type { AnswerKey, Quiz, SavedScanResult, SheetMetadata, StudentRecord } from '../src/types';
 
+export interface UserWorkspaceData {
+  students: StudentRecord[];
+  results: SavedScanResult[];
+  sheetMeta: SheetMetadata;
+  answerKey: AnswerKey;
+  quizzes: Quiz[];
+}
+
 export interface DbSchema {
   accounts: TeacherAccount[];
   licenses: LicenseCodeRecord[];
+  userData: Record<string, UserWorkspaceData>;
   students: StudentRecord[];
   results: SavedScanResult[];
   sheetMeta: SheetMetadata;
@@ -27,10 +36,25 @@ const DEFAULT_ANSWER_KEY: AnswerKey = {
   11: 'C', 12: 'D', 13: 'A', 14: 'C', 15: 'B', 16: 'D', 17: 'A', 18: 'D', 19: 'B', 20: 'C',
 };
 
+function createEmptyWorkspace(): UserWorkspaceData {
+  return {
+    students: [],
+    results: [],
+    sheetMeta: {
+      testTitle: 'ENG9.Term1.TE.26.27',
+      subtitle: '20 Questions • Multiple Choice (A–D)',
+      questionCount: 20,
+    },
+    answerKey: { ...DEFAULT_ANSWER_KEY },
+    quizzes: [],
+  };
+}
+
 export function createDefaultDb(): DbSchema {
   return {
     accounts: [...DEVELOPER_ASSIGNED_ACCOUNTS],
     licenses: [],
+    userData: {},
     students: [],
     results: [],
     sheetMeta: {
@@ -62,6 +86,7 @@ export function normalizeDb(parsed: Partial<DbSchema> | null | undefined): DbSch
   return {
     accounts: Array.from(byEmail.values()),
     licenses: Array.isArray(parsed.licenses) ? parsed.licenses : [],
+    userData: parsed.userData && typeof parsed.userData === 'object' ? parsed.userData : {},
     students: parsed.students ?? defaults.students,
     results: parsed.results ?? defaults.results,
     sheetMeta: parsed.sheetMeta ?? defaults.sheetMeta,
@@ -70,12 +95,54 @@ export function normalizeDb(parsed: Partial<DbSchema> | null | undefined): DbSch
   };
 }
 
+function getWorkspaceForUser(db: DbSchema, userId: string): UserWorkspaceData {
+  if (!userId) {
+    return {
+      students: db.students,
+      results: db.results,
+      sheetMeta: db.sheetMeta,
+      answerKey: db.answerKey,
+      quizzes: db.quizzes,
+    };
+  }
+  if (db.userData[userId]) {
+    return db.userData[userId];
+  }
+  if (userId === 'acct-admin-scanmo2026') {
+    const seeded: UserWorkspaceData = {
+      students: db.students ?? [],
+      results: db.results ?? [],
+      sheetMeta: db.sheetMeta ?? createEmptyWorkspace().sheetMeta,
+      answerKey: db.answerKey ?? { ...DEFAULT_ANSWER_KEY },
+      quizzes: db.quizzes ?? [],
+    };
+    db.userData[userId] = seeded;
+    return seeded;
+  }
+  const fresh = createEmptyWorkspace();
+  db.userData[userId] = fresh;
+  return fresh;
+}
+
+function resolveUserId(req: IncomingMessage): string {
+  const headerVal = req.headers['x-scanmo-user-id'];
+  if (typeof headerVal === 'string' && headerVal.trim()) return headerVal.trim();
+  const rawUrl = req.url ?? '/';
+  try {
+    const parsed = new URL(rawUrl, 'http://localhost');
+    return (parsed.searchParams.get('userId') ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
 export function sanitizeUser(acct: TeacherAccount) {
   return {
     id: acct.id,
     email: acct.email,
     fullName: acct.fullName,
     role: acct.role,
+    schoolName: acct.schoolName,
     department: acct.department,
     gradeLevel: acct.gradeLevel,
     licenseDuration: acct.licenseDuration,
@@ -161,6 +228,7 @@ export async function handleScanmoApi(
         password?: string;
         fullName?: string;
         role?: 'teacher' | 'developer';
+        schoolName?: string;
         department?: string;
         gradeLevel?: string;
       }>(req);
@@ -169,6 +237,7 @@ export async function handleScanmoApi(
       const password = body.password ?? '';
       const fullName = (body.fullName ?? '').trim();
       const role: 'teacher' | 'developer' = body.role === 'developer' ? 'developer' : 'teacher';
+      const schoolName = (body.schoolName ?? '').trim();
       const department = (body.department ?? '').trim();
       const gradeLevel = (body.gradeLevel ?? '').trim();
 
@@ -177,8 +246,10 @@ export async function handleScanmoApi(
         return;
       }
 
-      if (role === 'teacher' && (!department || !gradeLevel)) {
-        sendJson(res, 400, { error: 'Department and Grade Level are required for teacher accounts.' });
+      if (role === 'teacher' && (!schoolName || !department || !gradeLevel)) {
+        sendJson(res, 400, {
+          error: 'School Name, Department, and Grade Level are required for teacher accounts.',
+        });
         return;
       }
 
@@ -199,6 +270,7 @@ export async function handleScanmoApi(
         password,
         fullName,
         role,
+        schoolName: schoolName || undefined,
         department: role === 'teacher' ? department : undefined,
         gradeLevel: role === 'teacher' ? gradeLevel : undefined,
         licenseDuration: role === 'teacher' ? 'trial' : 'lifetime',
@@ -229,11 +301,12 @@ export async function handleScanmoApi(
       return;
     }
 
-    // PUT /api/accounts/:id — admin updates role, department, gradeLevel
+    // PUT /api/accounts/:id — admin updates role, schoolName, department, gradeLevel
     if (url.startsWith('/api/accounts/') && req.method === 'PUT') {
       const id = decodeURIComponent(url.slice('/api/accounts/'.length));
       const body = await readJsonBody<{
         role?: string;
+        schoolName?: string;
         department?: string;
         gradeLevel?: string;
       }>(req);
@@ -246,6 +319,9 @@ export async function handleScanmoApi(
       if (body.role && (body.role === 'teacher' || body.role === 'developer')) {
         db.accounts[idx].role = body.role;
       }
+      if (body.schoolName !== undefined) {
+        db.accounts[idx].schoolName = body.schoolName.trim() || undefined;
+      }
       if (body.department !== undefined) {
         db.accounts[idx].department = body.department || undefined;
       }
@@ -257,40 +333,60 @@ export async function handleScanmoApi(
       return;
     }
 
-    // GET /api/sync
+    // GET /api/sync (isolated per userId)
     if (url === '/api/sync' && req.method === 'GET') {
+      const userId = resolveUserId(req);
       const db = await adapter.readDb();
+      const ws = getWorkspaceForUser(db, userId);
       sendJson(res, 200, {
-        students: db.students,
-        results: db.results,
-        sheetMeta: db.sheetMeta,
-        answerKey: db.answerKey,
-        quizzes: db.quizzes,
+        students: ws.students,
+        results: ws.results,
+        sheetMeta: ws.sheetMeta,
+        answerKey: ws.answerKey,
+        quizzes: ws.quizzes,
       });
       return;
     }
 
-    // PUT /api/sync
+    // PUT /api/sync (isolated per userId)
     if (url === '/api/sync' && req.method === 'PUT') {
-      const body = await readJsonBody<Partial<Omit<DbSchema, 'accounts'>>>(req);
+      const userId = resolveUserId(req);
+      const body = await readJsonBody<Partial<UserWorkspaceData>>(req);
       const db = await adapter.readDb();
-      if (body.students !== undefined) db.students = body.students;
-      if (body.results !== undefined) db.results = body.results;
-      if (body.sheetMeta !== undefined) db.sheetMeta = body.sheetMeta;
-      if (body.answerKey !== undefined) db.answerKey = body.answerKey;
-      if (body.quizzes !== undefined) db.quizzes = body.quizzes;
+      const ws = getWorkspaceForUser(db, userId);
+      if (body.students !== undefined) ws.students = body.students;
+      if (body.results !== undefined) ws.results = body.results;
+      if (body.sheetMeta !== undefined) ws.sheetMeta = body.sheetMeta;
+      if (body.answerKey !== undefined) ws.answerKey = body.answerKey;
+      if (body.quizzes !== undefined) ws.quizzes = body.quizzes;
+      if (userId) {
+        db.userData[userId] = ws;
+      } else {
+        db.students = ws.students;
+        db.results = ws.results;
+        db.sheetMeta = ws.sheetMeta;
+        db.answerKey = ws.answerKey;
+        db.quizzes = ws.quizzes;
+      }
       await adapter.writeDb(db);
       sendJson(res, 200, { ok: true });
       return;
     }
 
-    // POST /api/results (atomic append for simultaneous mobile/PC scanning)
+    // POST /api/results (isolated per userId)
     if (url === '/api/results' && req.method === 'POST') {
+      const userId = resolveUserId(req);
       const result = await readJsonBody<SavedScanResult>(req);
       const db = await adapter.readDb();
-      db.results = [result, ...db.results];
+      const ws = getWorkspaceForUser(db, userId);
+      ws.results = [result, ...ws.results];
+      if (userId) {
+        db.userData[userId] = ws;
+      } else {
+        db.results = ws.results;
+      }
       await adapter.writeDb(db);
-      sendJson(res, 201, { ok: true, results: db.results });
+      sendJson(res, 201, { ok: true, results: ws.results });
       return;
     }
 
