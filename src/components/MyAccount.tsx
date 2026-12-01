@@ -24,7 +24,7 @@ import {
 } from '../config/accounts';
 import { PublicUser } from './LoginPage';
 
-const ADMIN_MESSENGER_URL = 'https://web.facebook.com/messages/e2ee/t/7797538870326495';
+const ADMIN_MESSENGER_URL = 'https://messenger.com/t/ramdy0922';
 const ADMIN_EMAIL = 'teachertechsolution@gmail.com';
 
 interface MyAccountProps {
