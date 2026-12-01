@@ -101,6 +101,7 @@ export function MyAccount({
   const [schoolName, setSchoolName] = useState('');
   const [department, setDepartment] = useState<string>(DEPARTMENT_OPTIONS[0]);
   const [gradeLevel, setGradeLevel] = useState<string>(GRADE_LEVEL_OPTIONS[0]);
+  const [assigning, setAssigning] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   // Inline edit state for admin editing a teacher's role/school/dept/grade
@@ -248,9 +249,12 @@ export function MyAccount({
 
   const handleAssign = async (e: FormEvent) => {
     e.preventDefault();
+    if (assigning) return;
     const normEmail = email.trim().toLowerCase();
     if (!normEmail || !password || !fullName.trim()) return;
 
+    setAssigning(true);
+    setMsg(null);
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
@@ -266,19 +270,21 @@ export function MyAccount({
         }),
       });
       const data = (await res.json()) as { user?: PublicUser; error?: string };
-      if (!res.ok) {
+      if (!res.ok || !data.user) {
         setMsg(data.error || 'Failed to assign account.');
         return;
       }
 
+      setAccounts((prev) => [...prev, data.user!]);
       setEmail('');
       setFullName('');
       setPassword('');
       setSchoolName('');
       setMsg(`Assigned account "${normEmail}" — works on all devices immediately.`);
-      await loadAccounts();
     } catch {
       setMsg('Cannot reach server to assign account.');
+    } finally {
+      setAssigning(false);
     }
   };
 
@@ -796,9 +802,9 @@ export function MyAccount({
               </div>
 
               <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-                <button type="submit" className="btn btn-primary btn-sm">
+                <button type="submit" className="btn btn-primary btn-sm" disabled={assigning}>
                   <Plus size={14} />
-                  <span>Assign Account</span>
+                  <span>{assigning ? 'Creating…' : 'Assign Account'}</span>
                 </button>
                 <button
                   type="button"

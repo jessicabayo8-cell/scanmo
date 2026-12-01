@@ -32,6 +32,9 @@ interface QuizMenuProps {
   onSaveResult: (result: SavedScanResult) => void;
   onReplaceResult?: (oldId: string, newResult: SavedScanResult) => void;
   onUpsertStudent?: (student: StudentRecord) => void;
+  isOnline?: boolean;
+  pendingCount?: number;
+  isSyncing?: boolean;
   onDeleteResult: (id: string) => void;
   onClearResults: (quizId: string) => void;
   onDeleteQuiz: (quizId: string) => void;
@@ -63,6 +66,9 @@ export function QuizMenu({
   onSaveResult,
   onReplaceResult,
   onUpsertStudent,
+  isOnline = true,
+  pendingCount = 0,
+  isSyncing = false,
   onDeleteResult,
   onClearResults,
   onDeleteQuiz,
@@ -132,6 +138,9 @@ export function QuizMenu({
         testTitle={quiz.name}
         students={students}
         existingResults={results}
+        isOnline={isOnline}
+        pendingCount={pendingCount}
+        isSyncing={isSyncing}
         onSaveResult={(r) => {
           onSaveResult({ ...r, testTitle: quiz.name });
         }}

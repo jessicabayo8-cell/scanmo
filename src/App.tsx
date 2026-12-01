@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshCw, WifiOff } from 'lucide-react';
 import { AboutPage } from './components/AboutPage';
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { ClassesView } from './components/ClassesView';
@@ -20,6 +21,13 @@ import {
   SheetMetadata,
   StudentRecord,
 } from './types';
+import {
+  enqueuePendingItem,
+  flushPendingQueue,
+  loadCachedWorkspace,
+  loadPendingQueue,
+  saveCachedWorkspace,
+} from './utils/offlineSync';
 
 const STORAGE_KEY_USER = 'scanmo.currentUser.v3';
 
@@ -55,7 +63,15 @@ export function App() {
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [results, setResults] = useState<SavedScanResult[]>([]);
 
+  // ── Offline-first network & pending sync state ────────────────────
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+  const [pendingCount, setPendingCount] = useState<number>(0);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+
   const hydratedRef = useRef(false);
+  const syncingRef = useRef(false);
 
   // Persist session user
   useEffect(() => {
@@ -103,19 +119,90 @@ export function App() {
     };
   }, [currentUser?.id]);
 
-  // Load private workspace from server on login (isolated per userId)
+  const runSyncNow = useCallback(
+    async (userIdOverride?: string) => {
+      const uid = userIdOverride ?? currentUser?.id;
+      if (!uid || syncingRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const initial = loadPendingQueue(uid).length;
+      if (initial === 0) {
+        setPendingCount(0);
+        return;
+      }
+      syncingRef.current = true;
+      setIsSyncing(true);
+      setPendingCount(initial);
+      try {
+        await flushPendingQueue(uid, (remaining) => {
+          setPendingCount(remaining);
+        });
+      } finally {
+        syncingRef.current = false;
+        setIsSyncing(false);
+        setPendingCount(loadPendingQueue(uid).length);
+      }
+    },
+    [currentUser?.id],
+  );
+
+  // Track online/offline status & auto-flush pending queue when connection returns
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      void runSyncNow();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [runSyncNow]);
+
+  // Persist local workspace cache whenever state changes while logged in
+  useEffect(() => {
+    if (!currentUser?.id || !hydratedRef.current) return;
+    saveCachedWorkspace(currentUser.id, {
+      students,
+      results,
+      sheetMeta,
+      answerKey,
+      quizzes,
+    });
+  }, [answerKey, currentUser?.id, quizzes, results, sheetMeta, students]);
+
+  // Load local offline cache immediately, flush pending items, then sync from server
   useEffect(() => {
     if (!currentUser) {
       hydratedRef.current = false;
       setStudents([]);
       setResults([]);
       setQuizzes([]);
+      setPendingCount(0);
       return;
     }
+
+    const cached = loadCachedWorkspace(currentUser.id);
+    if (cached) {
+      setStudents(cached.students);
+      setResults(cached.results);
+      setSheetMeta(cached.sheetMeta);
+      setAnswerKey(cached.answerKey);
+      setQuizzes(cached.quizzes ?? []);
+      hydratedRef.current = true;
+    }
+    setPendingCount(loadPendingQueue(currentUser.id).length);
 
     let cancelled = false;
     const fetchSync = async () => {
       try {
+        // Push any pending offline scans first so server never overwrites local work
+        await runSyncNow(currentUser.id);
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
         const res = await fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`);
         if (!res.ok) return;
         const data = (await res.json()) as {
@@ -126,20 +213,32 @@ export function App() {
           quizzes?: Quiz[];
         };
         if (cancelled) return;
-        setStudents(data.students);
-        setResults(data.results);
-        setSheetMeta(data.sheetMeta);
-        setAnswerKey(data.answerKey);
-        setQuizzes(data.quizzes ?? []);
+
+        // Only overwrite local state if queue is empty (all offline work safely synced)
+        if (loadPendingQueue(currentUser.id).length === 0) {
+          setStudents(data.students);
+          setResults(data.results);
+          setSheetMeta(data.sheetMeta);
+          setAnswerKey(data.answerKey);
+          setQuizzes(data.quizzes ?? []);
+          saveCachedWorkspace(currentUser.id, {
+            students: data.students,
+            results: data.results,
+            sheetMeta: data.sheetMeta,
+            answerKey: data.answerKey,
+            quizzes: data.quizzes ?? [],
+          });
+        }
         hydratedRef.current = true;
       } catch {
-        // ignore
+        // Offline: keep using local cached workspace
+        hydratedRef.current = true;
       }
     };
 
     void fetchSync();
     return () => { cancelled = true; };
-  }, [currentUser?.id]);
+  }, [currentUser?.id, runSyncNow]);
 
   const pushSync = async (
     patch: Partial<{
@@ -151,14 +250,31 @@ export function App() {
     }>,
   ) => {
     if (!currentUser) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const next = enqueuePendingItem(currentUser.id, {
+        id: `sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'sync_patch',
+        patch,
+        createdAt: new Date().toISOString(),
+      });
+      setPendingCount(next.length);
+      return;
+    }
     try {
-      await fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`, {
+      const res = await fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch),
       });
+      if (!res.ok) throw new Error('Sync failed');
     } catch {
-      // ignore
+      const next = enqueuePendingItem(currentUser.id, {
+        id: `sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'sync_patch',
+        patch,
+        createdAt: new Date().toISOString(),
+      });
+      setPendingCount(next.length);
     }
   };
 
@@ -253,14 +369,36 @@ export function App() {
     void pushSync({ results: next });
   };
 
-  // ── Results CRUD ───────────────────────────────────────────────────
+  // ── Results CRUD (offline-safe with pending queue) ─────────────────
   const handleSaveResult = (result: SavedScanResult) => {
     setResults((prev) => [result, ...prev]);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const next = enqueuePendingItem(currentUser.id, {
+        id: `res-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'save_result',
+        result,
+        createdAt: new Date().toISOString(),
+      });
+      setPendingCount(next.length);
+      return;
+    }
     void fetch(`/api/results?userId=${encodeURIComponent(currentUser.id)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(result),
-    }).catch(() => {});
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Save failed');
+      })
+      .catch(() => {
+        const next = enqueuePendingItem(currentUser.id, {
+          id: `res-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          type: 'save_result',
+          result,
+          createdAt: new Date().toISOString(),
+        });
+        setPendingCount(next.length);
+      });
   };
 
   const handleDeleteResult = (id: string) => {
@@ -357,6 +495,9 @@ export function App() {
           testTitle={globalScanQuiz.name}
           students={students}
           existingResults={results}
+          isOnline={isOnline}
+          pendingCount={pendingCount}
+          isSyncing={isSyncing}
           onSaveResult={(r) => handleSaveResult({ ...r, testTitle: globalScanQuiz.name })}
           onReplaceResult={(oldId, newR) =>
             handleReplaceResult(oldId, { ...newR, testTitle: globalScanQuiz.name })
@@ -364,6 +505,39 @@ export function App() {
           onUpsertStudent={handleUpsertStudent}
           onExit={() => setGlobalScanOpen(false)}
         />
+      )}
+
+      {/* ── Offline & Live Pending Sync Bar ── */}
+      {(!isOnline || pendingCount > 0 || isSyncing) && (
+        <div className={`sync-status-banner no-print ${isOnline ? 'sync-online' : 'sync-offline'}`}>
+          <div className="sync-status-inner">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+              {isSyncing ? (
+                <RefreshCw size={16} className="spin-icon" />
+              ) : (
+                <WifiOff size={16} />
+              )}
+              <span>
+                {isSyncing
+                  ? `Syncing offline scans… ${pendingCount} pending remaining`
+                  : !isOnline
+                    ? `Offline Mode — ${pendingCount} pending scan${pendingCount === 1 ? '' : 's'} saved locally`
+                    : `${pendingCount} pending scan${pendingCount === 1 ? '' : 's'} ready to sync`}
+              </span>
+            </div>
+            {isOnline && pendingCount > 0 && !isSyncing && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ background: '#ffffff', color: '#0f172a', fontWeight: 700 }}
+                onClick={() => void runSyncNow()}
+              >
+                <RefreshCw size={14} />
+                <span>Sync Now ({pendingCount})</span>
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
       <main className="app-main">
@@ -412,6 +586,9 @@ export function App() {
             onSaveResult={handleSaveResult}
             onReplaceResult={handleReplaceResult}
             onUpsertStudent={handleUpsertStudent}
+            isOnline={isOnline}
+            pendingCount={pendingCount}
+            isSyncing={isSyncing}
             onDeleteResult={handleDeleteResult}
             onClearResults={handleClearResults}
             onDeleteQuiz={handleDeleteQuiz}

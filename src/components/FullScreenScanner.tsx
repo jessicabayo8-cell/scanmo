@@ -37,6 +37,9 @@ interface FullScreenScannerProps {
   testTitle: string;
   students: StudentRecord[];
   existingResults?: SavedScanResult[];
+  isOnline?: boolean;
+  pendingCount?: number;
+  isSyncing?: boolean;
   onSaveResult: (result: SavedScanResult) => void;
   onReplaceResult?: (oldResultId: string, newResult: SavedScanResult) => void;
   onUpsertStudent?: (student: StudentRecord) => void;
@@ -70,6 +73,9 @@ export function FullScreenScanner({
   testTitle,
   students,
   existingResults = [],
+  isOnline = true,
+  pendingCount = 0,
+  isSyncing = false,
   onSaveResult,
   onReplaceResult,
   onUpsertStudent,
@@ -748,6 +754,32 @@ export function FullScreenScanner({
         <div className="fs-viewport">
           <video ref={videoRef} playsInline muted className="fs-video" />
           <canvas ref={overlayCanvasRef} className="fs-overlay" />
+
+          {(!isOnline || pendingCount > 0 || isSyncing) && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '4.1rem',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 12,
+                padding: '0.32rem 0.8rem',
+                borderRadius: 999,
+                background: isOnline ? 'rgba(30, 58, 138, 0.9)' : 'rgba(180, 83, 9, 0.92)',
+                color: '#ffffff',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
+              }}
+            >
+              {isSyncing
+                ? `Syncing… ${pendingCount} left`
+                : !isOnline
+                  ? `Offline • Pending: ${pendingCount}`
+                  : `Pending Sync: ${pendingCount}`}
+            </div>
+          )}
 
           {/* Clean bottom alignment guide (no bulky boxes blocking the sheet) */}
           {!activeResult && (
