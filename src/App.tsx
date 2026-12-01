@@ -419,7 +419,11 @@ export function App() {
 
         {/* ── ACCOUNT TAB ── */}
         {activeTab === 'account' && (
-          <MyAccount currentUser={currentUser} onLogout={() => setCurrentUser(null)} />
+          <MyAccount
+            currentUser={currentUser}
+            onUserUpdated={(updated) => setCurrentUser(updated)}
+            onLogout={() => setCurrentUser(null)}
+          />
         )}
 
         {/* ── ABOUT TAB ── */}

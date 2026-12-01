@@ -1,6 +1,19 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Redis } from '@upstash/redis';
 
+type LicenseDuration = '1m' | '3m' | '1y' | 'lifetime';
+
+interface LicenseCodeRecord {
+  id: string;
+  code: string;
+  duration: LicenseDuration;
+  createdAt: string;
+  createdBy: string;
+  redeemedByEmail?: string;
+  redeemedByName?: string;
+  redeemedAt?: string;
+}
+
 interface TeacherAccount {
   id: string;
   email: string;
@@ -9,11 +22,14 @@ interface TeacherAccount {
   role: 'developer' | 'teacher';
   department?: string;
   gradeLevel?: string;
+  licenseDuration?: LicenseDuration;
+  licenseExpiresAt?: string | null;
   createdAt: string;
 }
 
 interface DbSchema {
   accounts: TeacherAccount[];
+  licenses: LicenseCodeRecord[];
   students: unknown[];
   results: unknown[];
   sheetMeta: {
@@ -46,6 +62,7 @@ const DEFAULT_ANSWER_KEY: Record<number, string> = {
 function createDefaultDb(): DbSchema {
   return {
     accounts: [...DEVELOPER_ASSIGNED_ACCOUNTS],
+    licenses: [],
     students: [],
     results: [],
     sheetMeta: {
@@ -75,6 +92,7 @@ function normalizeDb(parsed: Partial<DbSchema> | null | undefined): DbSchema {
 
   return {
     accounts: Array.from(byEmail.values()),
+    licenses: Array.isArray(parsed.licenses) ? parsed.licenses : [],
     students: parsed.students ?? defaults.students,
     results: parsed.results ?? defaults.results,
     sheetMeta: parsed.sheetMeta ?? defaults.sheetMeta,
@@ -91,8 +109,36 @@ function sanitizeUser(acct: TeacherAccount) {
     role: acct.role,
     department: acct.department,
     gradeLevel: acct.gradeLevel,
+    licenseDuration: acct.licenseDuration,
+    licenseExpiresAt: acct.licenseExpiresAt,
     createdAt: acct.createdAt,
   };
+}
+
+function generateLicenseCodeString(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const seg = (len: number) =>
+    Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  return `SM-${seg(4)}-${seg(4)}`;
+}
+
+function computeLicenseExpiry(duration: LicenseDuration, currentExpiry?: string | null): string | null {
+  if (duration === 'lifetime') return null;
+  const now = new Date();
+  const cur = currentExpiry ? new Date(currentExpiry) : null;
+  const base = cur && cur.getTime() > now.getTime() ? cur : now;
+  const next = new Date(base.getTime());
+  if (duration === '1m') next.setMonth(next.getMonth() + 1);
+  else if (duration === '3m') next.setMonth(next.getMonth() + 3);
+  else if (duration === '1y') next.setFullYear(next.getFullYear() + 1);
+  return next.toISOString();
+}
+
+function formatDurationLabel(duration: LicenseDuration): string {
+  if (duration === '1m') return '1 Month';
+  if (duration === '3m') return '3 Months';
+  if (duration === '1y') return '1 Year';
+  return 'Lifetime';
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown) {
@@ -312,6 +358,109 @@ export default async function handler(
       db.results = [result, ...db.results];
       await writeDb(db);
       sendJson(res, 201, { ok: true, results: db.results });
+      return;
+    }
+
+    // GET /api/licenses
+    if (url === '/api/licenses' && req.method === 'GET') {
+      const db = await readDb();
+      sendJson(res, 200, { licenses: db.licenses });
+      return;
+    }
+
+    // POST /api/licenses (admin creates new license code)
+    if (url === '/api/licenses' && req.method === 'POST') {
+      const body = await readJsonBody<{ duration?: LicenseDuration; createdBy?: string }>(req);
+      const duration: LicenseDuration =
+        body.duration === '1m' || body.duration === '3m' || body.duration === '1y' || body.duration === 'lifetime'
+          ? body.duration
+          : '1m';
+      const db = await readDb();
+      let code = generateLicenseCodeString();
+      while (db.licenses.some((l) => l.code === code)) {
+        code = generateLicenseCodeString();
+      }
+      const record: LicenseCodeRecord = {
+        id: `lic-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        code,
+        duration,
+        createdAt: new Date().toISOString(),
+        createdBy: (body.createdBy ?? 'scanmo2026').trim(),
+      };
+      db.licenses = [record, ...db.licenses];
+      await writeDb(db);
+      sendJson(res, 201, { license: record });
+      return;
+    }
+
+    // DELETE /api/licenses/:id
+    if (url.startsWith('/api/licenses/') && req.method === 'DELETE') {
+      const id = decodeURIComponent(url.slice('/api/licenses/'.length));
+      const db = await readDb();
+      db.licenses = db.licenses.filter((l) => l.id !== id);
+      await writeDb(db);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    // POST /api/licenses/redeem
+    if (url === '/api/licenses/redeem' && req.method === 'POST') {
+      const body = await readJsonBody<{ code?: string; userId?: string }>(req);
+      const normCode = (body.code ?? '').trim().toUpperCase();
+      const userId = (body.userId ?? '').trim();
+
+      if (!normCode || !userId) {
+        sendJson(res, 400, { error: 'Please enter a valid license code.' });
+        return;
+      }
+
+      const db = await readDb();
+      const licIdx = db.licenses.findIndex((l) => l.code.toUpperCase() === normCode);
+      if (licIdx === -1) {
+        sendJson(res, 404, { error: 'Invalid license code. Please check the code and try again.' });
+        return;
+      }
+
+      const lic = db.licenses[licIdx];
+      if (lic.redeemedAt) {
+        sendJson(res, 409, {
+          error: `This license code (${lic.code}) has already been used and cannot be redeemed again.`,
+        });
+        return;
+      }
+
+      const acctIdx = db.accounts.findIndex((a) => a.id === userId);
+      if (acctIdx === -1) {
+        sendJson(res, 404, { error: 'User account not found.' });
+        return;
+      }
+
+      const acct = db.accounts[acctIdx];
+      const nextExpiry =
+        acct.licenseDuration === 'lifetime'
+          ? null
+          : computeLicenseExpiry(lic.duration, acct.licenseExpiresAt);
+
+      db.accounts[acctIdx] = {
+        ...acct,
+        licenseDuration: acct.licenseDuration === 'lifetime' ? 'lifetime' : lic.duration,
+        licenseExpiresAt: nextExpiry,
+      };
+      db.licenses[licIdx] = {
+        ...lic,
+        redeemedByEmail: acct.email,
+        redeemedByName: acct.fullName,
+        redeemedAt: new Date().toISOString(),
+      };
+      await writeDb(db);
+
+      const durationLabel = formatDurationLabel(lic.duration);
+      sendJson(res, 200, {
+        user: sanitizeUser(db.accounts[acctIdx]),
+        license: db.licenses[licIdx],
+        durationLabel,
+        message: `License Code ${lic.code} is good for ${durationLabel}. It has been activated on your account and cannot be used again.`,
+      });
       return;
     }
 

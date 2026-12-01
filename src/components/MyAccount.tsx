@@ -1,15 +1,77 @@
-import { Edit2, LogOut, Plus, Save, Shield, Trash2, User, X } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Copy,
+  Edit2,
+  KeyRound,
+  LogOut,
+  Plus,
+  Save,
+  Shield,
+  Sparkles,
+  Trash2,
+  User,
+  X,
+} from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { DEPARTMENT_OPTIONS, GRADE_LEVEL_OPTIONS } from '../config/accounts';
+import {
+  DEPARTMENT_OPTIONS,
+  GRADE_LEVEL_OPTIONS,
+  LicenseCodeRecord,
+  LicenseDuration,
+} from '../config/accounts';
 import { PublicUser } from './LoginPage';
 
 interface MyAccountProps {
   currentUser: PublicUser;
+  onUserUpdated?: (user: PublicUser) => void;
   onLogout: () => void;
 }
 
-export function MyAccount({ currentUser, onLogout }: MyAccountProps) {
+function formatLicenseDuration(duration?: LicenseDuration): string {
+  if (duration === '1m') return '1 Month';
+  if (duration === '3m') return '3 Months';
+  if (duration === '1y') return '1 Year';
+  if (duration === 'lifetime') return 'Lifetime';
+  return 'Standard Free Plan';
+}
+
+function formatLicenseStatusText(user: PublicUser): string {
+  if (!user.licenseDuration) return 'Standard (No License Code Redeemed)';
+  if (user.licenseDuration === 'lifetime') return 'Active — Lifetime Access';
+  if (user.licenseExpiresAt) {
+    const exp = new Date(user.licenseExpiresAt);
+    const active = exp.getTime() > Date.now();
+    const formatted = exp.toLocaleDateString('en-PH', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+    return active
+      ? `Active (${formatLicenseDuration(user.licenseDuration)}) • Ends ${formatted}`
+      : `Expired (${formatted})`;
+  }
+  return `Active (${formatLicenseDuration(user.licenseDuration)})`;
+}
+
+export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountProps) {
   const [accounts, setAccounts] = useState<PublicUser[]>([]);
+  const [licenses, setLicenses] = useState<LicenseCodeRecord[]>([]);
+  const [newLicenseDuration, setNewLicenseDuration] = useState<LicenseDuration>('1m');
+  const [licenseGenMsg, setLicenseGenMsg] = useState<string | null>(null);
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
+
+  // Teacher redeem state
+  const [redeemCode, setRedeemCode] = useState('');
+  const [redeemError, setRedeemError] = useState<string | null>(null);
+  const [redeeming, setRedeeming] = useState(false);
+  const [redeemPopup, setRedeemPopup] = useState<{
+    code: string;
+    durationLabel: string;
+    expiresAt?: string | null;
+    message: string;
+  } | null>(null);
+
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -38,9 +100,115 @@ export function MyAccount({ currentUser, onLogout }: MyAccountProps) {
     }
   }, [isAdmin]);
 
+  const loadLicenses = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      const res = await fetch('/api/licenses');
+      if (!res.ok) return;
+      const data = (await res.json()) as { licenses?: LicenseCodeRecord[] };
+      if (data.licenses) setLicenses(data.licenses);
+    } catch {
+      // Ignore
+    }
+  }, [isAdmin]);
+
   useEffect(() => {
     void loadAccounts();
-  }, [loadAccounts]);
+    void loadLicenses();
+  }, [loadAccounts, loadLicenses]);
+
+  const handleGenerateLicense = async () => {
+    setLicenseGenMsg(null);
+    try {
+      const res = await fetch('/api/licenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          duration: newLicenseDuration,
+          createdBy: currentUser.email,
+        }),
+      });
+      const data = (await res.json()) as { license?: LicenseCodeRecord; error?: string };
+      if (!res.ok || !data.license) {
+        setLicenseGenMsg(data.error ?? 'Could not generate license code.');
+        return;
+      }
+      setLicenseGenMsg(
+        `Generated ${data.license.code} (${formatLicenseDuration(data.license.duration)}) — ready to give to a teacher.`,
+      );
+      await loadLicenses();
+    } catch {
+      setLicenseGenMsg('Cannot reach server to generate license code.');
+    }
+  };
+
+  const handleDeleteLicense = async (id: string) => {
+    try {
+      await fetch(`/api/licenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      await loadLicenses();
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleCopyCode = async (lic: LicenseCodeRecord) => {
+    try {
+      await navigator.clipboard.writeText(lic.code);
+      setCopiedCodeId(lic.id);
+      window.setTimeout(() => setCopiedCodeId(null), 1800);
+    } catch {
+      // Ignore clipboard fallback
+    }
+  };
+
+  const handleRedeem = async (e: FormEvent) => {
+    e.preventDefault();
+    setRedeemError(null);
+    const cleaned = redeemCode.trim().toUpperCase();
+    if (!cleaned) {
+      setRedeemError('Please enter a license code (e.g. SM-XXXX-XXXX).');
+      return;
+    }
+
+    setRedeeming(true);
+    try {
+      const res = await fetch('/api/licenses/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: cleaned, userId: currentUser.id }),
+      });
+      const data = (await res.json()) as {
+        user?: PublicUser;
+        license?: LicenseCodeRecord;
+        durationLabel?: string;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.user || !data.license) {
+        setRedeemError(data.error ?? 'Could not redeem license code.');
+        return;
+      }
+
+      onUserUpdated?.(data.user);
+      setRedeemCode('');
+      setRedeemPopup({
+        code: data.license.code,
+        durationLabel: data.durationLabel ?? formatLicenseDuration(data.license.duration),
+        expiresAt: data.user.licenseExpiresAt,
+        message:
+          data.message ??
+          `This License Code (${data.license.code}) is good for ${formatLicenseDuration(data.license.duration)} and cannot be used again once redeemed.`,
+      });
+      if (isAdmin) {
+        await loadLicenses();
+        await loadAccounts();
+      }
+    } catch {
+      setRedeemError('Cannot reach ScanMO server. Please try again.');
+    } finally {
+      setRedeeming(false);
+    }
+  };
 
   const handleAssign = async (e: FormEvent) => {
     e.preventDefault();
@@ -158,6 +326,10 @@ export function MyAccount({ currentUser, onLogout }: MyAccountProps) {
               <strong>{isAdmin ? 'All Grades (7–10)' : (currentUser.gradeLevel ?? '—')}</strong>
             </div>
             <div className="account-info-row">
+              <span>Subscription / License</span>
+              <strong>{formatLicenseStatusText(currentUser)}</strong>
+            </div>
+            <div className="account-info-row">
               <span>Timezone</span>
               <strong>{Intl.DateTimeFormat().resolvedOptions().timeZone}</strong>
             </div>
@@ -174,7 +346,213 @@ export function MyAccount({ currentUser, onLogout }: MyAccountProps) {
           </button>
         </div>
 
-        {isAdmin && (
+        {/* ── Redeem License Code Card (ZipGrade-style) ── */}
+        <div className="card">
+          <h2 className="card-title">
+            <span>
+              <KeyRound size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+              Redeem License Code
+            </span>
+            <span className="badge badge-blue">Single-Use</span>
+          </h2>
+          <p style={{ margin: '0 0 0.9rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+            If your ScanMO Administrator gave you a license code (starts with{' '}
+            <strong>SM-</strong>), enter it below to activate your account plan. Each code can
+            only be redeemed once.
+          </p>
+
+          {redeemError && (
+            <div
+              className="alert-box"
+              style={{
+                background: 'var(--red-bg)',
+                color: 'var(--red-text)',
+                border: '1px solid var(--red-border)',
+                marginBottom: '0.85rem',
+              }}
+            >
+              <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>{redeemError}</span>
+            </div>
+          )}
+
+          <form onSubmit={(e) => void handleRedeem(e)} style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+            <input
+              className="input"
+              style={{ flex: 1, minWidth: 190, textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.04em' }}
+              type="text"
+              placeholder="SM-1234-ABCD"
+              value={redeemCode}
+              onChange={(e) => setRedeemCode(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary" disabled={redeeming}>
+              <KeyRound size={15} />
+              <span>{redeeming ? 'Redeeming…' : 'Redeem'}</span>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* ── License Redeemed Popup Modal ── */}
+      {redeemPopup && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="license-modal-title">
+          <div className="modal-card" style={{ maxWidth: 460, textAlign: 'center' }}>
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: 999,
+                background: 'var(--accent-soft)',
+                color: 'var(--accent)',
+                border: '2px solid var(--accent-border)',
+                display: 'grid',
+                placeItems: 'center',
+                margin: '0 auto 0.9rem',
+              }}
+            >
+              <CheckCircle2 size={28} />
+            </div>
+            <h2 id="license-modal-title" style={{ margin: '0 0 0.4rem', fontSize: '1.3rem', fontWeight: 800 }}>
+              License Code Activated!
+            </h2>
+            <div className="badge badge-blue" style={{ marginBottom: '0.85rem', fontSize: '0.85rem' }}>
+              {redeemPopup.code} &bull; Good for {redeemPopup.durationLabel}
+            </div>
+            <p style={{ margin: '0 0 0.75rem', fontSize: '0.94rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+              {redeemPopup.message}
+            </p>
+            <p style={{ margin: '0 0 1.25rem', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+              {redeemPopup.expiresAt
+                ? `Valid until: ${new Date(redeemPopup.expiresAt).toLocaleDateString('en-PH', {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric',
+                  })}`
+                : 'Lifetime Access — does not expire.'}
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ width: '100%' }}
+              onClick={() => setRedeemPopup(null)}
+            >
+              Got It
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Admin Only: License Code Generator & Teacher Assignment ── */}
+      {isAdmin && (
+        <div className="split-layout" style={{ marginTop: '1.15rem' }}>
+          <div className="card">
+            <h2 className="card-title">
+              <span>
+                <Sparkles size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                Generate License Codes (Admin Only)
+              </span>
+            </h2>
+            <p style={{ margin: '0 0 0.9rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              Create single-use license codes for teachers (1 Month, 3 Months, 1 Year, or Lifetime).
+              Once redeemed by a teacher, the code cannot be used again.
+            </p>
+
+            {licenseGenMsg && (
+              <div
+                className="alert-box"
+                style={{
+                  background: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                  border: '1px solid var(--accent-border)',
+                  marginBottom: '0.85rem',
+                }}
+              >
+                <KeyRound size={15} />
+                <span>{licenseGenMsg}</span>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+              <select
+                className="input"
+                style={{ flex: 1, minWidth: 160 }}
+                value={newLicenseDuration}
+                onChange={(e) => setNewLicenseDuration(e.target.value as LicenseDuration)}
+                aria-label="License Duration"
+              >
+                <option value="1m">1 Month</option>
+                <option value="3m">3 Months</option>
+                <option value="1y">1 Year</option>
+                <option value="lifetime">Lifetime</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => void handleGenerateLicense()}
+              >
+                <Plus size={15} />
+                <span>Generate Code</span>
+              </button>
+            </div>
+
+            {licenses.length > 0 && (
+              <div style={{ overflowX: 'auto' }}>
+                <table className="roster-table">
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Duration</th>
+                      <th>Status</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {licenses.map((lic) => (
+                      <tr key={lic.id}>
+                        <td>
+                          <strong>{lic.code}</strong>
+                        </td>
+                        <td>{formatLicenseDuration(lic.duration)}</td>
+                        <td>
+                          {lic.redeemedAt ? (
+                            <span className="badge badge-neutral">
+                              Used by {lic.redeemedByEmail ?? lic.redeemedByName}
+                            </span>
+                          ) : (
+                            <span className="badge badge-blue">Available</span>
+                          )}
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: '0.25rem' }}>
+                            {!lic.redeemedAt && (
+                              <button
+                                type="button"
+                                className="btn btn-soft btn-sm"
+                                onClick={() => void handleCopyCode(lic)}
+                                title="Copy code"
+                              >
+                                <Copy size={13} />
+                                <span>{copiedCodeId === lic.id ? 'Copied' : 'Copy'}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-danger-ghost btn-sm"
+                              onClick={() => void handleDeleteLicense(lic.id)}
+                              title="Delete code"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
           <div className="card">
             <h2 className="card-title">
               <span>
@@ -426,8 +804,8 @@ export function MyAccount({ currentUser, onLogout }: MyAccountProps) {
               </table>
             </div>
           </div>
+        </div>
         )}
-      </div>
     </section>
   );
 }

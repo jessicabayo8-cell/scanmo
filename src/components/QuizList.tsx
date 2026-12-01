@@ -120,49 +120,104 @@ export function QuizList({ quizzes, results, currentUser, onSelectQuiz, onCreate
           )}
         </div>
       ) : (
-        <div className="quiz-card-list">
-          {filtered.map((quiz) => {
-            const paperCount = getQuizPaperCount(quiz, results);
-            const classes = getQuizClasses(quiz, results);
-            return (
-              <button
-                key={quiz.id}
-                type="button"
-                className="quiz-list-card"
-                onClick={() => onSelectQuiz(quiz)}
-              >
-                <div className="quiz-card-main">
-                  <div className="quiz-card-name">{quiz.name}</div>
-                  <div className="quiz-card-meta">
-                    {(quiz.department || quiz.gradeLevel) && (
-                      <span className="badge badge-neutral" style={{ marginRight: 6 }}>
-                        {[quiz.department, quiz.gradeLevel].filter(Boolean).join(' • ')}
-                      </span>
-                    )}
-                    {classes.length > 0 ? (
-                      <span className="quiz-card-classes">{classes.join(', ')}</span>
-                    ) : (
-                      <span className="quiz-card-classes quiz-card-no-classes">No papers yet</span>
-                    )}
+        <>
+          {/* Desktop ZipGrade-style All Quizzes Table */}
+          <div className="web-quiz-table-wrap card">
+            <table className="web-data-table">
+              <thead>
+                <tr>
+                  <th>Department &amp; Grade</th>
+                  <th>Class / Sections</th>
+                  <th>Quiz Name</th>
+                  <th>Date</th>
+                  <th>Questions</th>
+                  <th>Papers</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((quiz) => {
+                  const paperCount = getQuizPaperCount(quiz, results);
+                  const classes = getQuizClasses(quiz, results);
+                  return (
+                    <tr key={`tbl-${quiz.id}`}>
+                      <td>
+                        <span className="badge badge-neutral">
+                          {[quiz.department || 'All', quiz.gradeLevel || 'All'].join(' • ')}
+                        </span>
+                      </td>
+                      <td style={{ maxWidth: 260 }}>
+                        {classes.length > 0 ? (
+                          classes.join(', ')
+                        ) : (
+                          <span style={{ color: 'var(--text-muted)' }}>—</span>
+                        )}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="web-table-link-btn"
+                          onClick={() => onSelectQuiz(quiz)}
+                        >
+                          {quiz.name}
+                        </button>
+                      </td>
+                      <td style={{ whiteSpace: 'nowrap' }}>{formatDate(quiz.createdAt)}</td>
+                      <td>{quiz.questionCount}</td>
+                      <td>
+                        <span className="badge badge-blue">{paperCount}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Card List (preserved) */}
+          <div className="quiz-card-list mobile-quiz-card-list">
+            {filtered.map((quiz) => {
+              const paperCount = getQuizPaperCount(quiz, results);
+              const classes = getQuizClasses(quiz, results);
+              return (
+                <button
+                  key={quiz.id}
+                  type="button"
+                  className="quiz-list-card"
+                  onClick={() => onSelectQuiz(quiz)}
+                >
+                  <div className="quiz-card-main">
+                    <div className="quiz-card-name">{quiz.name}</div>
+                    <div className="quiz-card-meta">
+                      {(quiz.department || quiz.gradeLevel) && (
+                        <span className="badge badge-neutral" style={{ marginRight: 6 }}>
+                          {[quiz.department, quiz.gradeLevel].filter(Boolean).join(' • ')}
+                        </span>
+                      )}
+                      {classes.length > 0 ? (
+                        <span className="quiz-card-classes">{classes.join(', ')}</span>
+                      ) : (
+                        <span className="quiz-card-classes quiz-card-no-classes">No papers yet</span>
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div className="quiz-card-side">
-                  <div className="quiz-card-papers">
-                    <FileText size={13} />
-                    <span>Papers: {paperCount}</span>
+                  <div className="quiz-card-side">
+                    <div className="quiz-card-papers">
+                      <FileText size={13} />
+                      <span>Papers: {paperCount}</span>
+                    </div>
+                    <div className="quiz-card-date">
+                      <Calendar size={12} />
+                      <span>{formatDate(quiz.createdAt)}</span>
+                    </div>
+                    <div className="quiz-card-qcount">
+                      <span className="badge badge-blue">{quiz.questionCount}Q</span>
+                    </div>
                   </div>
-                  <div className="quiz-card-date">
-                    <Calendar size={12} />
-                    <span>{formatDate(quiz.createdAt)}</span>
-                  </div>
-                  <div className="quiz-card-qcount">
-                    <span className="badge badge-blue">{quiz.questionCount}Q</span>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                </button>
+              );
+            })}
+          </div>
+        </>
       )}
     </section>
   );

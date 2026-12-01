@@ -17,6 +17,19 @@ export const GRADE_LEVEL_OPTIONS = [
   'Grade 10',
 ] as const;
 
+export type LicenseDuration = '1m' | '3m' | '1y' | 'lifetime';
+
+export interface LicenseCodeRecord {
+  id: string;
+  code: string;
+  duration: LicenseDuration;
+  createdAt: string;
+  createdBy: string;
+  redeemedByEmail?: string;
+  redeemedByName?: string;
+  redeemedAt?: string;
+}
+
 export interface TeacherAccount {
   id: string;
   email: string;
@@ -25,6 +38,8 @@ export interface TeacherAccount {
   role: 'developer' | 'teacher';
   department?: string;
   gradeLevel?: string;
+  licenseDuration?: LicenseDuration;
+  licenseExpiresAt?: string | null;
   createdAt: string;
 }
 

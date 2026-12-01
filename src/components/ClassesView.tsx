@@ -1,4 +1,4 @@
-import { Download, FolderOpen, GraduationCap, Users } from 'lucide-react';
+import { Download, FolderOpen, GraduationCap, Search, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AnswerKey, QuestionCount, SavedScanResult, StudentRecord } from '../types';
 import { computeQuizStatistics, exportZipGradeCsv } from '../utils/zipgradeExport';
@@ -24,6 +24,7 @@ export function ClassesView({
 }: ClassesViewProps) {
   const [selectedGrade, setSelectedGrade] = useState<string>('ALL');
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
+  const [classSearch, setClassSearch] = useState('');
 
   const classGroups = useMemo(() => {
     const map = new Map<
@@ -70,9 +71,15 @@ export function ClassesView({
   }, [classGroups]);
 
   const visibleGroups = useMemo(() => {
-    if (selectedGrade === 'ALL') return classGroups;
-    return classGroups.filter((g) => g.gradeLevel === selectedGrade);
-  }, [classGroups, selectedGrade]);
+    const q = classSearch.trim().toLowerCase();
+    return classGroups.filter((g) => {
+      if (selectedGrade !== 'ALL' && g.gradeLevel !== selectedGrade) return false;
+      if (q && !g.quizClass.toLowerCase().includes(q) && !g.gradeLevel.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [classGroups, classSearch, selectedGrade]);
 
   const activeGroup =
     visibleGroups.find((g) => g.quizClass === selectedClass) ?? visibleGroups[0] ?? null;
@@ -93,28 +100,43 @@ export function ClassesView({
         </button>
       </div>
 
-      {gradeLevels.length > 0 && (
-        <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-          <button
-            type="button"
-            className={`btn btn-sm ${selectedGrade === 'ALL' ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setSelectedGrade('ALL')}
-          >
-            All Grade Levels ({classGroups.length})
-          </button>
-          {gradeLevels.map((gl) => (
-            <button
-              key={gl}
-              type="button"
-              className={`btn btn-sm ${selectedGrade === gl ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setSelectedGrade(gl)}
-            >
-              <GraduationCap size={14} />
-              <span>{gl}</span>
-            </button>
-          ))}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+          {gradeLevels.length > 0 ? (
+            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${selectedGrade === 'ALL' ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setSelectedGrade('ALL')}
+              >
+                All Grade Levels ({classGroups.length})
+              </button>
+              {gradeLevels.map((gl) => (
+                <button
+                  key={gl}
+                  type="button"
+                  className={`btn btn-sm ${selectedGrade === gl ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setSelectedGrade(gl)}
+                >
+                  <GraduationCap size={14} />
+                  <span>{gl}</span>
+                </button>
+              ))}
+            </div>
+          ) : <div />}
+
+          {classGroups.length > 0 && (
+            <div className="quiz-search-wrap" style={{ maxWidth: 260 }}>
+              <Search size={15} className="quiz-search-icon" />
+              <input
+                className="input quiz-search-input"
+                type="search"
+                placeholder="Search classes…"
+                value={classSearch}
+                onChange={(e) => setClassSearch(e.target.value)}
+              />
+            </div>
+          )}
         </div>
-      )}
 
       {visibleGroups.length === 0 ? (
         <div className="card">
@@ -133,7 +155,69 @@ export function ClassesView({
           </div>
         </div>
       ) : (
-        <div className="split-layout">
+        <>
+          {/* Desktop ZipGrade-style All Classes Table */}
+          <div className="web-classes-table-wrap card" style={{ marginBottom: '1.15rem' }}>
+            <table className="web-data-table">
+              <thead>
+                <tr>
+                  <th>Class / Section</th>
+                  <th>Grade Level</th>
+                  <th>Student Count</th>
+                  <th>Scanned Papers</th>
+                  <th>Edit Roster</th>
+                  <th>Grade Book Report</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleGroups.map((g) => {
+                  const isSelected = activeGroup?.quizClass === g.quizClass;
+                  return (
+                    <tr key={`tbl-${g.quizClass}`} className={isSelected ? 'web-row-active' : ''}>
+                      <td>
+                        <button
+                          type="button"
+                          className="web-table-link-btn"
+                          onClick={() => setSelectedClass(g.quizClass)}
+                        >
+                          {g.quizClass}
+                        </button>
+                      </td>
+                      <td>{g.gradeLevel}</td>
+                      <td><strong>{g.students.length}</strong></td>
+                      <td>{g.results.length}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={onGoToStudents}
+                          title="Edit Student Roster"
+                        >
+                          <Users size={13} />
+                          <span>Roster</span>
+                        </button>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-soft btn-sm"
+                          disabled={g.results.length === 0}
+                          onClick={() => {
+                            exportZipGradeCsv('full', g.results, quizName || g.quizClass, questionCount, answerKey);
+                          }}
+                        >
+                          <Download size={13} />
+                          <span>CSV</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="split-layout">
           <aside style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
             {visibleGroups.map((g) => {
               const stats = computeQuizStatistics(g.results, questionCount);
@@ -262,7 +346,7 @@ export function ClassesView({
                           <td>
                             <span
                               className={`badge ${
-                                r.status === 'Scanned' ? 'badge-green' : 'badge-amber'
+                                r.status === 'Scanned' ? 'badge-blue' : 'badge-amber'
                               }`}
                             >
                               {r.status}
@@ -277,6 +361,7 @@ export function ClassesView({
             </div>
           )}
         </div>
+        </>
       )}
     </section>
   );

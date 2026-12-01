@@ -4,6 +4,7 @@ import {
   BookOpen,
   Calendar,
   Camera,
+  Download,
   Edit3,
   Info,
   Layers,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { AnswerKey, Quiz, SavedScanResult, StudentRecord } from '../types';
+import { exportZipGradeCsv } from '../utils/zipgradeExport';
 import { AnswerKeyEditor } from './AnswerKeyEditor';
 import { FullScreenScanner } from './FullScreenScanner';
 import { QuizStatisticsCard } from './QuizStatisticsCard';
@@ -66,12 +68,56 @@ export function QuizMenu({
 }: QuizMenuProps) {
   const [view, setView] = useState<QuizView>('menu');
   const [detailTab, setDetailTab] = useState<'details' | 'statistics'>('details');
+  const [sectionFilter, setSectionFilter] = useState<string>('ALL');
   const [fsOpen, setFsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const quizResults = results.filter((r) => r.testTitle === quiz.name);
   const classes = getQuizClasses(quiz, results);
+  const filteredResults =
+    sectionFilter === 'ALL'
+      ? quizResults
+      : quizResults.filter((r) => (r.quizClass || r.section) === sectionFilter);
   const keyReadyCount = Object.values(quiz.answerKey).filter(Boolean).length;
+
+  // Desktop summary statistics
+  const scores = filteredResults.map((r) => r.score);
+  const pcts = filteredResults.map((r) => r.percentage);
+  const minScore = scores.length ? Math.min(...scores) : 0;
+  const maxScore = scores.length ? Math.max(...scores) : 0;
+  const avgScore = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+  const avgPct = pcts.length ? pcts.reduce((a, b) => a + b, 0) / pcts.length : 0;
+  const sortedScores = [...scores].sort((a, b) => a - b);
+  const mid = Math.floor(sortedScores.length / 2);
+  const medianScore =
+    sortedScores.length === 0
+      ? 0
+      : sortedScores.length % 2 === 1
+        ? sortedScores[mid]
+        : (sortedScores[mid - 1] + sortedScores[mid]) / 2;
+  const variance =
+    scores.length > 0
+      ? scores.reduce((sum, s) => sum + Math.pow(s - avgScore, 2), 0) / scores.length
+      : 0;
+  const stdDev = Math.sqrt(variance);
+
+  // Score distribution buckets (0-20, 21-40, 41-60, 61-80, 81-100)
+  const distBuckets = [
+    { label: '0–20%', min: 0, max: 20, count: 0 },
+    { label: '21–40%', min: 20.01, max: 40, count: 0 },
+    { label: '41–60%', min: 40.01, max: 60, count: 0 },
+    { label: '61–80%', min: 60.01, max: 80, count: 0 },
+    { label: '81–100%', min: 80.01, max: 100, count: 0 },
+  ];
+  for (const p of pcts) {
+    const b = distBuckets.find((bucket) => p >= bucket.min && p <= bucket.max) ?? distBuckets[0];
+    b.count += 1;
+  }
+  const maxBucketCount = Math.max(1, ...distBuckets.map((b) => b.count));
+
+  const handleExportQuizCsv = () => {
+    exportZipGradeCsv('full', filteredResults, quiz.name, quiz.questionCount, quiz.answerKey);
+  };
 
   /* ─── Full-screen camera scanner overlay ─────────────────────────── */
   if (fsOpen) {
@@ -201,7 +247,295 @@ export function QuizMenu({
 
   /* ─── Main Quiz Menu ─────────────────────────────────────────────── */
   return (
-    <section className="quiz-menu-shell">
+    <>
+      {/* ── DESKTOP ZIPGRADE-STYLE QUIZ DETAIL DASHBOARD (>= 769px) ── */}
+      <section className="web-quiz-detail-dashboard">
+        <div className="web-quiz-detail-header">
+          <div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onBack} style={{ marginBottom: '0.6rem' }}>
+              <ArrowLeft size={15} />
+              <span>All Quizzes</span>
+            </button>
+            <h1 className="web-quiz-detail-title">
+              Quiz: <strong>{quiz.name}</strong>
+            </h1>
+            <div className="web-quiz-detail-sub">
+              <span>
+                Class:{' '}
+                <strong>
+                  {[quiz.department, quiz.gradeLevel].filter(Boolean).join(' • ') || 'All Classes'}
+                  {classes.length > 0 ? ` — ${classes.join(', ')}` : ''}
+                </strong>
+              </span>
+            </div>
+
+            {classes.length > 0 && (
+              <div className="web-filter-links">
+                <button
+                  type="button"
+                  className={`web-filter-link ${sectionFilter === 'ALL' ? 'active' : ''}`}
+                  onClick={() => setSectionFilter('ALL')}
+                >
+                  All Sections ({quizResults.length})
+                </button>
+                {classes.map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    className={`web-filter-link ${sectionFilter === sec ? 'active' : ''}`}
+                    onClick={() => setSectionFilter(sec)}
+                  >
+                    Filter for {sec}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="web-quiz-detail-grid">
+          {/* Left Column: Details, Key, Statistics, Item Analysis */}
+          <div className="web-quiz-detail-col">
+            <div className="card">
+              <div className="web-panel-head">
+                <h2>QUIZ DETAILS</h2>
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setView('edit-key')}>
+                    <Edit3 size={13} />
+                    <span>Edit Key</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger-ghost btn-sm"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    <Trash2 size={13} />
+                    <span>Delete</span>
+                  </button>
+                </div>
+              </div>
+              <table className="web-kv-table">
+                <tbody>
+                  <tr>
+                    <td>Name</td>
+                    <td><strong>{quiz.name}</strong></td>
+                  </tr>
+                  <tr>
+                    <td>Answer Sheet</td>
+                    <td>{quiz.questionCount} Questions{quiz.includeOptionE ? ' (A–E)' : ' (A–D)'}</td>
+                  </tr>
+                  <tr>
+                    <td>Date</td>
+                    <td>{formatDate(quiz.createdAt)}</td>
+                  </tr>
+                  <tr>
+                    <td>Department / Grade</td>
+                    <td>{[quiz.department, quiz.gradeLevel].filter(Boolean).join(' • ') || '—'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div className="card">
+              <div className="web-panel-head">
+                <h2>ANSWER KEY</h2>
+                <button type="button" className="btn btn-soft btn-sm" onClick={() => setView('edit-key')}>
+                  <Edit3 size={13} />
+                  <span>Edit Answer Keys</span>
+                </button>
+              </div>
+              <table className="web-kv-table">
+                <tbody>
+                  <tr>
+                    <td>Items Configured</td>
+                    <td>
+                      <strong>{keyReadyCount} / {quiz.questionCount}</strong>
+                      {keyReadyCount < quiz.questionCount && (
+                        <span className="badge badge-amber" style={{ marginLeft: 8 }}>Incomplete</span>
+                      )}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Answer Key Labels</td>
+                    <td>{quiz.includeOptionE ? 'A B C D E' : 'A B C D'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div className="card">
+              <div className="web-panel-head">
+                <h2>QUIZ STATISTICS</h2>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={filteredResults.length === 0}
+                  onClick={handleExportQuizCsv}
+                >
+                  <Download size={13} />
+                  <span>CSV</span>
+                </button>
+              </div>
+              <table className="web-kv-table">
+                <tbody>
+                  <tr><td>Number of Papers</td><td><strong>{filteredResults.length}</strong></td></tr>
+                  <tr><td>Possible Points</td><td><strong>{quiz.questionCount}</strong></td></tr>
+                  <tr><td>Minimum</td><td>{minScore}</td></tr>
+                  <tr><td>Maximum</td><td>{maxScore}</td></tr>
+                  <tr><td>Average</td><td><strong>{avgScore.toFixed(1)} ({avgPct.toFixed(1)}%)</strong></td></tr>
+                  <tr><td>Median</td><td>{medianScore.toFixed(1)}</td></tr>
+                  <tr><td>Std. Dev.</td><td>{stdDev.toFixed(2)}</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div className="card">
+              <div className="web-panel-head">
+                <h2>ITEM ANALYSIS</h2>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setView('analysis')}
+                >
+                  <BarChart2 size={13} />
+                  <span>Full Analysis</span>
+                </button>
+              </div>
+              {filteredResults.length === 0 ? (
+                <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+                  Scan papers on your phone to generate item analysis.
+                </p>
+              ) : (
+                <div style={{ maxHeight: 340, overflowY: 'auto' }}>
+                  <table className="web-data-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Key</th>
+                        <th># Correct</th>
+                        <th>% Correct</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Array.from({ length: quiz.questionCount }, (_, i) => {
+                        const q = i + 1;
+                        const keyAns = quiz.answerKey[q] ?? '—';
+                        const correctCount = filteredResults.filter((r) => {
+                          const ro = r.readouts.find((item) => item.question === q);
+                          return ro?.selected && ro.selected === keyAns;
+                        }).length;
+                        const pct = filteredResults.length
+                          ? Math.round((correctCount / filteredResults.length) * 100)
+                          : 0;
+                        return (
+                          <tr key={q}>
+                            <td><strong>{q}</strong></td>
+                            <td>{keyAns}</td>
+                            <td>{correctCount}</td>
+                            <td>{pct}%</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right Column: Score Distribution & Graded Papers */}
+          <div className="web-quiz-detail-col">
+            <div className="card">
+              <div className="web-panel-head">
+                <h2>SCORE DISTRIBUTION</h2>
+                <span className="badge badge-blue">{filteredResults.length} papers</span>
+              </div>
+              <div className="web-dist-chart">
+                {distBuckets.map((b) => {
+                  const barPct = Math.round((b.count / maxBucketCount) * 100);
+                  return (
+                    <div key={b.label} className="web-dist-col">
+                      <span className="web-dist-count">{b.count}</span>
+                      <div className="web-dist-bar-wrap">
+                        <div
+                          className="web-dist-bar"
+                          style={{ height: `${Math.max(b.count > 0 ? 10 : 2, barPct)}%` }}
+                        />
+                      </div>
+                      <span className="web-dist-label">{b.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="web-panel-head">
+                <h2>GRADED PAPERS</h2>
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-soft btn-sm" onClick={() => setView('upload-scan')}>
+                    <Layers size={13} />
+                    <span>Upload Sheet</span>
+                  </button>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setFsOpen(true)}>
+                    <Camera size={13} />
+                    <span>Scan</span>
+                  </button>
+                </div>
+              </div>
+
+              {filteredResults.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                  No graded papers yet. Scan sheets on your mobile phone or upload a photo to grade.
+                </div>
+              ) : (
+                <div style={{ overflowX: 'auto', maxHeight: 540, overflowY: 'auto' }}>
+                  <table className="web-data-table">
+                    <thead>
+                      <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>Section</th>
+                        <th>Pts</th>
+                        <th>%</th>
+                        <th>Time</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredResults.map((r) => (
+                        <tr key={r.id}>
+                          <td><strong>{r.scanmoId || r.lrn || '—'}</strong></td>
+                          <td>{r.fullName || `${r.firstName} ${r.lastName}`.trim() || 'Unknown'}</td>
+                          <td>{r.quizClass || r.section || '—'}</td>
+                          <td><strong>{r.score}/{r.total}</strong></td>
+                          <td>{r.percentage}%</td>
+                          <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                            {new Date(r.timestamp).toLocaleString()}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="btn btn-danger-ghost btn-sm"
+                              onClick={() => onDeleteResult(r.id)}
+                              title="Delete result"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── MOBILE QUIZ MENU (<= 768px — PRESERVED) ── */}
+      <section className="quiz-menu-shell mobile-quiz-menu-shell">
       {/* Top bar */}
       <div className="quiz-menu-topbar no-print">
         <button type="button" className="btn btn-secondary btn-sm" onClick={onBack}>
@@ -388,5 +722,39 @@ export function QuizMenu({
         )}
       </div>
     </section>
+
+      {/* Shared Delete Confirmation Modal (works on both Desktop & Mobile) */}
+      {confirmDelete && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card" style={{ maxWidth: 420 }}>
+            <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.15rem', fontWeight: 800 }}>
+              Delete Quiz?
+            </h3>
+            <p style={{ margin: '0 0 1.25rem', fontSize: '0.92rem', color: 'var(--text-secondary)' }}>
+              Delete <strong>{quiz.name}</strong> and all {quizResults.length} scanned papers?
+              This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfirmDelete(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{ background: 'var(--red-text)', color: '#fff', border: 'none' }}
+                onClick={() => { onClearResults(quiz.id); onDeleteQuiz(quiz.id); onBack(); }}
+              >
+                <Trash2 size={14} />
+                <span>Yes, Delete</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
