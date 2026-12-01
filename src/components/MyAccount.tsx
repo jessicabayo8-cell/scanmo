@@ -86,6 +86,11 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
   const [editDept, setEditDept] = useState<string>(DEPARTMENT_OPTIONS[0]);
   const [editGrade, setEditGrade] = useState<string>(GRADE_LEVEL_OPTIONS[0]);
 
+  // Collapsible list toggles so the page isn't overwhelmed
+  const [showAccountsList, setShowAccountsList] = useState(false);
+  const [showLicensesList, setShowLicensesList] = useState(false);
+  const [accountSearch, setAccountSearch] = useState('');
+
   const isAdmin = currentUser.role === 'developer';
 
   const loadAccounts = useCallback(async () => {
@@ -301,7 +306,7 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
         </button>
       </div>
 
-      <div className="split-layout">
+      <div className="account-two-col">
         <div className="card">
           <h2 className="card-title">
             <span>User Information</span>
@@ -444,15 +449,26 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
 
       {/* ── Admin Only: License Code Generator & Teacher Assignment ── */}
       {isAdmin && (
-        <div className="split-layout" style={{ marginTop: '1.15rem' }}>
+        <div className="account-admin-stack" style={{ marginTop: '1.25rem' }}>
           <div className="card">
-            <h2 className="card-title">
+            <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
               <span>
                 <Sparkles size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                 Generate License Codes (Admin Only)
               </span>
-            </h2>
-            <p style={{ margin: '0 0 0.9rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              {licenses.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setShowLicensesList((prev) => !prev)}
+                >
+                  {showLicensesList
+                    ? `Hide Codes (${licenses.length})`
+                    : `Show Generated Codes (${licenses.length})`}
+                </button>
+              )}
+            </div>
+            <p style={{ margin: '0 0 0.9rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
               Create single-use license codes for teachers (1 Month, 3 Months, 1 Year, or Lifetime).
               Once redeemed by a teacher, the code cannot be used again.
             </p>
@@ -472,10 +488,10 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
               <select
                 className="input"
-                style={{ flex: 1, minWidth: 160 }}
+                style={{ flex: 1, minWidth: 200, maxWidth: 320 }}
                 value={newLicenseDuration}
                 onChange={(e) => setNewLicenseDuration(e.target.value as LicenseDuration)}
                 aria-label="License Duration"
@@ -488,31 +504,35 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => void handleGenerateLicense()}
+                onClick={() => {
+                  void handleGenerateLicense();
+                  setShowLicensesList(true);
+                }}
               >
                 <Plus size={15} />
                 <span>Generate Code</span>
               </button>
             </div>
 
-            {licenses.length > 0 && (
-              <div style={{ overflowX: 'auto' }}>
-                <table className="roster-table">
+            {showLicensesList && licenses.length > 0 && (
+              <div style={{ overflowX: 'auto', marginTop: '1rem' }}>
+                <table className="web-data-table">
                   <thead>
                     <tr>
-                      <th>Code</th>
+                      <th>License Code</th>
                       <th>Duration</th>
                       <th>Status</th>
+                      <th>Created</th>
                       <th>Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {licenses.map((lic) => (
                       <tr key={lic.id}>
-                        <td>
+                        <td style={{ whiteSpace: 'nowrap', fontFamily: 'monospace', fontSize: '0.95rem' }}>
                           <strong>{lic.code}</strong>
                         </td>
-                        <td>{formatLicenseDuration(lic.duration)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{formatLicenseDuration(lic.duration)}</td>
                         <td>
                           {lic.redeemedAt ? (
                             <span className="badge badge-neutral">
@@ -522,8 +542,11 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
                             <span className="badge badge-blue">Available</span>
                           )}
                         </td>
+                        <td style={{ whiteSpace: 'nowrap', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                          {new Date(lic.createdAt).toLocaleDateString()}
+                        </td>
                         <td>
-                          <div style={{ display: 'flex', gap: '0.25rem' }}>
+                          <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
                             {!lic.redeemedAt && (
                               <button
                                 type="button"
@@ -668,25 +691,61 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
                 )}
               </div>
 
-              <button type="submit" className="btn btn-primary btn-sm">
-                <Plus size={14} />
-                <span>Assign Account</span>
-              </button>
+              <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+                <button type="submit" className="btn btn-primary btn-sm">
+                  <Plus size={14} />
+                  <span>Assign Account</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setShowAccountsList((prev) => !prev)}
+                >
+                  <User size={14} />
+                  <span>
+                    {showAccountsList
+                      ? `Hide Registered Accounts (${accounts.length})`
+                      : `Show Registered Accounts (${accounts.length})`}
+                  </span>
+                </button>
+              </div>
             </form>
 
-            <div className="table-wrap" style={{ marginTop: '1rem' }}>
-              <table className="results-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Email / Username</th>
-                    <th>Department / Grade</th>
-                    <th>Role</th>
-                    <th style={{ textAlign: 'right' }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {accounts.map((acct) =>
+            {showAccountsList && (
+              <>
+                <div style={{ marginTop: '1rem', maxWidth: 320 }}>
+                  <input
+                    className="input"
+                    type="search"
+                    placeholder="Search registered accounts…"
+                    value={accountSearch}
+                    onChange={(e) => setAccountSearch(e.target.value)}
+                  />
+                </div>
+                <div className="table-wrap" style={{ marginTop: '0.75rem' }}>
+                  <table className="results-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Email / Username</th>
+                        <th>Department / Grade</th>
+                        <th>Role</th>
+                        <th style={{ textAlign: 'right' }}>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {accounts
+                        .filter((acct) => {
+                          const q = accountSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            acct.fullName.toLowerCase().includes(q) ||
+                            acct.email.toLowerCase().includes(q) ||
+                            (acct.department ?? '').toLowerCase().includes(q) ||
+                            (acct.gradeLevel ?? '').toLowerCase().includes(q)
+                          );
+                        })
+                        .map((acct) =>
                     editId === acct.id ? (
                       // ── Inline Edit Row ──────────────────────────────────
                       <tr key={acct.id} style={{ background: 'var(--accent-soft)' }}>
@@ -803,6 +862,8 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
                 </tbody>
               </table>
             </div>
+              </>
+            )}
           </div>
         </div>
         )}
