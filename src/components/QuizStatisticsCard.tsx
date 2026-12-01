@@ -40,7 +40,7 @@ export function QuizStatisticsCard({
   return (
     <div className="card">
       <div className="card-title" style={{ flexWrap: 'wrap' }}>
-        <span style={{ color: '#0f766e', letterSpacing: '0.02em' }}>QUIZ STATISTICS</span>
+        <span style={{ color: '#1e3a8a', letterSpacing: '0.02em' }}>QUIZ STATISTICS</span>
 
         <div className="csv-dropdown-wrap">
           <button

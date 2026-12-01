@@ -1100,9 +1100,10 @@ select {
 .csv-dropdown-menu {
   position: absolute;
   right: 0;
+  left: auto;
   top: calc(100% + 6px);
   z-index: 40;
-  min-width: 240px;
+  width: min(260px, calc(100vw - 2.5rem));
   max-width: calc(100vw - 2rem);
   background: #ffffff;
   border: 1px solid var(--border-strong);
@@ -1122,6 +1123,8 @@ select {
   font-weight: 600;
   color: var(--text-primary);
   cursor: pointer;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .csv-dropdown-item:hover {
@@ -1600,8 +1603,9 @@ table.results-table {
   }
 
   .csv-dropdown-menu {
-    left: 0;
-    right: auto;
+    right: 0;
+    left: auto;
+    width: min(260px, calc(100vw - 2.5rem));
   }
 
   .app-main {
@@ -4473,5 +4477,26 @@ table.results-table {
 @media (max-width: 600px) {
   .help-tips-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ── Global Mobile Fit Safeguards (prevents horizontal overflow on any view) ── */
+@media (max-width: 768px) {
+  .app-main,
+  .card,
+  .table-wrap,
+  .quiz-menu-shell,
+  .quiz-menu-info-card {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .card {
+    overflow: visible;
   }
 }
