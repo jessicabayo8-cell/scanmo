@@ -58,6 +58,7 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
   const [accounts, setAccounts] = useState<PublicUser[]>([]);
   const [licenses, setLicenses] = useState<LicenseCodeRecord[]>([]);
   const [newLicenseDuration, setNewLicenseDuration] = useState<LicenseDuration>('1m');
+  const [generatingLicense, setGeneratingLicense] = useState(false);
   const [licenseGenMsg, setLicenseGenMsg] = useState<string | null>(null);
   const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
@@ -123,6 +124,8 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
   }, [loadAccounts, loadLicenses]);
 
   const handleGenerateLicense = async () => {
+    if (generatingLicense) return;
+    setGeneratingLicense(true);
     setLicenseGenMsg(null);
     try {
       const res = await fetch('/api/licenses', {
@@ -138,21 +141,26 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
         setLicenseGenMsg(data.error ?? 'Could not generate license code.');
         return;
       }
+      setLicenses((prev) => [data.license!, ...prev]);
+      setShowLicensesList(true);
       setLicenseGenMsg(
         `Generated ${data.license.code} (${formatLicenseDuration(data.license.duration)}) — ready to give to a teacher.`,
       );
-      await loadLicenses();
     } catch {
       setLicenseGenMsg('Cannot reach server to generate license code.');
+    } finally {
+      setGeneratingLicense(false);
     }
   };
 
   const handleDeleteLicense = async (id: string) => {
+    const previous = licenses;
+    setLicenses((prev) => prev.filter((l) => l.id !== id));
     try {
-      await fetch(`/api/licenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      await loadLicenses();
+      const res = await fetch(`/api/licenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok) setLicenses(previous);
     } catch {
-      // Ignore
+      setLicenses(previous);
     }
   };
 
@@ -504,13 +512,11 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => {
-                  void handleGenerateLicense();
-                  setShowLicensesList(true);
-                }}
+                disabled={generatingLicense}
+                onClick={() => void handleGenerateLicense()}
               >
                 <Plus size={15} />
-                <span>Generate Code</span>
+                <span>{generatingLicense ? 'Generating…' : 'Generate Code'}</span>
               </button>
             </div>
 
