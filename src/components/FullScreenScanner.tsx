@@ -387,24 +387,27 @@ export function FullScreenScanner({
       if (!oCtx) return;
       oCtx.clearRect(0, 0, vw, vh);
 
-      // Viewfinder corner brackets
-      const mx = vw * 0.1;
-      const my = vh * 0.09;
-      const blen = Math.min(vw, vh) * 0.08;
+      // ZipGrade-style 4 corner viewfinder boxes
+      const mx = vw * 0.08;
+      const my = vh * 0.1;
+      const boxSize = Math.max(48, Math.min(vw, vh) * 0.16);
+      const halfBox = boxSize / 2;
+      const cornerCenters = [
+        { x: mx + halfBox, y: my + halfBox },
+        { x: vw - mx - halfBox, y: my + halfBox },
+        { x: mx + halfBox, y: vh - my - halfBox },
+        { x: vw - mx - halfBox, y: vh - my - halfBox },
+      ];
+
       oCtx.save();
-      oCtx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-      oCtx.lineWidth = 3.5;
-      for (const c of [
-        { x: mx, y: my, dx: 1, dy: 1 },
-        { x: vw - mx, y: my, dx: -1, dy: 1 },
-        { x: mx, y: vh - my, dx: 1, dy: -1 },
-        { x: vw - mx, y: vh - my, dx: -1, dy: -1 },
-      ]) {
-        oCtx.beginPath();
-        oCtx.moveTo(c.x, c.y + c.dy * blen);
-        oCtx.lineTo(c.x, c.y);
-        oCtx.lineTo(c.x + c.dx * blen, c.y);
-        oCtx.stroke();
+      for (const c of cornerCenters) {
+        const bx = c.x - halfBox;
+        const by = c.y - halfBox;
+        oCtx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        oCtx.fillRect(bx, by, boxSize, boxSize);
+        oCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        oCtx.lineWidth = 2.5;
+        oCtx.strokeRect(bx, by, boxSize, boxSize);
       }
       oCtx.restore();
 
@@ -458,8 +461,8 @@ export function FullScreenScanner({
       };
 
       oCtx.save();
-      oCtx.strokeStyle = isSteady ? '#22c55e' : '#38bdf8';
-      oCtx.fillStyle = isSteady ? 'rgba(34, 197, 94, 0.16)' : 'rgba(56, 189, 248, 0.12)';
+      oCtx.strokeStyle = isSteady ? '#2563eb' : '#38bdf8';
+      oCtx.fillStyle = isSteady ? 'rgba(37, 99, 235, 0.16)' : 'rgba(56, 189, 248, 0.12)';
       oCtx.lineWidth = 4.5;
       oCtx.beginPath();
       oCtx.moveTo(quad.tl.x, quad.tl.y);
@@ -469,6 +472,14 @@ export function FullScreenScanner({
       oCtx.closePath();
       oCtx.fill();
       oCtx.stroke();
+
+      // Highlight each locked corner fiducial center
+      oCtx.fillStyle = isSteady ? '#1d4ed8' : '#38bdf8';
+      for (const pt of [quad.tl, quad.tr, quad.br, quad.bl]) {
+        oCtx.beginPath();
+        oCtx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+        oCtx.fill();
+      }
       oCtx.restore();
 
       if (isSteady) {
@@ -626,7 +637,7 @@ export function FullScreenScanner({
                 ? 'Locked!'
                 : lockState === 'locking'
                   ? 'Hold Steady…'
-                  : `Align 4 Corners (${questionCount}Q)`}
+                  : `Align 4 squares in boxes (${questionCount}Q)`}
           </span>
         </div>
 

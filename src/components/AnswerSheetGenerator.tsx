@@ -282,21 +282,33 @@ export function AnswerSheetGenerator({
   };
 
   /**
-   * 50Q header: Test Title above + NAME / GRADE & SECTION / SUBJECT / SCORE box,
-   * fitting inside y=48..168 so the 50Q ID grid and 3x2 bubble layout stay untouched.
+   * 50Q header: ScanMO brand + Test Title above + NAME / GRADE & SECTION / SUBJECT / SCORE box,
+   * fitting inside y=24..178 so the 50Q ID grid and 3x2 bubble layout stay clean and non-overlapping.
    */
   const render50QHeader = () => {
-    const hx = 108, hy = 48, hw = 784, hh = 120, hrx = 14;
-    const divY = hy + 56;
-    const gradeRightX = hx + 426;
-    const subjRightX = hx + 640;
+    const hx = 108, hy = 72, hw = 784, hh = 106, hrx = 14;
+    const divY = hy + 50;
+    const gradeRightX = hx + 416;
+    const subjRightX = hx + 634;
 
     return (
       <g>
+        <text
+          x={SHEET_WIDTH / 2}
+          y={34}
+          textAnchor="middle"
+          fill="#1e3a8a"
+          fontSize={22}
+          fontWeight={900}
+          fontFamily="Arial Black, Arial, sans-serif"
+          letterSpacing={0.8}
+        >
+          ScanMO
+        </text>
         {metadata.testTitle && (
           <text
             x={SHEET_WIDTH / 2}
-            y={36}
+            y={59}
             textAnchor="middle"
             fill="#0f172a"
             fontSize={20}
@@ -311,21 +323,21 @@ export function AnswerSheetGenerator({
         <line x1={gradeRightX} y1={divY} x2={gradeRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
         <line x1={subjRightX} y1={divY} x2={subjRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
 
-        <text x={hx + 14} y={hy + 21} fill="#0f172a" fontSize={13} fontWeight={800} fontFamily="Arial, sans-serif">
+        <text x={hx + 14} y={hy + 22} fill="#0f172a" fontSize={15.5} fontWeight={800} fontFamily="Arial, sans-serif">
           NAME
         </text>
-        <text x={hx + 14} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
+        <text x={hx + 14} y={divY + 21} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
           GRADE &amp; SECTION
         </text>
-        <text x={gradeRightX + 12} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
+        <text x={gradeRightX + 12} y={divY + 21} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
           SUBJECT
         </text>
         {metadata.subject && (
-          <text x={gradeRightX + 12} y={divY + 46} fill="#334155" fontSize={14.5} fontWeight={700} fontFamily="Arial, sans-serif">
+          <text x={gradeRightX + 12} y={divY + 46} fill="#334155" fontSize={16} fontWeight={700} fontFamily="Arial, sans-serif">
             {metadata.subject}
           </text>
         )}
-        <text x={subjRightX + 12} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
+        <text x={subjRightX + 12} y={divY + 21} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
           SCORE
         </text>
       </g>
@@ -337,20 +349,20 @@ export function AnswerSheetGenerator({
    */
   const render50QKeyVersion = () => {
     const keyOpts = includeE ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'];
-    const boxX = 30, boxY = 208, boxW = 68, kStep = 48;
-    const boxH = 56 + keyOpts.length * kStep;
+    const boxX = 28, boxY = 210, boxW = 72, kStep = 48;
+    const boxH = 58 + keyOpts.length * kStep;
     const cx = boxX + boxW / 2;
     return (
       <g>
         <rect x={boxX} y={boxY} width={boxW} height={boxH} fill="#ffffff" stroke="#cccccc" strokeWidth={1.5} />
-        <text x={cx} y={boxY + 19} textAnchor="middle" fill="#000000" fontSize={12.5} fontWeight={700} fontFamily="Arial, sans-serif">Key</text>
-        <text x={cx} y={boxY + 34} textAnchor="middle" fill="#000000" fontSize={12.5} fontWeight={700} fontFamily="Arial, sans-serif">Version</text>
+        <text x={cx} y={boxY + 20} textAnchor="middle" fill="#000000" fontSize={14} fontWeight={700} fontFamily="Arial, sans-serif">Key</text>
+        <text x={cx} y={boxY + 37} textAnchor="middle" fill="#000000" fontSize={14} fontWeight={700} fontFamily="Arial, sans-serif">Version</text>
         {keyOpts.map((opt, idx) => {
-          const itemTop = boxY + 52 + idx * kStep;
+          const itemTop = boxY + 54 + idx * kStep;
           return (
             <g key={`kv-${opt}`}>
-              <text x={cx} y={itemTop + 4} textAnchor="middle" fill="#000000" fontSize={13} fontWeight={700} fontFamily="Arial, sans-serif">{opt}</text>
-              <circle cx={cx} cy={itemTop + 23} r={12} fill="#ffffff" stroke="#999999" strokeWidth={1.8} />
+              <text x={cx} y={itemTop + 5} textAnchor="middle" fill="#000000" fontSize={14.5} fontWeight={700} fontFamily="Arial, sans-serif">{opt}</text>
+              <circle cx={cx} cy={itemTop + 24} r={12} fill="#ffffff" stroke="#999999" strokeWidth={1.8} />
             </g>
           );
         })}
@@ -679,14 +691,14 @@ export function AnswerSheetGenerator({
         ) : (
           <>
             {/* "Get this form at ScanMO" branding */}
-            <text x={114} y={baseY - 14} fill="#555555" fontSize={13} fontFamily="Arial, sans-serif">Get this form</text>
-            <text x={114} y={baseY + 2} fill="#555555" fontSize={13} fontFamily="Arial, sans-serif">and more at:</text>
+            <text x={114} y={baseY - 14} fill="#334155" fontSize={14} fontWeight={600} fontFamily="Arial, sans-serif">Get this form</text>
+            <text x={114} y={baseY + 4} fill="#334155" fontSize={14} fontWeight={600} fontFamily="Arial, sans-serif">and more at:</text>
             <text
-              x={328}
-              y={baseY + 4}
+              x={330}
+              y={baseY + 6}
               textAnchor="middle"
-              fill="#000000"
-              fontSize={40}
+              fill="#0f172a"
+              fontSize={38}
               fontWeight={900}
               fontFamily="Arial Black, Arial, sans-serif"
               letterSpacing={-0.6}
@@ -695,8 +707,8 @@ export function AnswerSheetGenerator({
             </text>
 
             {/* Copyright note */}
-            <text x={456} y={baseY - 14} fill="#555555" fontSize={10.5} fontFamily="Arial, sans-serif">© ScanMO {new Date().getFullYear()}</text>
-            <text x={456} y={baseY} fill="#555555" fontSize={10.5} fontFamily="Arial, sans-serif">Free to print &amp; use.</text>
+            <text x={456} y={baseY - 12} fill="#334155" fontSize={12.5} fontWeight={600} fontFamily="Arial, sans-serif">© ScanMO {new Date().getFullYear()}</text>
+            <text x={456} y={baseY + 5} fill="#334155" fontSize={12.5} fontWeight={600} fontFamily="Arial, sans-serif">Free to print &amp; use.</text>
           </>
         )}
       </g>
@@ -710,20 +722,22 @@ export function AnswerSheetGenerator({
     <g>
       <text
         transform="rotate(-90)"
-        x={-1240}
-        y={46}
-        fill="#333333"
-        fontSize={12}
+        x={-1170}
+        y={44}
+        fill="#334155"
+        fontSize={13.5}
+        fontWeight={600}
         fontFamily="Arial, sans-serif"
       >
         Teachers: Hold paper on flat surface when grading.
       </text>
       <text
         transform="rotate(-90)"
-        x={-1210}
+        x={-1140}
         y={62}
-        fill="#333333"
-        fontSize={12}
+        fill="#334155"
+        fontSize={13.5}
+        fontWeight={600}
         fontFamily="Arial, sans-serif"
       >
         Be aware of bright lights and shadows.
@@ -732,8 +746,9 @@ export function AnswerSheetGenerator({
         transform="rotate(90)"
         x={230}
         y={-954}
-        fill="#333333"
-        fontSize={12}
+        fill="#334155"
+        fontSize={13.5}
+        fontWeight={600}
         fontFamily="Arial, sans-serif"
       >
         Students: Fill circles completely with black ink or pencil.

@@ -15,7 +15,7 @@ export const SHEET_HEIGHT = 1500;
 export function getSheetHeight(questionCount: QuestionCount): number {
   if (questionCount === 20) return 1080;
   if (questionCount === 25) return 1200;
-  return 1500;
+  return 1360;
 }
 
 /** Outer size & ring dimensions of each nested square fiducial marker in canonical units. */
@@ -499,20 +499,20 @@ export function getSheetLayout(
     options,
     bubbleRadius,
     rowHeight: botRowStepY,
-    labelFontSize: 19,
-    headerFontSize: 20,
+    labelFontSize: 21,
+    headerFontSize: 22,
     columns,
     rows,
     idPlacement: 'grid-top-left',
     idColXs,
     idGrid,
     idBubbleRadius,
-    idTitleY: 198,
-    idBoxY: 208,
-    idBoxHeight: 26,
+    idTitleY: 200,
+    idBoxY: 210,
+    idBoxHeight: 28,
     idCenterX: 250,
     idLabelX: 148,
-    idLabelFontSize: 15,
+    idLabelFontSize: 17,
   };
 }
 
