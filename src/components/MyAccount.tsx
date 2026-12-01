@@ -5,6 +5,8 @@ import {
   Edit2,
   KeyRound,
   LogOut,
+  Mail,
+  MessageCircle,
   Plus,
   Save,
   Shield,
@@ -22,39 +24,58 @@ import {
 } from '../config/accounts';
 import { PublicUser } from './LoginPage';
 
+const ADMIN_MESSENGER_URL = 'https://web.facebook.com/messages/e2ee/t/7797538870326495';
+const ADMIN_EMAIL = 'teachertechsolution@gmail.com';
+
 interface MyAccountProps {
   currentUser: PublicUser;
+  licenseExpired?: boolean;
   onUserUpdated?: (user: PublicUser) => void;
   onLogout: () => void;
 }
 
 function formatLicenseDuration(duration?: LicenseDuration): string {
+  if (duration === 'trial') return '7-Day Free Trial';
   if (duration === '1m') return '1 Month';
   if (duration === '3m') return '3 Months';
   if (duration === '1y') return '1 Year';
   if (duration === 'lifetime') return 'Lifetime';
-  return 'Standard Free Plan';
+  return '7-Day Free Trial';
 }
 
 function formatLicenseStatusText(user: PublicUser): string {
-  if (!user.licenseDuration) return 'Standard (No License Code Redeemed)';
-  if (user.licenseDuration === 'lifetime') return 'Active — Lifetime Access';
+  if (user.role === 'developer' || user.licenseDuration === 'lifetime') {
+    return 'Active — Lifetime Access';
+  }
+  if (!user.licenseDuration && !user.licenseExpiresAt) {
+    return 'Standard Account (No Expiry)';
+  }
   if (user.licenseExpiresAt) {
     const exp = new Date(user.licenseExpiresAt);
-    const active = exp.getTime() > Date.now();
+    const diffMs = exp.getTime() - Date.now();
+    const active = diffMs > 0;
+    const daysLeft = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
     const formatted = exp.toLocaleDateString('en-PH', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
     });
-    return active
-      ? `Active (${formatLicenseDuration(user.licenseDuration)}) • Ends ${formatted}`
-      : `Expired (${formatted})`;
+    if (!active) {
+      return `${formatLicenseDuration(user.licenseDuration)} Expired (${formatted})`;
+    }
+    return user.licenseDuration === 'trial'
+      ? `7-Day Free Trial (${daysLeft} day${daysLeft === 1 ? '' : 's'} left • Ends ${formatted})`
+      : `Active (${formatLicenseDuration(user.licenseDuration)}) • Ends ${formatted}`;
   }
   return `Active (${formatLicenseDuration(user.licenseDuration)})`;
 }
 
-export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountProps) {
+export function MyAccount({
+  currentUser,
+  licenseExpired = false,
+  onUserUpdated,
+  onLogout,
+}: MyAccountProps) {
   const [accounts, setAccounts] = useState<PublicUser[]>([]);
   const [licenses, setLicenses] = useState<LicenseCodeRecord[]>([]);
   const [newLicenseDuration, setNewLicenseDuration] = useState<LicenseDuration>('1m');
@@ -314,6 +335,25 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
         </button>
       </div>
 
+      {licenseExpired && (
+        <div
+          className="alert-box"
+          style={{
+            background: 'var(--red-bg)',
+            color: 'var(--red-text)',
+            border: '1px solid var(--red-border)',
+            marginBottom: '1.15rem',
+          }}
+        >
+          <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>
+            <strong>Your 7-day trial or license has expired.</strong> Please redeem a License Code
+            below or contact the ScanMO Admin via Facebook Messenger or Gmail to continue using the
+            system.
+          </span>
+        </div>
+      )}
+
       <div className="account-two-col">
         <div className="card">
           <h2 className="card-title">
@@ -403,6 +443,42 @@ export function MyAccount({ currentUser, onUserUpdated, onLogout }: MyAccountPro
               <span>{redeeming ? 'Redeeming…' : 'Redeem'}</span>
             </button>
           </form>
+
+          <div
+            style={{
+              marginTop: '1.15rem',
+              paddingTop: '1rem',
+              borderTop: '1px solid var(--border)',
+            }}
+          >
+            <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-primary)', marginBottom: '0.35rem' }}>
+              Need a License Code? Contact Admin Directly
+            </div>
+            <p style={{ margin: '0 0 0.75rem', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+              Message the ScanMO Administrator to request a 1-Month, 3-Month, 1-Year, or Lifetime
+              activation code:
+            </p>
+            <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <a
+                href={ADMIN_MESSENGER_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-primary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <MessageCircle size={15} />
+                <span>Message on Messenger</span>
+              </a>
+              <a
+                href={`mailto:${ADMIN_EMAIL}?subject=ScanMO%20License%20Code%20Request`}
+                className="btn btn-secondary btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <Mail size={15} />
+                <span>{ADMIN_EMAIL}</span>
+              </a>
+            </div>
+          </div>
         </div>
       </div>
 

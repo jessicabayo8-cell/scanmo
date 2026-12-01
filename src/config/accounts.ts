@@ -17,7 +17,7 @@ export const GRADE_LEVEL_OPTIONS = [
   'Grade 10',
 ] as const;
 
-export type LicenseDuration = '1m' | '3m' | '1y' | 'lifetime';
+export type LicenseDuration = 'trial' | '1m' | '3m' | '1y' | 'lifetime';
 
 export interface LicenseCodeRecord {
   id: string;

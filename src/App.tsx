@@ -301,7 +301,14 @@ export function App() {
     handleChangeStudents(next);
   };
 
-  // ── Nav summary counts ─────────────────────────────────────────────
+  // ── Nav summary counts & 7-day trial / license expiry check ──────────
+  const isLicenseExpired =
+    currentUser.role !== 'developer' &&
+    currentUser.licenseDuration !== 'lifetime' &&
+    Boolean(currentUser.licenseExpiresAt) &&
+    new Date(currentUser.licenseExpiresAt as string).getTime() <= Date.now();
+  const effectiveTab: NavTab = isLicenseExpired && activeTab !== 'about' ? 'account' : activeTab;
+
   const questionCount = sheetMeta.questionCount;
   let keyReadyCount = 0;
   for (let q = 1; q <= questionCount; q++) {
@@ -311,9 +318,18 @@ export function App() {
   return (
     <div>
       <HeaderNav
-        activeTab={activeTab}
-        onSelectTab={(tab) => { setActiveTab(tab); setSelectedQuiz(null); }}
-        onOpenCameraScan={openNavCameraScanner}
+        activeTab={effectiveTab}
+        onSelectTab={(tab) => {
+          setActiveTab(isLicenseExpired && tab !== 'about' ? 'account' : tab);
+          setSelectedQuiz(null);
+        }}
+        onOpenCameraScan={() => {
+          if (isLicenseExpired) {
+            setActiveTab('account');
+            return;
+          }
+          openNavCameraScanner();
+        }}
         questionCount={questionCount}
         keyReadyCount={keyReadyCount}
         studentsCount={students.length}
@@ -344,7 +360,7 @@ export function App() {
 
       <main className="app-main">
         {/* ── HOME DASHBOARD ── */}
-        {activeTab === 'home' && (
+        {effectiveTab === 'home' && (
           <HomeDashboard
             papersChecked={results.length}
             quizzesCount={visibleQuizzes.length}
@@ -358,7 +374,7 @@ export function App() {
         )}
 
         {/* ── QUIZZES TAB ── */}
-        {activeTab === 'quizzes' && !selectedQuiz && (
+        {effectiveTab === 'quizzes' && !selectedQuiz && (
           <>
             <QuizList
               quizzes={visibleQuizzes}
@@ -377,7 +393,7 @@ export function App() {
           </>
         )}
 
-        {activeTab === 'quizzes' && selectedQuiz && (
+        {effectiveTab === 'quizzes' && selectedQuiz && (
           <QuizMenu
             quiz={selectedQuiz}
             results={results}
@@ -395,7 +411,7 @@ export function App() {
         )}
 
         {/* ── CLASSES TAB ── */}
-        {activeTab === 'classes' && (
+        {effectiveTab === 'classes' && (
           <ClassesView
             students={students}
             results={results}
@@ -408,26 +424,27 @@ export function App() {
         )}
 
         {/* ── STUDENTS TAB ── */}
-        {activeTab === 'students' && (
+        {effectiveTab === 'students' && (
           <StudentRoster students={students} onChangeStudents={handleChangeStudents} />
         )}
 
         {/* ── ANSWER SHEETS TAB ── */}
-        {activeTab === 'sheets' && (
+        {effectiveTab === 'sheets' && (
           <AnswerSheetGenerator metadata={sheetMeta} onChangeMetadata={handleChangeSheetMeta} />
         )}
 
         {/* ── ACCOUNT TAB ── */}
-        {activeTab === 'account' && (
+        {effectiveTab === 'account' && (
           <MyAccount
             currentUser={currentUser}
+            licenseExpired={isLicenseExpired}
             onUserUpdated={(updated) => setCurrentUser(updated)}
             onLogout={() => setCurrentUser(null)}
           />
         )}
 
         {/* ── ABOUT TAB ── */}
-        {activeTab === 'about' && <AboutPage />}
+        {effectiveTab === 'about' && <AboutPage />}
       </main>
     </div>
   );

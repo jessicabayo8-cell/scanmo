@@ -188,6 +188,11 @@ export async function handleScanmoApi(
         return;
       }
 
+      const trialExpiresAt =
+        role === 'teacher'
+          ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+          : null;
+
       const created: TeacherAccount = {
         id: `acct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         email: normEmail,
@@ -196,6 +201,8 @@ export async function handleScanmoApi(
         role,
         department: role === 'teacher' ? department : undefined,
         gradeLevel: role === 'teacher' ? gradeLevel : undefined,
+        licenseDuration: role === 'teacher' ? 'trial' : 'lifetime',
+        licenseExpiresAt: trialExpiresAt,
         createdAt: new Date().toISOString(),
       };
 

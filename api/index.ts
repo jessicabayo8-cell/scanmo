@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Redis } from '@upstash/redis';
 
-type LicenseDuration = '1m' | '3m' | '1y' | 'lifetime';
+type LicenseDuration = 'trial' | '1m' | '3m' | '1y' | 'lifetime';
 
 interface LicenseCodeRecord {
   id: string;
@@ -262,6 +262,11 @@ export default async function handler(
         return;
       }
 
+      const trialExpiresAt =
+        role === 'teacher'
+          ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+          : null;
+
       const created: TeacherAccount = {
         id: `acct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         email: normEmail,
@@ -270,6 +275,8 @@ export default async function handler(
         role,
         department: role === 'teacher' ? department : undefined,
         gradeLevel: role === 'teacher' ? gradeLevel : undefined,
+        licenseDuration: role === 'teacher' ? 'trial' : 'lifetime',
+        licenseExpiresAt: trialExpiresAt,
         createdAt: new Date().toISOString(),
       };
 
