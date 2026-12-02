@@ -26,7 +26,9 @@ export function EcrSyncModal({
   const storageKey = `keypop.ecrUrl.${teacherId}`;
   const sheetUrlStorageKey = `keypop.ecrSheetUrl.${teacherId}`;
   const clientIdStorageKey = 'keypop.googleClientId';
-  const envClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? '';
+  const envClientId =
+    (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GOOGLE_CLIENT_ID?.trim() ??
+    '';
 
   const [scriptUrl, setScriptUrl] = useState<string>(() => {
     try {
