@@ -1,6 +1,7 @@
 import {
   Camera,
   CheckCircle2,
+  FileSpreadsheet,
   FileText,
   GraduationCap,
   HelpCircle,
@@ -275,6 +276,21 @@ export function HeaderNav({
             </div>
 
             <div className="kp-settings-list">
+              <button
+                type="button"
+                className="kp-settings-row"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  onSelectTab('account');
+                }}
+              >
+                <div>
+                  <strong>eCR Google Sheet Link</strong>
+                  <span>Add or update your eCR spreadsheet URL</span>
+                </div>
+                <FileSpreadsheet size={19} style={{ color: '#15803d' }} />
+              </button>
+
               <button
                 type="button"
                 className="kp-settings-row"

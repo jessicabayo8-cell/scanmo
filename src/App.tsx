@@ -3,6 +3,7 @@ import { CheckCircle2, Lock, RefreshCw, Unlock, WifiOff, X } from 'lucide-react'
 import { AboutPage } from './components/AboutPage';
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { ClassesView } from './components/ClassesView';
+import { EcrSyncModal } from './components/EcrSyncModal';
 import { FullScreenScanner } from './components/FullScreenScanner';
 import { HeaderNav } from './components/HeaderNav';
 import { HomeDashboard } from './components/HomeDashboard';
@@ -68,6 +69,7 @@ export function App() {
   const [lockedSessions, setLockedSessions] = useState<LockedStudentSession[]>([]);
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [lockSearch, setLockSearch] = useState('');
+  const [ecrModalQuiz, setEcrModalQuiz] = useState<Quiz | null>(null);
 
   // ── Offline-first network & pending sync state ────────────────────
   const [isOnline, setIsOnline] = useState<boolean>(
@@ -714,6 +716,10 @@ export function App() {
                 setActiveTab('sheets');
                 setSelectedQuiz(null);
               }}
+              onSyncQuizToEcr={(quizId) => {
+                const target = visibleQuizzes.find((q) => q.id === quizId);
+                if (target) setEcrModalQuiz(target);
+              }}
               onCopyStudentLink={(quizId) => {
                 if (typeof window === 'undefined') return;
                 const url = `${window.location.origin}/?studentQuiz=1&t=${encodeURIComponent(currentUser.id)}&q=${encodeURIComponent(quizId)}`;
@@ -852,6 +858,16 @@ export function App() {
           </div>
         )}
       </main>
+
+      {ecrModalQuiz && (
+        <EcrSyncModal
+          quiz={ecrModalQuiz}
+          teacherId={currentUser.id}
+          results={results.filter((r) => r.testTitle === ecrModalQuiz.name)}
+          activeSectionFilter="ALL"
+          onClose={() => setEcrModalQuiz(null)}
+        />
+      )}
 
       {/* ── Organized Locked Students Manager Modal ── */}
       {showUnlockModal && (

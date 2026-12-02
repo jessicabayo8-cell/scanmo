@@ -3,6 +3,8 @@ import {
   CheckCircle2,
   Copy,
   Edit2,
+  ExternalLink,
+  FileSpreadsheet,
   KeyRound,
   LogOut,
   Mail,
@@ -87,6 +89,36 @@ export function MyAccount({
   const [redeemCode, setRedeemCode] = useState('');
   const [redeemError, setRedeemError] = useState<string | null>(null);
   const [redeeming, setRedeeming] = useState(false);
+
+  const ecrSheetKey = `keypop.ecrSheetUrl.${currentUser.id}`;
+  const ecrScriptKey = `keypop.ecrUrl.${currentUser.id}`;
+  const [ecrSheetUrl, setEcrSheetUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(ecrSheetKey) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [ecrScriptUrl, setEcrScriptUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(ecrScriptKey) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [ecrSavedToast, setEcrSavedToast] = useState(false);
+
+  const handleSaveEcrLinks = (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      localStorage.setItem(ecrSheetKey, ecrSheetUrl.trim());
+      localStorage.setItem(ecrScriptKey, ecrScriptUrl.trim());
+    } catch {
+      // ignore
+    }
+    setEcrSavedToast(true);
+    window.setTimeout(() => setEcrSavedToast(false), 3000);
+  };
   const [redeemPopup, setRedeemPopup] = useState<{
     code: string;
     durationLabel: string;
@@ -495,6 +527,85 @@ export function MyAccount({
               </a>
             </div>
           </div>
+        </div>
+
+        {/* ── eCR Google Sheet Link Card ── */}
+        <div className="card">
+          <h2 className="card-title">
+            <span>
+              <FileSpreadsheet size={16} style={{ verticalAlign: 'middle', marginRight: 6, color: '#15803d' }} />
+              eCR Google Sheet Link
+            </span>
+            {ecrSheetUrl.trim() || ecrScriptUrl.trim() ? (
+              <span className="badge badge-blue">Linked</span>
+            ) : (
+              <span className="badge badge-amber">Not Linked</span>
+            )}
+          </h2>
+          <p style={{ margin: '0 0 0.85rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+            Save your personal eCR Google Sheet link once here so you can push <strong>ST 1</strong>,{' '}
+            <strong>ST 2</strong>, <strong>Term Exam</strong>, and <strong>Long Quiz</strong> scores
+            in 1 click from any quiz.
+          </p>
+
+          <form onSubmit={handleSaveEcrLinks}>
+            <div className="field">
+              <label htmlFor="acct-ecr-sheet">Google Sheet Link (For Google Sign-In Sync)</label>
+              <input
+                id="acct-ecr-sheet"
+                className="input"
+                type="url"
+                placeholder="https://docs.google.com/spreadsheets/d/.../edit"
+                value={ecrSheetUrl}
+                onChange={(e) => setEcrSheetUrl(e.target.value)}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="acct-ecr-script">Apps Script Web App URL (Optional)</label>
+              <input
+                id="acct-ecr-script"
+                className="input"
+                type="url"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                value={ecrScriptUrl}
+                onChange={(e) => setEcrScriptUrl(e.target.value)}
+              />
+            </div>
+
+            {ecrSavedToast && (
+              <div
+                className="alert-box"
+                style={{
+                  background: '#dcfce7',
+                  color: '#14532d',
+                  border: '1px solid #86efac',
+                  marginBottom: '0.85rem',
+                }}
+              >
+                <CheckCircle2 size={16} />
+                <span>eCR link saved! Open any Quiz &rarr; Sync to eCR to push scores.</span>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button type="submit" className="btn btn-primary">
+                <Save size={15} />
+                <span>Save eCR Link</span>
+              </button>
+              {ecrSheetUrl.trim().startsWith('https://') && (
+                <a
+                  href={ecrSheetUrl.trim()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                >
+                  <ExternalLink size={15} />
+                  <span>Open eCR Sheet</span>
+                </a>
+              )}
+            </div>
+          </form>
         </div>
       </div>
 

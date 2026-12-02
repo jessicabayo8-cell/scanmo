@@ -35,6 +35,7 @@ interface HomeDashboardProps {
   onOpenCameraScan: () => void;
   onScanQuiz: (quizId: string) => void;
   onDownloadQuizSheet: (quizId: string) => void;
+  onSyncQuizToEcr?: (quizId: string) => void;
   onCopyStudentLink?: (quizId: string) => void;
   onEditQuizKey: (quizId: string) => void;
   onDeleteQuiz: (quizId: string) => void;
@@ -61,6 +62,7 @@ export function HomeDashboard({
   onOpenCameraScan,
   onScanQuiz,
   onDownloadQuizSheet,
+  onSyncQuizToEcr,
   onCopyStudentLink,
   onEditQuizKey,
   onDeleteQuiz,
@@ -485,6 +487,21 @@ export function HomeDashboard({
                   <FileText size={20} />
                   <span>Download answer sheet</span>
                 </button>
+
+                {onSyncQuizToEcr && (
+                  <button
+                    type="button"
+                    className="kp-action-item"
+                    onClick={() => {
+                      const id = actionQuiz.id;
+                      setActionQuiz(null);
+                      onSyncQuizToEcr(id);
+                    }}
+                  >
+                    <FileSpreadsheet size={20} style={{ color: '#15803d' }} />
+                    <span>Sync to eCR (Google Sheets)</span>
+                  </button>
+                )}
 
                 {onCopyStudentLink && (
                   <button
