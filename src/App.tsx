@@ -247,7 +247,25 @@ export function App() {
     };
 
     void fetchSync();
-    return () => { cancelled = true; };
+
+    const refreshWhenFocused = () => {
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.onLine &&
+        !syncingRef.current &&
+        loadPendingQueue(currentUser.id).length === 0
+      ) {
+        void fetchSync();
+      }
+    };
+    window.addEventListener('focus', refreshWhenFocused);
+    const pollId = window.setInterval(refreshWhenFocused, 30000);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', refreshWhenFocused);
+      window.clearInterval(pollId);
+    };
   }, [currentUser?.id, runSyncNow]);
 
   const pushSync = async (

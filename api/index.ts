@@ -456,10 +456,13 @@ export default async function handler(
     // POST /api/results (isolated per userId)
     if (url === '/api/results' && req.method === 'POST') {
       const userId = resolveUserId(req);
-      const result = await readJsonBody<unknown>(req);
+      const result = await readJsonBody<{ id?: string }>(req);
       const db = await readDb();
       const ws = getWorkspaceForUser(db, userId);
-      ws.results = [result, ...ws.results];
+      const rid = result?.id;
+      ws.results = rid
+        ? [result, ...ws.results.filter((r) => (r as { id?: string })?.id !== rid)]
+        : [result, ...ws.results];
       if (userId) {
         db.userData[userId] = ws;
       } else {
