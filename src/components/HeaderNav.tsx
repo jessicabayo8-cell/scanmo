@@ -11,6 +11,7 @@ import {
   Settings,
   TrendingUp,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -263,6 +264,21 @@ export function HeaderNav({
                   <span>{currentUserName || currentUserEmail}</span>
                 </div>
                 <User size={19} />
+              </button>
+
+              <button
+                type="button"
+                className="kp-settings-row"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  onSelectTab('students');
+                }}
+              >
+                <div>
+                  <strong>Students &amp; Import CSV</strong>
+                  <span>Add students or upload class roster ({studentsCount})</span>
+                </div>
+                <Users size={19} />
               </button>
 
               <button

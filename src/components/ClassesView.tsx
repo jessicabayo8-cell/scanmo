@@ -1,4 +1,4 @@
-import { Download, FolderOpen, GraduationCap, Search, Users } from 'lucide-react';
+import { Download, FolderOpen, GraduationCap, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AnswerKey, QuestionCount, SavedScanResult, StudentRecord } from '../types';
 import { computeQuizStatistics, exportZipGradeCsv } from '../utils/zipgradeExport';
@@ -95,9 +95,19 @@ export function ClassesView({
           </p>
         </div>
 
-        <button type="button" className="btn btn-primary" onClick={onOpenCameraScan}>
-          <span>Scan Paper to Class</span>
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-secondary" onClick={onGoToStudents}>
+            <UserPlus size={16} />
+            <span>Add Student</span>
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onGoToStudents}>
+            <Upload size={16} />
+            <span>Import CSV</span>
+          </button>
+          <button type="button" className="btn btn-primary" onClick={onOpenCameraScan}>
+            <span>Scan Paper to Class</span>
+          </button>
+        </div>
       </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
