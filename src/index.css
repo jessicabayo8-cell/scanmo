@@ -5138,3 +5138,210 @@ table.results-table {
   background: #86efac;
   transition: width 0.25s ease;
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   KEYPOP STUDENT ONLINE ANSWER SHEET (Mobile, Tablet & Laptop)
+══════════════════════════════════════════════════════════════════════ */
+
+.kp-student-shell {
+  min-height: 100vh;
+  background: #f3f7f4;
+  padding-bottom: 2.5rem;
+}
+
+.kp-student-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 0.7rem 1rem;
+}
+
+.kp-student-topbar-inner {
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.kp-student-main {
+  max-width: 820px;
+  margin: 1rem auto 0;
+  padding: 0 0.9rem;
+}
+
+.kp-student-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 1.15rem;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.kp-student-progress-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  color: #334155;
+  margin-bottom: 0.35rem;
+}
+
+.kp-student-progress-track {
+  width: 100%;
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.kp-student-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #16a34a 0%, #15803d 100%);
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.kp-student-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .kp-student-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kp-bubble-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem 1.25rem;
+}
+
+@media (max-width: 640px) {
+  .kp-bubble-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kp-bubble-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.kp-bubble-row.is-answered {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.kp-bubble-qnum {
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: #0f172a;
+  min-width: 28px;
+}
+
+.kp-bubble-choices {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.kp-bubble-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 2px solid #94a3b8;
+  background: #ffffff;
+  color: #1e293b;
+  font-weight: 800;
+  font-size: 0.92rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kp-bubble-circle:hover {
+  border-color: #15803d;
+}
+
+.kp-bubble-circle.shaded {
+  background: #15803d;
+  border-color: #14532d;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(21, 128, 61, 0.35);
+  transform: scale(1.04);
+}
+
+.kp-student-submit-btn {
+  width: 100%;
+  padding: 0.9rem 1.2rem;
+  font-size: 1.02rem;
+  justify-content: center;
+}
+
+.kp-student-receipt {
+  max-width: 480px;
+  margin: 2rem auto 0;
+  text-align: center;
+  padding: 2rem 1.35rem;
+}
+
+.kp-receipt-icon {
+  color: #16a34a;
+  display: flex;
+  justify-content: center;
+}
+
+.kp-receipt-score-box {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+  padding: 1rem;
+  margin-bottom: 1.1rem;
+}
+
+.kp-receipt-score-num {
+  font-size: 2rem;
+  font-weight: 900;
+  color: #15803d;
+}
+
+.kp-receipt-score-pct {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #166534;
+}
+
+.kp-receipt-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  text-align: left;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 0.9rem;
+}
+
+.kp-receipt-meta span {
+  display: block;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.kp-receipt-meta strong {
+  font-size: 0.9rem;
+  color: #0f172a;
+}

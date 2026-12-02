@@ -8,6 +8,7 @@ import {
   Edit3,
   Info,
   Layers,
+  Link2,
   Tag,
   Trash2,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ type QuizView = 'menu' | 'edit-key' | 'scan' | 'review' | 'analysis' | 'upload-s
 
 interface QuizMenuProps {
   quiz: Quiz;
+  teacherId?: string;
   results: SavedScanResult[];
   students: StudentRecord[];
   onBack: () => void;
@@ -58,6 +60,7 @@ function getQuizClasses(quiz: Quiz, results: SavedScanResult[]): string[] {
 
 export function QuizMenu({
   quiz,
+  teacherId,
   results,
   students,
   onBack,
@@ -78,6 +81,19 @@ export function QuizMenu({
   const [detailTab, setDetailTab] = useState<'details' | 'statistics'>('details');
   const [sectionFilter, setSectionFilter] = useState<string>('ALL');
   const [fsOpen, setFsOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  const handleCopyStudentLink = () => {
+    if (!teacherId || typeof window === 'undefined') return;
+    const url = `${window.location.origin}/?studentQuiz=1&t=${encodeURIComponent(teacherId)}&q=${encodeURIComponent(quiz.id)}`;
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(url);
+    } else {
+      window.prompt('Copy this student answer sheet link:', url);
+    }
+    setLinkCopied(true);
+    window.setTimeout(() => setLinkCopied(false), 2600);
+  };
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const quizResults = results.filter((r) => r.testTitle === quiz.name);
@@ -319,6 +335,17 @@ export function QuizMenu({
               <div className="web-panel-head">
                 <h2>QUIZ DETAILS</h2>
                 <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  {teacherId && (
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-sm"
+                      onClick={handleCopyStudentLink}
+                      title="Copy online answer sheet link for students"
+                    >
+                      <Link2 size={13} />
+                      <span>{linkCopied ? 'Link Copied!' : 'Student Link'}</span>
+                    </button>
+                  )}
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => setView('edit-key')}>
                     <Edit3 size={13} />
                     <span>Edit Key</span>

@@ -11,6 +11,7 @@ import { MobileReportsView } from './components/MobileReportsView';
 import { MyAccount } from './components/MyAccount';
 import { NewQuizModal, QuizList } from './components/QuizList';
 import { QuizMenu } from './components/QuizMenu';
+import { StudentOnlineSheet } from './components/StudentOnlineSheet';
 import { SAMPLE_STUDENT_ROSTER, StudentRoster } from './components/StudentRoster';
 import { createEmptyAnswerKey } from './components/AnswerKeyEditor';
 import {
@@ -305,6 +306,26 @@ export function App() {
       setPendingCount(next.length);
     }
   };
+
+  const studentQueryParams = (() => {
+    if (typeof window === 'undefined') return null;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('studentQuiz') === '1') {
+      const t = (sp.get('t') ?? '').trim();
+      const q = (sp.get('q') ?? '').trim();
+      if (t && q) return { teacherId: t, quizId: q };
+    }
+    return null;
+  })();
+
+  if (studentQueryParams) {
+    return (
+      <StudentOnlineSheet
+        teacherId={studentQueryParams.teacherId}
+        quizId={studentQueryParams.quizId}
+      />
+    );
+  }
 
   if (!currentUser) {
     return <LoginPage onLoginSuccess={(user) => setCurrentUser(user)} />;
@@ -640,6 +661,17 @@ export function App() {
                 setActiveTab('sheets');
                 setSelectedQuiz(null);
               }}
+              onCopyStudentLink={(quizId) => {
+                if (typeof window === 'undefined') return;
+                const url = `${window.location.origin}/?studentQuiz=1&t=${encodeURIComponent(currentUser.id)}&q=${encodeURIComponent(quizId)}`;
+                if (navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(url);
+                  setSyncDoneMessage('Student online answer sheet link copied!');
+                  window.setTimeout(() => setSyncDoneMessage(null), 3500);
+                } else {
+                  window.prompt('Copy this student answer sheet link:', url);
+                }
+              }}
               onEditQuizKey={(quizId) => {
                 const target = visibleQuizzes.find((q) => q.id === quizId);
                 if (target) {
@@ -683,6 +715,7 @@ export function App() {
         {effectiveTab === 'quizzes' && selectedQuiz && (
           <QuizMenu
             quiz={selectedQuiz}
+            teacherId={currentUser.id}
             results={results}
             students={students}
             onBack={() => setSelectedQuiz(null)}

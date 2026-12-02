@@ -576,6 +576,189 @@ export default async function handler(
       return;
     }
 
+    // GET /api/student-quiz?t=<teacherId>&q=<quizId> (public student online sheet metadata; never leaks answerKey)
+    if (url === '/api/student-quiz' && req.method === 'GET') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const teacherId = (parsed.searchParams.get('t') ?? '').trim();
+      const quizId = (parsed.searchParams.get('q') ?? '').trim();
+      if (!teacherId || !quizId) {
+        sendJson(res, 400, { error: 'Missing teacher or quiz link parameters.' });
+        return;
+      }
+
+      const db = await readDb();
+      const ws = db.userData[teacherId];
+      if (!ws) {
+        sendJson(res, 404, { error: 'This quiz link is invalid or no longer available.' });
+        return;
+      }
+      const quiz = (ws.quizzes as Array<{
+        id: string;
+        name: string;
+        subject?: string;
+        gradeLevel?: string;
+        questionCount: number;
+        includeOptionE?: boolean;
+        sections?: unknown[];
+      }>).find((item) => item.id === quizId);
+
+      if (!quiz) {
+        sendJson(res, 404, { error: 'Quiz not found. Please ask your teacher for an updated link.' });
+        return;
+      }
+
+      const teacher = db.accounts.find((a) => a.id === teacherId);
+      sendJson(res, 200, {
+        quiz: {
+          id: quiz.id,
+          name: quiz.name,
+          subject: quiz.subject ?? '',
+          gradeLevel: quiz.gradeLevel ?? '',
+          questionCount: quiz.questionCount,
+          includeOptionE: Boolean(quiz.includeOptionE),
+          sections: quiz.sections ?? undefined,
+        },
+        teacherName: teacher?.fullName ?? 'Teacher',
+        schoolName: teacher?.schoolName ?? '',
+      });
+      return;
+    }
+
+    // POST /api/student-submit?t=<teacherId>&q=<quizId> (public student answer sheet submission)
+    if (url === '/api/student-submit' && req.method === 'POST') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const teacherId = (parsed.searchParams.get('t') ?? '').trim();
+      const quizId = (parsed.searchParams.get('q') ?? '').trim();
+      if (!teacherId || !quizId) {
+        sendJson(res, 400, { error: 'Missing teacher or quiz link parameters.' });
+        return;
+      }
+
+      const body = await readJsonBody<{
+        studentId?: string;
+        fullName?: string;
+        gradeLevel?: string;
+        section?: string;
+        answers?: Record<string, string | null>;
+      }>(req);
+
+      const fullNameInput = (body.fullName ?? '').trim();
+      const studentIdInput = (body.studentId ?? '').trim();
+      if (!fullNameInput && !studentIdInput) {
+        sendJson(res, 400, { error: 'Please enter your Full Name or KeyPop ID before submitting.' });
+        return;
+      }
+
+      const db = await readDb();
+      const ws = db.userData[teacherId];
+      if (!ws) {
+        sendJson(res, 404, { error: 'Teacher workspace not found.' });
+        return;
+      }
+
+      const quiz = (ws.quizzes as Array<{
+        id: string;
+        name: string;
+        questionCount: number;
+        answerKey?: Record<string, string | null>;
+      }>).find((item) => item.id === quizId);
+
+      if (!quiz) {
+        sendJson(res, 404, { error: 'Quiz not found.' });
+        return;
+      }
+
+      const studentsList = ws.students as Array<{
+        scanmoId?: string;
+        lrn?: string;
+        firstName?: string;
+        lastName?: string;
+        fullName?: string;
+        gradeLevel?: string;
+        section?: string;
+        quizClass?: string;
+      }>;
+      const matched = studentIdInput
+        ? studentsList.find(
+            (s) => (s.scanmoId ?? '').trim().toUpperCase() === studentIdInput.toUpperCase(),
+          )
+        : undefined;
+
+      const resolvedName = matched?.fullName || fullNameInput || `Student ${studentIdInput}`;
+      const nameParts = resolvedName.split(/\s+/).filter(Boolean);
+      const firstName = matched?.firstName || nameParts[0] || resolvedName;
+      const lastName = matched?.lastName || (nameParts.length > 1 ? nameParts.slice(1).join(' ') : '');
+      const gradeLevel = matched?.gradeLevel || (body.gradeLevel ?? '').trim() || 'Online';
+      const section = matched?.section || (body.section ?? '').trim() || 'Online Submission';
+      const quizClass = matched?.quizClass || (gradeLevel && section ? `${gradeLevel} - ${section}` : section);
+
+      const total = quiz.questionCount || 20;
+      const key = quiz.answerKey ?? {};
+      const answers = body.answers ?? {};
+      let score = 0;
+      let blankCount = 0;
+      const readouts: Array<{
+        question: number;
+        selected: string | null;
+        correct: string | null;
+        status: 'correct' | 'incorrect' | 'blank';
+      }> = [];
+
+      for (let q = 1; q <= total; q++) {
+        const selected = (answers[String(q)] ?? null) as string | null;
+        const correct = (key[String(q)] ?? null) as string | null;
+        let status: 'correct' | 'incorrect' | 'blank' = 'blank';
+        if (!selected) {
+          blankCount++;
+          status = 'blank';
+        } else if (correct && selected === correct) {
+          score++;
+          status = 'correct';
+        } else {
+          status = 'incorrect';
+        }
+        readouts.push({ question: q, selected, correct, status });
+      }
+
+      const percentage = Math.round((score / Math.max(1, total)) * 100);
+      const submittedAt = new Date().toISOString();
+      const resultId = `online-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+      const savedResult = {
+        id: resultId,
+        scanmoId: matched?.scanmoId || studentIdInput || 'ONLINE',
+        lrn: matched?.lrn || 'Online',
+        firstName,
+        lastName,
+        fullName: resolvedName,
+        gradeLevel,
+        section,
+        quizClass,
+        testTitle: quiz.name,
+        questionCount: total,
+        score,
+        total,
+        percentage,
+        timestamp: submittedAt,
+        status: blankCount > 0 ? 'Needs Review' : 'Scanned',
+        readouts,
+      };
+
+      ws.results = [savedResult, ...ws.results];
+      db.userData[teacherId] = ws;
+      await writeDb(db);
+
+      sendJson(res, 201, {
+        ok: true,
+        score,
+        total,
+        percentage,
+        fullName: resolvedName,
+        submittedAt,
+      });
+      return;
+    }
+
     sendJson(res, 404, { error: `API route not found: ${url}` });
   } catch (err) {
     sendJson(res, 500, {

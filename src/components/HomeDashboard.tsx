@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   FileText,
   LayoutGrid,
+  Link2,
   MonitorSmartphone,
   Pencil,
   Plus,
@@ -34,6 +35,7 @@ interface HomeDashboardProps {
   onOpenCameraScan: () => void;
   onScanQuiz: (quizId: string) => void;
   onDownloadQuizSheet: (quizId: string) => void;
+  onCopyStudentLink?: (quizId: string) => void;
   onEditQuizKey: (quizId: string) => void;
   onDeleteQuiz: (quizId: string) => void;
   onCreateQuiz: () => void;
@@ -59,6 +61,7 @@ export function HomeDashboard({
   onOpenCameraScan,
   onScanQuiz,
   onDownloadQuizSheet,
+  onCopyStudentLink,
   onEditQuizKey,
   onDeleteQuiz,
   onCreateQuiz,
@@ -482,6 +485,21 @@ export function HomeDashboard({
                   <FileText size={20} />
                   <span>Download answer sheet</span>
                 </button>
+
+                {onCopyStudentLink && (
+                  <button
+                    type="button"
+                    className="kp-action-item"
+                    onClick={() => {
+                      const id = actionQuiz.id;
+                      setActionQuiz(null);
+                      onCopyStudentLink(id);
+                    }}
+                  >
+                    <Link2 size={20} />
+                    <span>Share online link (Students)</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
