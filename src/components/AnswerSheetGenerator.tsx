@@ -7,9 +7,7 @@ import {
 import { embedDpiMetadata } from '../utils/imageDpi';
 import { buildSinglePageA4PdfBlob } from '../utils/pdfExport';
 import {
-  FIDUCIAL_CORE_SIZE,
   FIDUCIAL_OUTER_SIZE,
-  FIDUCIAL_WHITE_SIZE,
   SHEET_WIDTH,
   getCanonicalFiducials,
   getFormCodeBits,
@@ -29,32 +27,16 @@ interface AnswerSheetGeneratorProps {
   onChangeMetadata: (next: SheetMetadata) => void;
 }
 
-/** ZipGrade-style nested-square fiducial corner marker */
+/** Clean solid-black-square corner fiducial marker (fast & accurate OMR lock) */
 function FiducialMarkerSvg({ cx, cy }: { cx: number; cy: number }) {
   return (
-    <g>
-      <rect
-        x={cx - FIDUCIAL_OUTER_SIZE / 2}
-        y={cy - FIDUCIAL_OUTER_SIZE / 2}
-        width={FIDUCIAL_OUTER_SIZE}
-        height={FIDUCIAL_OUTER_SIZE}
-        fill="#000000"
-      />
-      <rect
-        x={cx - FIDUCIAL_WHITE_SIZE / 2}
-        y={cy - FIDUCIAL_WHITE_SIZE / 2}
-        width={FIDUCIAL_WHITE_SIZE}
-        height={FIDUCIAL_WHITE_SIZE}
-        fill="#ffffff"
-      />
-      <rect
-        x={cx - FIDUCIAL_CORE_SIZE / 2}
-        y={cy - FIDUCIAL_CORE_SIZE / 2}
-        width={FIDUCIAL_CORE_SIZE}
-        height={FIDUCIAL_CORE_SIZE}
-        fill="#000000"
-      />
-    </g>
+    <rect
+      x={cx - FIDUCIAL_OUTER_SIZE / 2}
+      y={cy - FIDUCIAL_OUTER_SIZE / 2}
+      width={FIDUCIAL_OUTER_SIZE}
+      height={FIDUCIAL_OUTER_SIZE}
+      fill="#000000"
+    />
   );
 }
 
@@ -167,8 +149,8 @@ export function AnswerSheetGenerator({
 
       const cellW = a4W / 2;
       const cellH = a4H / 2;
-      const padX = 48;
-      const padY = 56;
+      const padX = 36;
+      const padY = 40;
       const maxW = cellW - padX * 2;
       const maxH = cellH - padY * 2;
 
@@ -343,12 +325,6 @@ export function AnswerSheetGenerator({
         <text x={examRightX + 12} y={divY + 21} fill="#0f172a" fontSize={13.5} fontWeight={800} fontFamily="Arial, sans-serif">
           Score:
         </text>
-
-        {/* Small solid edge alignment boxes matching sample sheet */}
-        <rect x={54} y={248} width={20} height={20} fill="#000000" />
-        <rect x={926} y={248} width={20} height={20} fill="#000000" />
-        <rect x={54} y={layout.sheetHeight - 140} width={20} height={20} fill="#000000" />
-        <rect x={926} y={layout.sheetHeight - 140} width={20} height={20} fill="#000000" />
       </g>
     );
   };

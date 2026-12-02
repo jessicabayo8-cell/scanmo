@@ -387,7 +387,7 @@ export function FullScreenScanner({
 
     const loop = (now: number) => {
       rafId = window.requestAnimationFrame(loop);
-      if (now - lastTick < 80) return;
+      if (now - lastTick < 50) return;
       lastTick = now;
 
       const video = videoRef.current;

@@ -341,7 +341,138 @@ function isValidQuad(quad: CornerQuad, imgW: number, imgH: number): { valid: boo
 }
 
 /**
- * Automatically locates the 4 nested square fiducial markers on the uploaded image.
+ * Fast solid-black-square corner marker detector (for QuiZnap-style KeyPop sheets).
+ * Finds isolated dark square blocks surrounded by bright paper background.
+ */
+function detectSolidSquareHits(
+  binary: Uint8Array,
+  width: number,
+  height: number,
+  minSize: number,
+  maxSize: number,
+): CandidateHit[] {
+  const hits: CandidateHit[] = [];
+  const step = Math.max(2, Math.round(minSize * 0.3));
+  const minRun = Math.max(8, Math.round(minSize * 0.72));
+  const maxRun = Math.round(maxSize * 1.1);
+
+  for (let y = 6; y < height - 6; y += step) {
+    const rowOffset = y * width;
+    let x = 2;
+    while (x < width - 2) {
+      if (binary[rowOffset + x] !== 1) {
+        x++;
+        continue;
+      }
+      const startX = x;
+      while (x < width - 1 && binary[rowOffset + x] === 1) {
+        x++;
+      }
+      const endX = x - 1;
+      const spanH = endX - startX + 1;
+
+      if (spanH < minRun || spanH > maxRun) continue;
+      // Must be bounded by white paper on both sides of the horizontal run
+      if (startX < 3 || endX > width - 4) continue;
+      if (binary[rowOffset + startX - 2] !== 0 || binary[rowOffset + endX + 2] !== 0) continue;
+
+      const cx = Math.round((startX + endX) * 0.5);
+
+      // Measure vertical span at cx
+      let topY = y;
+      while (topY > 1 && y - topY < maxRun && binary[(topY - 1) * width + cx] === 1) {
+        topY--;
+      }
+      let botY = y;
+      while (botY < height - 2 && botY - y < maxRun && binary[(botY + 1) * width + cx] === 1) {
+        botY++;
+      }
+      const spanV = botY - topY + 1;
+      if (spanV < minRun || spanV > maxRun) continue;
+
+      const ratio = Math.max(spanH, spanV) / Math.max(1, Math.min(spanH, spanV));
+      if (ratio > 1.45) continue;
+
+      const cy = Math.round((topY + botY) * 0.5);
+      const size = (spanH + spanV) * 0.5;
+
+      // Verify solid dark fill inside inner 60% box (reject hollow/text/bubble clusters)
+      const halfInner = Math.max(3, Math.round(size * 0.28));
+      let darkCount = 0;
+      let totalCount = 0;
+      for (let yy = Math.max(0, cy - halfInner); yy <= Math.min(height - 1, cy + halfInner); yy += 2) {
+        for (let xx = Math.max(0, cx - halfInner); xx <= Math.min(width - 1, cx + halfInner); xx += 2) {
+          if (binary[yy * width + xx] === 1) darkCount++;
+          totalCount++;
+        }
+      }
+      const fillDensity = totalCount > 0 ? darkCount / totalCount : 0;
+      if (fillDensity < 0.80) continue;
+
+      // Verify bright paper margin outside all 4 edges (reject dark table/edges)
+      const pad = Math.max(4, Math.round(size * 0.68));
+      let clearSides = 0;
+      const probes: Array<[number, number]> = [
+        [cx - pad, cy],
+        [cx + pad, cy],
+        [cx, cy - pad],
+        [cx, cy + pad],
+      ];
+      for (const [px, py] of probes) {
+        if (px >= 0 && px < width && py >= 0 && py < height && binary[py * width + px] === 0) {
+          clearSides++;
+        }
+      }
+      if (clearSides < 3) continue;
+
+      const squareScore = 1 - Math.abs(1 - ratio) * 0.4;
+      const score = fillDensity * 0.65 + squareScore * 0.35;
+      hits.push({ x: cx, y: cy, size, score });
+    }
+  }
+
+  return hits;
+}
+
+function findBestQuadFromClustered(
+  clustered: CandidateHit[],
+  width: number,
+  height: number,
+): { quad: CornerQuad; confidence: number } | null {
+  if (clustered.length < 4) return null;
+  const topN = clustered.slice(0, 10);
+  let bestQuad: CornerQuad | null = null;
+  let bestMetric = -1;
+
+  for (let a = 0; a < topN.length; a++) {
+    for (let b = a + 1; b < topN.length; b++) {
+      for (let c = b + 1; c < topN.length; c++) {
+        for (let d = c + 1; d < topN.length; d++) {
+          const candidatePts = [topN[a], topN[b], topN[c], topN[d]];
+          const quad = assignQuadFromFour(candidatePts);
+          const check = isValidQuad(quad, width, height);
+          if (!check.valid) continue;
+
+          const sizes = candidatePts.map((p) => p.size);
+          const sizeRatio = Math.max(...sizes) / Math.max(1, Math.min(...sizes));
+          if (sizeRatio > 2.1) continue;
+
+          const scoreSum = topN[a].score + topN[b].score + topN[c].score + topN[d].score;
+          const metric = check.areaScore * scoreSum;
+          if (metric > bestMetric) {
+            bestMetric = metric;
+            bestQuad = quad;
+          }
+        }
+      }
+    }
+  }
+
+  return bestQuad ? { quad: bestQuad, confidence: 0.96 } : null;
+}
+
+/**
+ * Automatically locates the 4 corner fiducial markers (solid black squares OR nested squares).
  */
 export function detectFiducialCorners(imageData: ImageData): FiducialDetectionResult {
   const { binary, width, height } = buildAdaptiveBinaryMask(imageData);
@@ -458,48 +589,31 @@ export function detectFiducialCorners(imageData: ImageData): FiducialDetectionRe
     }
   }
 
-  const clustered = clusterHits(hits);
-
-  // Pick best 4 candidates that form a valid sheet quadrilateral
-  if (clustered.length >= 4) {
-    const topN = clustered.slice(0, 10);
-    let bestQuad: CornerQuad | null = null;
-    let bestMetric = -1;
-
-    for (let a = 0; a < topN.length; a++) {
-      for (let b = a + 1; b < topN.length; b++) {
-        for (let c = b + 1; c < topN.length; c++) {
-          for (let d = c + 1; d < topN.length; d++) {
-            const candidatePts = [topN[a], topN[b], topN[c], topN[d]];
-            const quad = assignQuadFromFour(candidatePts);
-            const check = isValidQuad(quad, width, height);
-            if (!check.valid) continue;
-
-            // Check fiducial sizes are consistent with each other
-            const sizes = candidatePts.map((p) => p.size);
-            const sizeRatio = Math.max(...sizes) / Math.max(1, Math.min(...sizes));
-            if (sizeRatio > 2.1) continue;
-
-            const scoreSum = topN[a].score + topN[b].score + topN[c].score + topN[d].score;
-            const metric = check.areaScore * scoreSum;
-            if (metric > bestMetric) {
-              bestMetric = metric;
-              bestQuad = quad;
-            }
-          }
-        }
-      }
-    }
-
-    if (bestQuad) {
-      return {
-        corners: bestQuad,
-        autoDetected: true,
-        confidence: 0.96,
-        warnings: [],
-      };
-    }
+  const clusteredNested = clusterHits(hits);
+  const bestNested = findBestQuadFromClustered(clusteredNested, width, height);
+  if (bestNested) {
+    return {
+      corners: bestNested.quad,
+      autoDetected: true,
+      confidence: bestNested.confidence,
+      warnings: [],
+    };
   }
+
+  // Try fast solid black square corner markers (KeyPop QuiZnap-style sheets)
+  const solidHits = detectSolidSquareHits(binary, width, height, minSize, maxSize);
+  const clusteredSolid = clusterHits(solidHits);
+  const bestSolid = findBestQuadFromClustered(clusteredSolid, width, height);
+  if (bestSolid) {
+    return {
+      corners: bestSolid.quad,
+      autoDetected: true,
+      confidence: bestSolid.confidence,
+      warnings: [],
+    };
+  }
+
+  const clustered = clusteredSolid.length >= clusteredNested.length ? clusteredSolid : clusteredNested;
 
   // Fallback: if 3 corners were found, estimate the 4th via parallelogram rule
   if (clustered.length === 3) {

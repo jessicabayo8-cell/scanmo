@@ -221,14 +221,22 @@ export function verifyRectifiedSheet(
   let validCorners = 0;
   for (const corner of Object.values(fiducials)) {
     const coreLum = sampleLum(corner.x, corner.y, 4);
-    // Sample white ring around core (offset +-13px)
-    const ringLum =
+    // Check nested-square white ring (+-13px) OR solid-square outer white margin (+-38px)
+    const innerRingLum =
       (sampleLum(corner.x - 13, corner.y, 2) +
         sampleLum(corner.x + 13, corner.y, 2) +
         sampleLum(corner.x, corner.y - 13, 2) +
         sampleLum(corner.x, corner.y + 13, 2)) /
       4;
-    if (ringLum - coreLum >= 28 && ringLum >= 95) {
+    const outerRingLum =
+      (sampleLum(corner.x - 38, corner.y, 2) +
+        sampleLum(corner.x + 38, corner.y, 2) +
+        sampleLum(corner.x, corner.y - 38, 2) +
+        sampleLum(corner.x, corner.y + 38, 2)) /
+      4;
+    const isNestedMatch = innerRingLum - coreLum >= 28 && innerRingLum >= 95;
+    const isSolidMatch = outerRingLum - coreLum >= 35 && outerRingLum >= 100 && coreLum <= 135;
+    if (isNestedMatch || isSolidMatch) {
       validCorners++;
     }
   }
