@@ -8,12 +8,12 @@ import {
   Lock,
   Mail,
   Printer,
-  ScanLine,
   User,
   UserPlus,
 } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { DEPARTMENT_OPTIONS, GRADE_LEVEL_OPTIONS, TeacherAccount } from '../config/accounts';
+import { KeyPopLogo } from './KeyPopLogo';
 
 export type PublicUser = Omit<TeacherAccount, 'password'>;
 
@@ -139,8 +139,8 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       <header className="login-topbar">
         <div className="login-topbar-inner">
           <div className="brand">
-            <div className="brand-icon" aria-hidden="true">
-              <ScanLine size={20} />
+            <div className="brand-icon" aria-hidden="true" style={{ background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)', color: '#ffffff' }}>
+              <KeyPopLogo size={22} variant="solid" />
             </div>
             <div>
               <span className="brand-title">KeyPop</span>

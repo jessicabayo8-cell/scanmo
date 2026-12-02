@@ -9,7 +9,6 @@ import {
   Mail,
   MessageCircle,
   Printer,
-  ScanLine,
   Settings,
   TrendingUp,
   User,
@@ -19,6 +18,7 @@ import {
 import { useState } from 'react';
 import { NavTab, QuestionCount } from '../types';
 import { HelpModal } from './HelpModal';
+import { KeyPopLogo } from './KeyPopLogo';
 
 interface HeaderNavProps {
   activeTab: NavTab;
@@ -73,8 +73,8 @@ export function HeaderNav({
               onClick={() => onSelectTab('home')}
               title="KeyPop Home"
             >
-              <div className="web-brand-badge" aria-hidden="true">
-                <ScanLine size={22} />
+              <div className="web-brand-badge" aria-hidden="true" style={{ background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)', color: '#ffffff' }}>
+                <KeyPopLogo size={24} variant="solid" />
               </div>
               <span className="web-brand-wordmark">KEYPOP</span>
             </button>
@@ -183,7 +183,7 @@ export function HeaderNav({
             title="KeyPop Home"
           >
             <div className="kp-mobile-logo" aria-hidden="true">
-              <ScanLine size={20} />
+              <KeyPopLogo size={22} variant="solid" />
             </div>
             <span className="kp-mobile-title">{mobileTitle}</span>
           </button>
