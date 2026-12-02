@@ -870,6 +870,51 @@ export default async function handler(
       return;
     }
 
+    // POST /api/ecr-sync (server-side proxy to Google Apps Script Web App to avoid browser CORS)
+    if (url === '/api/ecr-sync' && req.method === 'POST') {
+      const body = await readJsonBody<{
+        scriptUrl?: string;
+        sheetName?: string;
+        targetColumn?: string;
+        hps?: number;
+        hpsRow?: number;
+        rows?: unknown[];
+      }>(req);
+
+      const scriptUrl = (body.scriptUrl ?? '').trim();
+      if (!scriptUrl.startsWith('https://script.google.com/')) {
+        sendJson(res, 400, {
+          error: 'Please enter a valid Google Apps Script Web App URL (starts with https://script.google.com/).',
+        });
+        return;
+      }
+
+      const upstream = await fetch(scriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        redirect: 'follow',
+        body: JSON.stringify({
+          sheetName: body.sheetName ?? '',
+          targetColumn: body.targetColumn ?? '',
+          hps: body.hps,
+          hpsRow: body.hpsRow ?? 8,
+          rows: body.rows ?? [],
+        }),
+      });
+
+      const rawText = await upstream.text();
+      try {
+        const parsedJson = JSON.parse(rawText) as Record<string, unknown>;
+        sendJson(res, upstream.ok ? 200 : 502, parsedJson);
+      } catch {
+        sendJson(res, 502, {
+          ok: false,
+          error: 'Google Sheets returned an unexpected response. Make sure the Web App is deployed with "Who has access: Anyone".',
+        });
+      }
+      return;
+    }
+
     sendJson(res, 404, { error: `API route not found: ${url}` });
   } catch (err) {
     sendJson(res, 500, {

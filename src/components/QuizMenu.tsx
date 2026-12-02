@@ -6,6 +6,7 @@ import {
   Camera,
   Download,
   Edit3,
+  FileSpreadsheet,
   Info,
   Layers,
   Link2,
@@ -16,6 +17,7 @@ import { useState } from 'react';
 import { AnswerKey, Quiz, SavedScanResult, StudentRecord } from '../types';
 import { exportZipGradeCsv } from '../utils/zipgradeExport';
 import { AnswerKeyEditor } from './AnswerKeyEditor';
+import { EcrSyncModal } from './EcrSyncModal';
 import { FullScreenScanner } from './FullScreenScanner';
 import { QuizStatisticsCard } from './QuizStatisticsCard';
 import { ResultsTable } from './ResultsTable';
@@ -82,6 +84,7 @@ export function QuizMenu({
   const [sectionFilter, setSectionFilter] = useState<string>('ALL');
   const [fsOpen, setFsOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [ecrModalOpen, setEcrModalOpen] = useState(false);
 
   const handleCopyStudentLink = () => {
     if (!teacherId || typeof window === 'undefined') return;
@@ -196,7 +199,7 @@ export function QuizMenu({
           onChangeIncludeOptionE={(includeE) => onUpdateIncludeOptionE(quiz.id, includeE)}
           sections={quiz.sections}
         />
-      </section>
+    </section>
     );
   }
 
@@ -227,7 +230,7 @@ export function QuizMenu({
           onSaveResult={(r) => onSaveResult({ ...r, testTitle: quiz.name })}
           onGoToResults={() => setView('review')}
         />
-      </section>
+    </section>
     );
   }
 
@@ -253,7 +256,7 @@ export function QuizMenu({
           onClearAll={() => onClearResults(quiz.id)}
           onGoToScanner={() => setFsOpen(true)}
         />
-      </section>
+    </section>
     );
   }
 
@@ -276,7 +279,7 @@ export function QuizMenu({
           quizName={quiz.name}
           answerKey={quiz.answerKey}
         />
-      </section>
+    </section>
     );
   }
 
@@ -412,15 +415,26 @@ export function QuizMenu({
             <div className="card">
               <div className="web-panel-head">
                 <h2>QUIZ STATISTICS</h2>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={filteredResults.length === 0}
-                  onClick={handleExportQuizCsv}
-                >
-                  <Download size={13} />
-                  <span>CSV</span>
-                </button>
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setEcrModalOpen(true)}
+                    title="Push scores directly to Google Sheets eCR"
+                  >
+                    <FileSpreadsheet size={13} />
+                    <span>Sync to eCR</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={filteredResults.length === 0}
+                    onClick={handleExportQuizCsv}
+                  >
+                    <Download size={13} />
+                    <span>CSV</span>
+                  </button>
+                </div>
               </div>
               <table className="web-kv-table">
                 <tbody>
@@ -578,7 +592,7 @@ export function QuizMenu({
             </div>
           </div>
         </div>
-      </section>
+    </section>
 
       {/* ── MOBILE QUIZ MENU (<= 768px — PRESERVED) ── */}
       <section className="quiz-menu-shell mobile-quiz-menu-shell">
@@ -767,6 +781,15 @@ export function QuizMenu({
           </div>
         )}
       </div>
+      {ecrModalOpen && (
+        <EcrSyncModal
+          quiz={quiz}
+          teacherId={teacherId}
+          results={filteredResults}
+          activeSectionFilter={sectionFilter}
+          onClose={() => setEcrModalOpen(false)}
+        />
+      )}
     </section>
 
       {/* Shared Delete Confirmation Modal (works on both Desktop & Mobile) */}

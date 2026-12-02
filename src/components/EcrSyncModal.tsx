@@ -1,0 +1,307 @@
+import { CheckCircle2, Copy, FileSpreadsheet, HelpCircle, Loader2, Send, X } from 'lucide-react';
+import { FormEvent, useState } from 'react';
+import { Quiz, SavedScanResult } from '../types';
+import { ECR_COLUMN_PRESETS, KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
+
+interface EcrSyncModalProps {
+  quiz: Quiz;
+  teacherId?: string;
+  results: SavedScanResult[];
+  activeSectionFilter: string;
+  onClose: () => void;
+}
+
+export function EcrSyncModal({
+  quiz,
+  teacherId = 'default',
+  results,
+  activeSectionFilter,
+  onClose,
+}: EcrSyncModalProps) {
+  const storageKey = `keypop.ecrUrl.${teacherId}`;
+  const [scriptUrl, setScriptUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(storageKey) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [sheetName, setSheetName] = useState<string>(
+    activeSectionFilter !== 'ALL' ? activeSectionFilter : '',
+  );
+  const [presetCol, setPresetCol] = useState<string>('AC');
+  const [customCol, setCustomCol] = useState<string>('');
+  const [updateHps, setUpdateHps] = useState<boolean>(true);
+  const [showGuide, setShowGuide] = useState<boolean>(() => !scriptUrl.trim());
+  const [copiedScript, setCopiedScript] = useState(false);
+
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [syncResult, setSyncResult] = useState<{
+    sheetName: string;
+    updated: number;
+    unmatchedCount: number;
+    unmatched?: string[];
+  } | null>(null);
+
+  const targetColumn = (customCol.trim() || presetCol).toUpperCase();
+
+  const handleCopyScript = () => {
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(KEYPOP_ECR_APPS_SCRIPT);
+    }
+    setCopiedScript(true);
+    window.setTimeout(() => setCopiedScript(false), 2600);
+  };
+
+  const handleSync = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSyncResult(null);
+
+    const cleanUrl = scriptUrl.trim();
+    if (!cleanUrl.startsWith('https://script.google.com/')) {
+      setError('Paste your Google Apps Script Web App URL (starts with https://script.google.com/).');
+      return;
+    }
+    if (results.length === 0) {
+      setError('No scanned or submitted scores in this quiz yet.');
+      return;
+    }
+
+    try {
+      localStorage.setItem(storageKey, cleanUrl);
+    } catch {
+      // ignore
+    }
+
+    setSyncing(true);
+    try {
+      const rows = results.map((r) => ({
+        lrn: r.lrn && r.lrn !== 'Online' ? r.lrn : '',
+        fullName: r.fullName,
+        firstName: r.firstName,
+        lastName: r.lastName,
+        score: r.score,
+      }));
+
+      const res = await fetch('/api/ecr-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scriptUrl: cleanUrl,
+          sheetName: sheetName.trim(),
+          targetColumn,
+          hps: updateHps ? quiz.questionCount : undefined,
+          hpsRow: 8,
+          rows,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        sheetName?: string;
+        updated?: number;
+        unmatchedCount?: number;
+        unmatched?: string[];
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Could not sync scores to Google Sheets eCR.');
+      }
+      setSyncResult({
+        sheetName: data.sheetName || sheetName || 'eCR',
+        updated: data.updated ?? 0,
+        unmatchedCount: data.unmatchedCount ?? 0,
+        unmatched: data.unmatched,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Network error syncing to eCR.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <div
+      className="modal-backdrop no-print"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Sync to Google Sheets eCR"
+      onClick={onClose}
+    >
+      <div
+        className="card"
+        style={{ maxWidth: 520, width: '94%', maxHeight: '88vh', overflowY: 'auto', padding: '1.25rem' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <FileSpreadsheet size={20} style={{ color: '#15803d' }} />
+            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
+              Sync to Google Sheets eCR
+            </h3>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Close">
+            <X size={16} />
+          </button>
+        </div>
+
+        <p style={{ margin: '0 0 0.85rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+          Send <strong>{results.length}</strong> score(s) from <strong>{quiz.name}</strong> directly
+          into your eCR spreadsheet.
+        </p>
+
+        <button
+          type="button"
+          className="btn btn-soft btn-sm"
+          style={{ marginBottom: '0.85rem' }}
+          onClick={() => setShowGuide((v) => !v)}
+        >
+          <HelpCircle size={14} />
+          <span>{showGuide ? 'Hide 1-Time Setup Guide' : 'Show 1-Time Google Sheet Setup'}</span>
+        </button>
+
+        {showGuide && (
+          <div
+            style={{
+              background: '#f0fdf4',
+              border: '1px solid #bbf7d0',
+              borderRadius: 12,
+              padding: '0.85rem',
+              marginBottom: '0.95rem',
+              fontSize: '0.83rem',
+              color: '#14532d',
+            }}
+          >
+            <strong>1-Time Setup (30 seconds per eCR file):</strong>
+            <ol style={{ margin: '0.4rem 0 0.65rem', paddingLeft: '1.15rem', lineHeight: 1.55 }}>
+              <li>Open your eCR in <strong>Google Sheets</strong>.</li>
+              <li>Click <strong>Extensions &rarr; Apps Script</strong>.</li>
+              <li>Delete existing code, paste the script below, and click <strong>Save</strong>.</li>
+              <li>
+                Click <strong>Deploy &rarr; New deployment &rarr; Web app</strong> (Execute as:{' '}
+                <em>Me</em>, Who has access: <em>Anyone</em>), then copy &amp; paste the Web App URL below.
+              </li>
+            </ol>
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleCopyScript}>
+              <Copy size={13} />
+              <span>{copiedScript ? 'Apps Script Copied!' : 'Copy Google Apps Script'}</span>
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={handleSync}>
+          <div className="field">
+            <label htmlFor="ecr-url">eCR Google Apps Script Web App URL *</label>
+            <input
+              id="ecr-url"
+              className="input"
+              type="url"
+              placeholder="https://script.google.com/macros/s/.../exec"
+              value={scriptUrl}
+              onChange={(e) => setScriptUrl(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="ecr-preset">Target Assessment Column</label>
+            <select
+              id="ecr-preset"
+              className="input"
+              value={presetCol}
+              onChange={(e) => {
+                setPresetCol(e.target.value);
+                setCustomCol('');
+              }}
+            >
+              {ECR_COLUMN_PRESETS.map((p) => (
+                <option key={p.id} value={p.column}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+            <div className="field">
+              <label htmlFor="ecr-tab">Sheet Tab Name (Optional)</label>
+              <input
+                id="ecr-tab"
+                className="input"
+                type="text"
+                placeholder="e.g., 9-Diplomacy"
+                value={sheetName}
+                onChange={(e) => setSheetName(e.target.value)}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="ecr-custom-col">Or Custom Column</label>
+              <input
+                id="ecr-custom-col"
+                className="input mono-num"
+                type="text"
+                maxLength={4}
+                placeholder={`Default: ${presetCol}`}
+                value={customCol}
+                onChange={(e) => setCustomCol(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', marginBottom: '0.9rem', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={updateHps}
+              onChange={(e) => setUpdateHps(e.target.checked)}
+            />
+            <span>Also set Highest Possible Score in Row 8 to <strong>{quiz.questionCount}</strong></span>
+          </label>
+
+          {error && (
+            <div className="alert-box alert-error" style={{ marginBottom: '0.8rem' }}>
+              <span>{error}</span>
+            </div>
+          )}
+
+          {syncResult && (
+            <div
+              className="alert-box"
+              style={{
+                background: '#dcfce7',
+                color: '#14532d',
+                border: '1px solid #86efac',
+                marginBottom: '0.8rem',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                gap: '0.25rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700 }}>
+                <CheckCircle2 size={16} />
+                <span>
+                  Synced {syncResult.updated} score(s) to {syncResult.sheetName} (Col {targetColumn})!
+                </span>
+              </div>
+              {syncResult.unmatchedCount > 0 && (
+                <div style={{ fontSize: '0.8rem', color: '#92400e' }}>
+                  {syncResult.unmatchedCount} unmatched:{' '}
+                  {(syncResult.unmatched ?? []).join(', ')}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
+              Close
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={syncing}>
+              {syncing ? <Loader2 size={15} className="spin-icon" /> : <Send size={15} />}
+              <span>{syncing ? 'Syncing…' : 'Push Scores to eCR'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
