@@ -439,7 +439,7 @@ export function FullScreenScanner({
       // Accept 4-corner (0.96) OR 3-corner verified fallback (0.72); verifyRectifiedSheet validates all 4 corners!
       if (!detection.autoDetected || detection.confidence < 0.70) {
         missCountRef.current += 1;
-        if (missCountRef.current >= 3) {
+        if (missCountRef.current >= 5) {
           lastQuadRef.current = null;
           stableHitsRef.current = 0;
           consensusBufferRef.current = [];
@@ -451,12 +451,12 @@ export function FullScreenScanner({
 
       const prev = lastQuadRef.current;
       const shift = prev ? quadDistance(prev, detection.corners) : Infinity;
-      const maxAllowedShift = Math.max(dw, dh) * 0.06;
+      const maxAllowedShift = Math.max(dw, dh) * 0.038;
 
-      // Smooth quad ONLY for visual overlay; NEVER lag the grading corners!
+      // Smooth quad ONLY for visual overlay so it stays calm and steady
       const visualCorners =
-        prev && shift <= maxAllowedShift * 1.4
-          ? smoothQuad(prev, detection.corners, 0.6)
+        prev && shift <= maxAllowedShift * 1.8
+          ? smoothQuad(prev, detection.corners, 0.38)
           : detection.corners;
 
       if (prev && shift <= maxAllowedShift) {
@@ -467,12 +467,12 @@ export function FullScreenScanner({
       }
       lastQuadRef.current = visualCorners;
 
-      // Instant lock on 4-corner detection (confidence >= 0.85) or 2nd frame for 3-corner fallback
-      const readyToGrade =
-        detection.confidence >= 0.85 ? stableHitsRef.current >= 1 : stableHitsRef.current >= 2;
+      // Require 2 consecutive steady frames (~100ms) for 4-corner consensus, or 3 frames for 3-corner fallback
+      const requiredFrames = detection.confidence >= 0.85 ? 2 : 3;
+      const readyToGrade = stableHitsRef.current >= requiredFrames;
       setLockState(readyToGrade ? 'locked' : 'locking');
 
-      // Draw clean AR alignment overlay in full video coordinates
+      // Draw clean KeyPop green AR alignment overlay in full video coordinates
       const inv = 1 / detectScale;
       const quad = {
         tl: { x: visualCorners.tl.x * inv, y: visualCorners.tl.y * inv },
@@ -482,8 +482,8 @@ export function FullScreenScanner({
       };
 
       oCtx.save();
-      oCtx.strokeStyle = readyToGrade ? '#2563eb' : '#38bdf8';
-      oCtx.fillStyle = readyToGrade ? 'rgba(37, 99, 235, 0.16)' : 'rgba(56, 189, 248, 0.12)';
+      oCtx.strokeStyle = readyToGrade ? '#16a34a' : '#22c55e';
+      oCtx.fillStyle = readyToGrade ? 'rgba(22, 163, 74, 0.18)' : 'rgba(34, 197, 94, 0.10)';
       oCtx.lineWidth = 4.5;
       oCtx.beginPath();
       oCtx.moveTo(quad.tl.x, quad.tl.y);
@@ -494,7 +494,7 @@ export function FullScreenScanner({
       oCtx.fill();
       oCtx.stroke();
 
-      oCtx.fillStyle = readyToGrade ? '#1d4ed8' : '#38bdf8';
+      oCtx.fillStyle = readyToGrade ? '#15803d' : '#22c55e';
       for (const pt of [quad.tl, quad.tr, quad.br, quad.bl]) {
         oCtx.beginPath();
         oCtx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
@@ -502,28 +502,29 @@ export function FullScreenScanner({
       }
       oCtx.restore();
 
-      if (readyToGrade) {
-        const t0 = performance.now();
-        // Use EXACT unlagged detection.corners from THIS frozen frame for 100% bubble alignment!
-        const cornerScale = gradeScale / detectScale;
-        const exactCorners = {
-          tl: { x: detection.corners.tl.x * cornerScale, y: detection.corners.tl.y * cornerScale },
-          tr: { x: detection.corners.tr.x * cornerScale, y: detection.corners.tr.y * cornerScale },
-          bl: { x: detection.corners.bl.x * cornerScale, y: detection.corners.bl.y * cornerScale },
-          br: { x: detection.corners.br.x * cornerScale, y: detection.corners.br.y * cornerScale },
-        };
+      // Collect multi-frame consensus samples across steady frames to eliminate motion blur & glare
+      const t0 = performance.now();
+      const cornerScale = gradeScale / detectScale;
+      const exactCorners = {
+        tl: { x: detection.corners.tl.x * cornerScale, y: detection.corners.tl.y * cornerScale },
+        tr: { x: detection.corners.tr.x * cornerScale, y: detection.corners.tr.y * cornerScale },
+        bl: { x: detection.corners.bl.x * cornerScale, y: detection.corners.bl.y * cornerScale },
+        br: { x: detection.corners.br.x * cornerScale, y: detection.corners.br.y * cornerScale },
+      };
 
-        const hiResData = gCtx.getImageData(0, 0, gw, gh);
-        const sample = extractFrameSample(
-          hiResData,
-          questionCount,
-          exactCorners,
-          includeOptionE,
-          sections,
-        );
-        if (sample) {
+      const hiResData = gCtx.getImageData(0, 0, gw, gh);
+      const sample = extractFrameSample(
+        hiResData,
+        questionCount,
+        exactCorners,
+        includeOptionE,
+        sections,
+      );
+      if (sample) {
+        consensusBufferRef.current.push(sample);
+        if (readyToGrade && consensusBufferRef.current.length >= 2) {
           const analysis = gradeFromConsensusSamples(
-            [sample],
+            consensusBufferRef.current,
             questionCount,
             answerKey,
             sections,

@@ -1,4 +1,5 @@
 import {
+  Camera,
   CheckCircle2,
   FileText,
   GraduationCap,
@@ -7,6 +8,7 @@ import {
   LogOut,
   Mail,
   MessageCircle,
+  Printer,
   ScanLine,
   Settings,
   TrendingUp,
@@ -34,6 +36,7 @@ interface HeaderNavProps {
 export function HeaderNav({
   activeTab,
   onSelectTab,
+  onOpenCameraScan,
   questionCount,
   keyReadyCount,
   studentsCount,
@@ -197,14 +200,14 @@ export function HeaderNav({
         </div>
       </header>
 
-      {/* ── MOBILE 3-TAB BOTTOM NAVIGATION (<= 768px) ── */}
+      {/* ── MOBILE BOTTOM NAVIGATION WITH CENTER CAMERA CHECK FAB (<= 768px) ── */}
       <nav className="kp-mobile-bottom-nav no-print" aria-label="Mobile Navigation">
         <button
           type="button"
           className={`kp-nav-tab ${activeTab === 'home' || activeTab === 'quizzes' ? 'active' : ''}`}
           onClick={() => onSelectTab('home')}
         >
-          <LayoutGrid size={21} />
+          <LayoutGrid size={20} />
           <span>Exams</span>
         </button>
 
@@ -213,17 +216,38 @@ export function HeaderNav({
           className={`kp-nav-tab ${activeTab === 'classes' || activeTab === 'students' ? 'active' : ''}`}
           onClick={() => onSelectTab('classes')}
         >
-          <GraduationCap size={22} />
+          <GraduationCap size={21} />
           <span>Classes</span>
         </button>
+
+        <div className="kp-nav-center-slot">
+          <button
+            type="button"
+            className="kp-camera-fab"
+            onClick={onOpenCameraScan}
+            aria-label="Camera Check"
+          >
+            <Camera size={24} />
+          </button>
+          <span className="kp-camera-label">Check</span>
+        </div>
 
         <button
           type="button"
           className={`kp-nav-tab ${activeTab === 'reports' ? 'active' : ''}`}
           onClick={() => onSelectTab('reports')}
         >
-          <TrendingUp size={21} />
+          <TrendingUp size={20} />
           <span>Reports</span>
+        </button>
+
+        <button
+          type="button"
+          className={`kp-nav-tab ${activeTab === 'sheets' ? 'active' : ''}`}
+          onClick={() => onSelectTab('sheets')}
+        >
+          <Printer size={20} />
+          <span>Sheets</span>
         </button>
       </nav>
 

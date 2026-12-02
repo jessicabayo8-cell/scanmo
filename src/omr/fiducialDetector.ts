@@ -301,18 +301,18 @@ function isValidQuad(quad: CornerQuad, imgW: number, imgH: number): { valid: boo
   const leftH = Math.hypot(quad.bl.x - quad.tl.x, quad.bl.y - quad.tl.y);
   const rightH = Math.hypot(quad.br.x - quad.tr.x, quad.br.y - quad.tr.y);
 
-  const minSide = Math.min(imgW, imgH) * 0.2;
+  const minSide = Math.min(imgW, imgH) * 0.25;
   if (topW < minSide || botW < minSide || leftH < minSide || rightH < minSide) {
     return { valid: false, areaScore: 0 };
   }
 
-  // Opposite edges & diagonals should match real handheld perspective (rejects off-sheet false quads)
-  if (Math.max(topW, botW) / Math.min(topW, botW) > 1.8) return { valid: false, areaScore: 0 };
-  if (Math.max(leftH, rightH) / Math.min(leftH, rightH) > 1.8) return { valid: false, areaScore: 0 };
+  // Opposite edges & diagonals should match real handheld perspective (rejects jittery off-sheet false quads)
+  if (Math.max(topW, botW) / Math.min(topW, botW) > 1.48) return { valid: false, areaScore: 0 };
+  if (Math.max(leftH, rightH) / Math.min(leftH, rightH) > 1.48) return { valid: false, areaScore: 0 };
 
   const diag1 = Math.hypot(quad.br.x - quad.tl.x, quad.br.y - quad.tl.y);
   const diag2 = Math.hypot(quad.bl.x - quad.tr.x, quad.bl.y - quad.tr.y);
-  if (Math.max(diag1, diag2) / Math.min(diag1, diag2) > 1.65) {
+  if (Math.max(diag1, diag2) / Math.min(diag1, diag2) > 1.42) {
     return { valid: false, areaScore: 0 };
   }
 
@@ -320,7 +320,7 @@ function isValidQuad(quad: CornerQuad, imgW: number, imgH: number): { valid: boo
   const avgW = (topW + botW) / 2;
   const avgH = (leftH + rightH) / 2;
   const aspect = avgH / avgW;
-  if (aspect < 0.70 || aspect > 2.1) return { valid: false, areaScore: 0 };
+  if (aspect < 0.72 || aspect > 1.95) return { valid: false, areaScore: 0 };
 
   // Cross-product convexity check (tl->tr->br->bl clockwise in screen coords)
   const cross = (a: Point2D, b: Point2D, c: Point2D) =>
