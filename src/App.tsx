@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import { CheckCircle2, RefreshCw, WifiOff } from 'lucide-react';
 import { AboutPage } from './components/AboutPage';
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { ClassesView } from './components/ClassesView';
@@ -69,7 +69,9 @@ export function App() {
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [pendingCount, setPendingCount] = useState<number>(0);
+  const [syncTotal, setSyncTotal] = useState<number>(0);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [syncDoneMessage, setSyncDoneMessage] = useState<string | null>(null);
 
   const hydratedRef = useRef(false);
   const syncingRef = useRef(false);
@@ -132,11 +134,18 @@ export function App() {
       }
       syncingRef.current = true;
       setIsSyncing(true);
+      setSyncTotal(initial);
       setPendingCount(initial);
       try {
-        await flushPendingQueue(uid, (remaining) => {
+        const res = await flushPendingQueue(uid, (remaining) => {
           setPendingCount(remaining);
         });
+        if (res.synced > 0 && res.remaining === 0) {
+          setSyncDoneMessage(
+            `All ${res.synced} offline scan${res.synced === 1 ? '' : 's'} uploaded (${res.synced} out of ${initial})!`,
+          );
+          window.setTimeout(() => setSyncDoneMessage(null), 4500);
+        }
       } finally {
         syncingRef.current = false;
         setIsSyncing(false);
@@ -498,6 +507,7 @@ export function App() {
           existingResults={results}
           isOnline={isOnline}
           pendingCount={pendingCount}
+          syncTotal={syncTotal}
           isSyncing={isSyncing}
           onSaveResult={(r) => handleSaveResult({ ...r, testTitle: globalScanQuiz.name })}
           onReplaceResult={(oldId, newR) =>
@@ -508,34 +518,59 @@ export function App() {
         />
       )}
 
-      {/* ── Offline & Live Pending Sync Bar ── */}
-      {(!isOnline || pendingCount > 0 || isSyncing) && (
-        <div className={`sync-status-banner no-print ${isOnline ? 'sync-online' : 'sync-offline'}`}>
-          <div className="sync-status-inner">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-              {isSyncing ? (
-                <RefreshCw size={16} className="spin-icon" />
-              ) : (
-                <WifiOff size={16} />
+      {/* ── Offline & Live Pending Sync Bar ("X out of Y uploaded") ── */}
+      {(!isOnline || pendingCount > 0 || isSyncing || syncDoneMessage) && (
+        <div
+          className={`sync-status-banner no-print ${
+            syncDoneMessage && !isSyncing && pendingCount === 0
+              ? 'sync-done'
+              : isOnline
+                ? 'sync-online'
+                : 'sync-offline'
+          }`}
+        >
+          <div className="sync-status-inner" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.45rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                {isSyncing ? (
+                  <RefreshCw size={16} className="spin-icon" />
+                ) : syncDoneMessage && pendingCount === 0 ? (
+                  <CheckCircle2 size={16} />
+                ) : (
+                  <WifiOff size={16} />
+                )}
+                <span>
+                  {isSyncing && syncTotal > 0
+                    ? `Uploading offline scans: ${Math.max(0, syncTotal - pendingCount)} out of ${syncTotal} uploaded (${pendingCount} left)`
+                    : syncDoneMessage && pendingCount === 0
+                      ? syncDoneMessage
+                      : !isOnline
+                        ? `Offline Mode — ${pendingCount} scan${pendingCount === 1 ? '' : 's'} saved locally (auto-syncs when online)`
+                        : `${pendingCount} offline scan${pendingCount === 1 ? '' : 's'} ready to upload`}
+                </span>
+              </div>
+              {isOnline && pendingCount > 0 && !isSyncing && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{ background: '#ffffff', color: '#14532d', fontWeight: 700 }}
+                  onClick={() => void runSyncNow()}
+                >
+                  <RefreshCw size={14} />
+                  <span>Sync Now ({pendingCount})</span>
+                </button>
               )}
-              <span>
-                {isSyncing
-                  ? `Syncing offline scans… ${pendingCount} pending remaining`
-                  : !isOnline
-                    ? `Offline Mode — ${pendingCount} pending scan${pendingCount === 1 ? '' : 's'} saved locally`
-                    : `${pendingCount} pending scan${pendingCount === 1 ? '' : 's'} ready to sync`}
-              </span>
             </div>
-            {isOnline && pendingCount > 0 && !isSyncing && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ background: '#ffffff', color: '#0f172a', fontWeight: 700 }}
-                onClick={() => void runSyncNow()}
-              >
-                <RefreshCw size={14} />
-                <span>Sync Now ({pendingCount})</span>
-              </button>
+
+            {isSyncing && syncTotal > 0 && (
+              <div className="sync-progress-track" aria-label="Upload progress">
+                <div
+                  className="sync-progress-fill"
+                  style={{
+                    width: `${Math.min(100, Math.round((Math.max(0, syncTotal - pendingCount) / syncTotal) * 100))}%`,
+                  }}
+                />
+              </div>
             )}
           </div>
         </div>

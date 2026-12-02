@@ -40,6 +40,7 @@ interface FullScreenScannerProps {
   existingResults?: SavedScanResult[];
   isOnline?: boolean;
   pendingCount?: number;
+  syncTotal?: number;
   isSyncing?: boolean;
   onSaveResult: (result: SavedScanResult) => void;
   onReplaceResult?: (oldResultId: string, newResult: SavedScanResult) => void;
@@ -76,6 +77,7 @@ export function FullScreenScanner({
   existingResults = [],
   isOnline = true,
   pendingCount = 0,
+  syncTotal = 0,
   isSyncing = false,
   onSaveResult,
   onReplaceResult,
@@ -792,7 +794,7 @@ export function FullScreenScanner({
                 zIndex: 12,
                 padding: '0.32rem 0.8rem',
                 borderRadius: 999,
-                background: isOnline ? 'rgba(30, 58, 138, 0.9)' : 'rgba(180, 83, 9, 0.92)',
+                background: isOnline ? 'rgba(21, 128, 61, 0.92)' : 'rgba(180, 83, 9, 0.92)',
                 color: '#ffffff',
                 fontSize: '0.76rem',
                 fontWeight: 700,
@@ -800,10 +802,10 @@ export function FullScreenScanner({
                 boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
               }}
             >
-              {isSyncing
-                ? `Syncing… ${pendingCount} left`
+              {isSyncing && syncTotal > 0
+                ? `Uploading ${Math.max(0, syncTotal - pendingCount)}/${syncTotal} (${pendingCount} left)`
                 : !isOnline
-                  ? `Offline • Pending: ${pendingCount}`
+                  ? `Offline • Saved locally: ${pendingCount}`
                   : `Pending Sync: ${pendingCount}`}
             </div>
           )}
