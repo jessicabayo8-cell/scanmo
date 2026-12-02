@@ -1,4 +1,4 @@
-import { Download, FolderOpen, GraduationCap, Search, Upload, UserPlus, Users } from 'lucide-react';
+import { Download, FolderOpen, GraduationCap, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AnswerKey, QuestionCount, SavedScanResult, StudentRecord } from '../types';
 import { computeQuizStatistics, exportZipGradeCsv } from '../utils/zipgradeExport';
@@ -11,6 +11,7 @@ interface ClassesViewProps {
   answerKey: AnswerKey;
   onGoToStudents: () => void;
   onOpenCameraScan: () => void;
+  onDeleteClass: (quizClass: string) => void;
 }
 
 export function ClassesView({
@@ -21,10 +22,16 @@ export function ClassesView({
   answerKey,
   onGoToStudents,
   onOpenCameraScan,
+  onDeleteClass,
 }: ClassesViewProps) {
   const [selectedGrade, setSelectedGrade] = useState<string>('ALL');
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
   const [classSearch, setClassSearch] = useState('');
+  const [confirmDeleteClass, setConfirmDeleteClass] = useState<{
+    quizClass: string;
+    studentCount: number;
+    resultCount: number;
+  } | null>(null);
 
   const classGroups = useMemo(() => {
     const map = new Map<
@@ -295,34 +302,83 @@ export function ClassesView({
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={activeGroup.results.length === 0}
-                  onClick={() =>
-                    exportZipGradeCsv(
-                      'full',
-                      activeGroup.results,
-                      `${quizName}-${activeGroup.quizClass}`,
-                      questionCount,
-                      answerKey,
-                    )
-                  }
-                >
-                  <Download size={14} />
-                  <span>Export Section CSV</span>
-                </button>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={activeGroup.results.length === 0}
+                    onClick={() =>
+                      exportZipGradeCsv(
+                        'full',
+                        activeGroup.results,
+                        `${quizName}-${activeGroup.quizClass}`,
+                        questionCount,
+                        answerKey,
+                      )
+                    }
+                  >
+                    <Download size={14} />
+                    <span>Export CSV</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    onClick={() =>
+                      setConfirmDeleteClass({
+                        quizClass: activeGroup.quizClass,
+                        studentCount: activeGroup.students.length,
+                        resultCount: activeGroup.results.length,
+                      })
+                    }
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete Class</span>
+                  </button>
+                </div>
               </div>
 
               {activeGroup.results.length === 0 ? (
-                <div className="empty-state" style={{ padding: '2.25rem 1rem' }}>
-                  <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                    No papers scanned for {activeGroup.quizClass} yet
+                <div style={{ padding: '1.1rem' }}>
+                  <div className="empty-state" style={{ padding: '1rem 0.5rem' }}>
+                    <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                      No papers scanned for {activeGroup.quizClass} yet
+                    </div>
+                    <p style={{ margin: '0.3rem 0 0', fontSize: '0.85rem' }}>
+                      Scan a student&apos;s sheet with their KeyPop ID and it will appear here
+                      automatically.
+                    </p>
                   </div>
-                  <p style={{ margin: '0.3rem 0 0', fontSize: '0.85rem' }}>
-                    Scan a student&apos;s sheet with their StudentID and it will appear here
-                    automatically.
-                  </p>
+                  {activeGroup.students.length > 0 && (
+                    <div style={{ marginTop: '0.75rem', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
+                        Enrolled Students ({activeGroup.students.length})
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        {activeGroup.students.slice(0, 12).map((s) => (
+                          <div
+                            key={s.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              padding: '0.45rem 0.65rem',
+                              background: 'var(--bg-subtle)',
+                              borderRadius: 8,
+                              fontSize: '0.85rem',
+                            }}
+                          >
+                            <span style={{ fontWeight: 600 }}>{s.fullName}</span>
+                            <span className="badge badge-blue mono-num">{s.scanmoId}</span>
+                          </div>
+                        ))}
+                        {activeGroup.students.length > 12 && (
+                          <button type="button" className="btn btn-soft btn-sm" onClick={onGoToStudents}>
+                            View all {activeGroup.students.length} students
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
@@ -372,6 +428,65 @@ export function ClassesView({
           )}
         </div>
         </>
+      )}
+
+      {/* Confirmation Modal before deleting a Class / Section */}
+      {confirmDeleteClass && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Delete Class"
+          onClick={() => setConfirmDeleteClass(null)}
+        >
+          <div
+            className="card"
+            style={{ maxWidth: 420, width: '92%', padding: '1.25rem' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: '#b91c1c' }}>
+                Delete Class / Section?
+              </h3>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ padding: '0.25rem 0.4rem' }}
+                onClick={() => setConfirmDeleteClass(null)}
+                aria-label="Cancel"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p style={{ margin: '0 0 1rem', fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Are you sure you want to delete <strong>{confirmDeleteClass.quizClass}</strong>? This will
+              remove <strong>{confirmDeleteClass.studentCount}</strong> student(s) and{' '}
+              <strong>{confirmDeleteClass.resultCount}</strong> scanned paper(s) in this section.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfirmDeleteClass(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  const target = confirmDeleteClass.quizClass;
+                  setConfirmDeleteClass(null);
+                  setSelectedClass(null);
+                  onDeleteClass(target);
+                }}
+              >
+                <Trash2 size={15} />
+                <span>Yes, Delete Class</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

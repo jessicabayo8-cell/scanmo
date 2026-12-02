@@ -658,6 +658,17 @@ export function App() {
             answerKey={answerKey}
             onGoToStudents={() => setActiveTab('students')}
             onOpenCameraScan={openNavCameraScanner}
+            onDeleteClass={(quizClass) => {
+              const nextStudents = students.filter(
+                (s) => (s.quizClass || s.section || 'Unassigned') !== quizClass,
+              );
+              const nextResults = results.filter(
+                (r) => (r.quizClass || r.section || 'Unassigned') !== quizClass,
+              );
+              setStudents(nextStudents);
+              setResults(nextResults);
+              void pushSync({ students: nextStudents, results: nextResults });
+            }}
           />
         )}
 
