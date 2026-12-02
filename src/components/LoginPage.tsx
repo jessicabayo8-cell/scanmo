@@ -128,7 +128,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       setPassword('');
       setConfirmPassword('');
     } catch {
-      setError('Cannot reach the ScanMO server. Please check your internet connection and try again.');
+      setError('Cannot reach the KeyPop server. Please check your internet connection and try again.');
     } finally {
       setSubmitting(false);
     }
@@ -143,7 +143,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               <ScanLine size={20} />
             </div>
             <div>
-              <span className="brand-title">ScanMO</span>
+              <span className="brand-title">KeyPop</span>
               <span className="brand-sub">Classroom OMR Grading &amp; Scanner</span>
             </div>
           </div>
@@ -177,7 +177,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       <main className="login-main">
         <div className="login-split-container">
           {/* Left Hero Showcase */}
-          <section className="login-hero-panel" aria-label="ScanMO Overview">
+          <section className="login-hero-panel" aria-label="KeyPop Overview">
             <div className="login-hero-glow" aria-hidden="true" />
             <div className="login-hero-inner">
               <span className="login-hero-badge">
@@ -234,7 +234,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               </h1>
               <p className="login-sub">
                 {mode === 'login'
-                  ? 'Sign in with your ScanMO account to access your quizzes, classes, and scanner.'
+                  ? 'Sign in with your KeyPop account to access your quizzes, classes, and scanner.'
                   : 'Fill in your details below. Your account will sync across all your devices.'}
               </p>
             </div>
@@ -408,7 +408,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                 disabled={submitting}
               >
                 {mode === 'login' ? (
-                  <span>{submitting ? 'Signing in…' : 'Sign In to ScanMO'}</span>
+                  <span>{submitting ? 'Signing in…' : 'Sign In to KeyPop'}</span>
                 ) : (
                   <>
                     <UserPlus size={18} />

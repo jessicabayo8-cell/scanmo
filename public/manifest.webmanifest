@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "ScanMO — Classroom OMR Scanner",
-  "short_name": "ScanMO",
+  "name": "KeyPop — Classroom OMR Scanner",
+  "short_name": "KeyPop",
   "description": "Fast, accurate classroom OMR answer sheet scanner and grading portal for teachers.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#15803d",
+  "theme_color": "#15803d",
   "categories": ["education", "productivity"],
   "icons": [
     {

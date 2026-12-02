@@ -361,7 +361,7 @@ export function ScanAndGrade({
           <h1 className="section-title">Scan &amp; Grade ({questionCount} Items)</h1>
           <p className="section-desc">
             Select 20, 25, or 50 items, set your answer key, upload a filled sheet photo (or use a
-            sample sheet), and match students automatically via their ScanMO ID bubbles.
+            sample sheet), and match students automatically via their KeyPop ID bubbles.
           </p>
         </div>
       </div>
@@ -435,7 +435,7 @@ export function ScanAndGrade({
                 Click to upload or drag &amp; drop a sheet photo
               </div>
               <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 3 }}>
-                Supports PNG, JPG, WEBP • Reads {questionCount} questions + 4-digit ScanMO ID
+                Supports PNG, JPG, WEBP • Reads {questionCount} questions + 4-digit KeyPop ID
               </div>
               <input
                 ref={fileInputRef}
@@ -650,7 +650,7 @@ export function ScanAndGrade({
                   }}
                 >
                   <span>
-                    <strong style={{ color: '#0284c7' }}>● Blue:</strong> ScanMO ID
+                    <strong style={{ color: '#0284c7' }}>● Blue:</strong> KeyPop ID
                   </span>
                   <span>
                     <strong style={{ color: 'var(--green-text)' }}>● Green:</strong> Correct
@@ -705,7 +705,7 @@ export function ScanAndGrade({
                     }}
                   >
                     <span>
-                      Read ScanMO ID <strong>{analysis.detectedScanmoId}</strong> (not in current
+                      Read KeyPop ID <strong>{analysis.detectedScanmoId}</strong> (not in current
                       roster).
                     </span>
                     {students.length === 0 && (
@@ -747,7 +747,7 @@ export function ScanAndGrade({
 
                 <div className="student-mini-grid">
                   <div className="field">
-                    <label htmlFor="scan-scanmo-id">ScanMO ID</label>
+                    <label htmlFor="scan-scanmo-id">KeyPop ID</label>
                     <input
                       id="scan-scanmo-id"
                       className="input"

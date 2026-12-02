@@ -1,14 +1,17 @@
 import {
-  Camera,
   CheckCircle2,
-  ClipboardList,
-  FolderOpen,
+  FileText,
+  GraduationCap,
   HelpCircle,
-  Home,
-  Info,
+  LayoutGrid,
   LogOut,
-  Printer,
+  Mail,
+  MessageCircle,
   ScanLine,
+  Settings,
+  TrendingUp,
+  User,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { NavTab, QuestionCount } from '../types';
@@ -27,21 +30,9 @@ interface HeaderNavProps {
   onLogout: () => void;
 }
 
-function getInitials(name: string, email: string): string {
-  const parts = name.trim().split(/[\s,]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  if (parts.length === 1 && parts[0].length >= 2) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  return (email.slice(0, 2) || 'SM').toUpperCase();
-}
-
 export function HeaderNav({
   activeTab,
   onSelectTab,
-  onOpenCameraScan,
   questionCount,
   keyReadyCount,
   studentsCount,
@@ -51,8 +42,19 @@ export function HeaderNav({
   onLogout,
 }: HeaderNavProps) {
   const isKeyReady = keyReadyCount === questionCount;
-  const initials = getInitials(currentUserName, currentUserEmail);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const mobileTitle =
+    activeTab === 'classes' || activeTab === 'students'
+      ? 'Classes'
+      : activeTab === 'reports'
+        ? 'Reports'
+        : activeTab === 'sheets'
+          ? 'Answer Sheets'
+          : activeTab === 'account'
+            ? 'Account'
+            : 'KeyPop';
 
   return (
     <>
@@ -65,12 +67,12 @@ export function HeaderNav({
               type="button"
               className="web-brand-btn"
               onClick={() => onSelectTab('home')}
-              title="ScanMO Home"
+              title="KeyPop Home"
             >
               <div className="web-brand-badge" aria-hidden="true">
                 <ScanLine size={22} />
               </div>
-              <span className="web-brand-wordmark">SCANMO</span>
+              <span className="web-brand-wordmark">KEYPOP</span>
             </button>
 
             <div className="web-user-meta">
@@ -167,117 +169,175 @@ export function HeaderNav({
         </nav>
       </header>
 
-      {/* ── MOBILE HEADER (<= 768px) ── */}
-      <header className="app-header mobile-only-header no-print">
-        <div className="app-header-inner">
+      {/* ── MOBILE QUIZNAP-STYLE HEADER (<= 768px) ── */}
+      <header className="kp-mobile-header no-print">
+        <div className="kp-mobile-header-inner">
           <button
             type="button"
-            className="brand brand-btn"
+            className="kp-mobile-brand"
             onClick={() => onSelectTab('home')}
-            title="Go to Home"
+            title="KeyPop Home"
           >
-            <div className="brand-icon" aria-hidden="true">
+            <div className="kp-mobile-logo" aria-hidden="true">
               <ScanLine size={20} />
             </div>
-            <div style={{ textAlign: 'left' }}>
-              <span className="brand-title">ScanMO</span>
-              <span className="brand-sub">{currentUserEmail}</span>
-            </div>
+            <span className="kp-mobile-title">{mobileTitle}</span>
           </button>
 
-          <div className="header-status">
-            <button
-              type="button"
-              className="btn-icon-logout"
-              onClick={() => setHelpOpen(true)}
-              title="Teacher Guide & Install App"
-              aria-label="Help & Install App"
-            >
-              <HelpCircle size={16} />
-            </button>
-
-            <button
-              type="button"
-              className={`btn-icon-logout mobile-about-btn ${activeTab === 'about' ? 'active' : ''}`}
-              onClick={() => onSelectTab('about')}
-              title="About ScanMO & Developer"
-              aria-label="About ScanMO"
-            >
-              <Info size={16} />
-            </button>
-
-            <button
-              type="button"
-              className={`avatar-circle-btn ${activeTab === 'account' ? 'active' : ''}`}
-              onClick={() => onSelectTab('account')}
-              title={`My Account (${currentUserName})`}
-            >
-              {initials}
-            </button>
-
-            <button
-              type="button"
-              className="btn-icon-logout"
-              onClick={onLogout}
-              title="Logout"
-              aria-label="Logout"
-            >
-              <LogOut size={16} />
-            </button>
-          </div>
+          <button
+            type="button"
+            className="kp-mobile-settings-btn"
+            onClick={() => setSettingsOpen(true)}
+            title="Settings"
+            aria-label="Open Settings"
+          >
+            <Settings size={19} />
+          </button>
         </div>
       </header>
 
-      {/* ── MOBILE BOTTOM NAVIGATION WITH FLOATING CAMERA CHECK FAB (<= 768px) ── */}
-      <nav className="mobile-bottom-nav no-print" aria-label="Mobile Navigation">
+      {/* ── MOBILE 3-TAB BOTTOM NAVIGATION (<= 768px) ── */}
+      <nav className="kp-mobile-bottom-nav no-print" aria-label="Mobile Navigation">
         <button
           type="button"
-          className={`mobile-nav-item ${activeTab === 'home' ? 'active' : ''}`}
+          className={`kp-nav-tab ${activeTab === 'home' || activeTab === 'quizzes' ? 'active' : ''}`}
           onClick={() => onSelectTab('home')}
         >
-          <Home size={20} />
-          <span>Home</span>
+          <LayoutGrid size={21} />
+          <span>Exams</span>
         </button>
 
         <button
           type="button"
-          className={`mobile-nav-item ${activeTab === 'quizzes' ? 'active' : ''}`}
-          onClick={() => onSelectTab('quizzes')}
-        >
-          <ClipboardList size={20} />
-          <span>Tests</span>
-        </button>
-
-        <div className="mobile-nav-center-slot">
-          <button
-            type="button"
-            className="mobile-camera-fab"
-            onClick={onOpenCameraScan}
-            aria-label="Camera Check"
-          >
-            <Camera size={24} />
-          </button>
-          <span className="mobile-camera-label">Check</span>
-        </div>
-
-        <button
-          type="button"
-          className={`mobile-nav-item ${activeTab === 'classes' ? 'active' : ''}`}
+          className={`kp-nav-tab ${activeTab === 'classes' || activeTab === 'students' ? 'active' : ''}`}
           onClick={() => onSelectTab('classes')}
         >
-          <FolderOpen size={20} />
+          <GraduationCap size={22} />
           <span>Classes</span>
         </button>
 
         <button
           type="button"
-          className={`mobile-nav-item ${activeTab === 'sheets' ? 'active' : ''}`}
-          onClick={() => onSelectTab('sheets')}
+          className={`kp-nav-tab ${activeTab === 'reports' ? 'active' : ''}`}
+          onClick={() => onSelectTab('reports')}
         >
-          <Printer size={20} />
-          <span>Sheets</span>
+          <TrendingUp size={21} />
+          <span>Reports</span>
         </button>
       </nav>
+
+      {/* ── MOBILE SETTINGS BOTTOM SHEET ── */}
+      {settingsOpen && (
+        <div
+          className="kp-sheet-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Settings"
+          onClick={() => setSettingsOpen(false)}
+        >
+          <div className="kp-settings-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="kp-settings-header">
+              <button
+                type="button"
+                className="kp-sheet-close"
+                onClick={() => setSettingsOpen(false)}
+                aria-label="Close Settings"
+              >
+                <X size={20} />
+              </button>
+              <h3>Settings</h3>
+              <span style={{ width: 32 }} />
+            </div>
+
+            <div className="kp-settings-list">
+              <button
+                type="button"
+                className="kp-settings-row"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  onSelectTab('account');
+                }}
+              >
+                <div>
+                  <strong>My Account &amp; License</strong>
+                  <span>{currentUserName || currentUserEmail}</span>
+                </div>
+                <User size={19} />
+              </button>
+
+              <button
+                type="button"
+                className="kp-settings-row"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  onSelectTab('sheets');
+                }}
+              >
+                <div>
+                  <strong>Answer Sheets</strong>
+                  <span>Download 4-up A4 PDF, PNG, or JPEG</span>
+                </div>
+                <FileText size={19} />
+              </button>
+
+              <button
+                type="button"
+                className="kp-settings-row"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  setHelpOpen(true);
+                }}
+              >
+                <div>
+                  <strong>Help &amp; Install App</strong>
+                  <span>Offline scanning &amp; quick guide</span>
+                </div>
+                <HelpCircle size={19} />
+              </button>
+
+              <button
+                type="button"
+                className="kp-settings-row kp-settings-danger"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  onLogout();
+                }}
+              >
+                <div>
+                  <strong>Sign Out</strong>
+                  <span>{currentUserEmail}</span>
+                </div>
+                <LogOut size={19} />
+              </button>
+            </div>
+
+            <div className="kp-settings-footer">
+              <p className="kp-made-with">
+                Made with <span aria-label="love">❤️</span> by <strong>Sir Randy</strong>
+              </p>
+              <div className="kp-contact-links">
+                <a
+                  href="mailto:teachertechsolution@gmail.com"
+                  className="kp-contact-link"
+                >
+                  <Mail size={14} />
+                  <span>teachertechsolution@gmail.com</span>
+                </a>
+                <a
+                  href="https://messenger.com/t/ramdy0922"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="kp-contact-link"
+                >
+                  <MessageCircle size={14} />
+                  <span>Messenger</span>
+                </a>
+              </div>
+              <p className="kp-version-tag">Version 1.5.0</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </>

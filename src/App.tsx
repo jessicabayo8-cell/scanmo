@@ -7,6 +7,7 @@ import { FullScreenScanner } from './components/FullScreenScanner';
 import { HeaderNav } from './components/HeaderNav';
 import { HomeDashboard } from './components/HomeDashboard';
 import { LoginPage, PublicUser } from './components/LoginPage';
+import { MobileReportsView } from './components/MobileReportsView';
 import { MyAccount } from './components/MyAccount';
 import { NewQuizModal, QuizList } from './components/QuizList';
 import { QuizMenu } from './components/QuizMenu';
@@ -543,16 +544,67 @@ export function App() {
       <main className="app-main">
         {/* ── HOME DASHBOARD ── */}
         {effectiveTab === 'home' && (
-          <HomeDashboard
-            papersChecked={results.length}
-            quizzesCount={visibleQuizzes.length}
-            studentsCount={students.length}
-            needsReviewCount={results.filter((r) => r.status === 'Needs Review').length}
-            currentUserName={currentUser.fullName}
-            currentUserEmail={currentUser.email}
-            onSelectTab={(tab) => { setActiveTab(tab); setSelectedQuiz(null); }}
-            onOpenCameraScan={openNavCameraScanner}
-          />
+          <>
+            <HomeDashboard
+              papersChecked={results.length}
+              quizzesCount={visibleQuizzes.length}
+              classesCount={
+                new Set(
+                  students
+                    .map((s) => (s.quizClass || `${s.gradeLevel} - ${s.section}`).trim())
+                    .filter(Boolean)
+                ).size
+              }
+              studentsCount={students.length}
+              needsReviewCount={results.filter((r) => r.status === 'Needs Review').length}
+              quizzes={visibleQuizzes}
+              currentUserName={currentUser.fullName}
+              currentUserEmail={currentUser.email}
+              onSelectTab={(tab) => { setActiveTab(tab); setSelectedQuiz(null); }}
+              onOpenCameraScan={openNavCameraScanner}
+              onScanQuiz={(quizId) => {
+                if (isLicenseExpired) {
+                  setActiveTab('account');
+                  return;
+                }
+                const target = visibleQuizzes.find((q) => q.id === quizId);
+                if (target) {
+                  setGlobalScanQuiz(target);
+                  setGlobalScanOpen(true);
+                }
+              }}
+              onDownloadQuizSheet={(quizId) => {
+                const target = visibleQuizzes.find((q) => q.id === quizId);
+                if (target) {
+                  handleChangeSheetMeta({
+                    ...sheetMeta,
+                    testTitle: target.name,
+                    questionCount: target.questionCount,
+                    includeOptionE: Boolean(target.includeOptionE),
+                    subject: target.subject ?? sheetMeta.subject,
+                  });
+                }
+                setActiveTab('sheets');
+                setSelectedQuiz(null);
+              }}
+              onEditQuizKey={(quizId) => {
+                const target = visibleQuizzes.find((q) => q.id === quizId);
+                if (target) {
+                  setSelectedQuiz(target);
+                  setActiveTab('quizzes');
+                }
+              }}
+              onDeleteQuiz={handleDeleteQuiz}
+              onCreateQuiz={() => setShowNewQuizModal(true)}
+            />
+            {showNewQuizModal && (
+              <NewQuizModal
+                currentUser={currentUser}
+                onClose={() => setShowNewQuizModal(false)}
+                onCreate={handleCreateQuiz}
+              />
+            )}
+          </>
         )}
 
         {/* ── QUIZZES TAB ── */}
@@ -619,6 +671,20 @@ export function App() {
           <AnswerSheetGenerator metadata={sheetMeta} onChangeMetadata={handleChangeSheetMeta} />
         )}
 
+        {/* ── MOBILE REPORTS TAB ── */}
+        {effectiveTab === 'reports' && (
+          <MobileReportsView
+            results={results}
+            onOpenQuizResults={(testTitle) => {
+              const found = visibleQuizzes.find((q) => q.name === testTitle);
+              if (found) {
+                setSelectedQuiz(found);
+              }
+              setActiveTab('quizzes');
+            }}
+          />
+        )}
+
         {/* ── ACCOUNT TAB ── */}
         {effectiveTab === 'account' && (
           <MyAccount
@@ -629,8 +695,12 @@ export function App() {
           />
         )}
 
-        {/* ── ABOUT TAB ── */}
-        {effectiveTab === 'about' && <AboutPage />}
+        {/* ── ABOUT TAB (Desktop / Laptop only) ── */}
+        {effectiveTab === 'about' && (
+          <div className="desktop-only-about">
+            <AboutPage />
+          </div>
+        )}
       </main>
     </div>
   );

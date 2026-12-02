@@ -331,7 +331,7 @@ export function StudentRoster({ students, onChangeStudents }: StudentRosterProps
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'scanmo-students-template.csv';
+    link.download = 'keypop-students-template.csv';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -356,7 +356,7 @@ export function StudentRoster({ students, onChangeStudents }: StudentRosterProps
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'scanmo-students-roster.csv';
+    link.download = 'keypop-students-roster.csv';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -401,7 +401,7 @@ export function StudentRoster({ students, onChangeStudents }: StudentRosterProps
         <div>
           <h1 className="section-title">Students &amp; Roster Upload</h1>
           <p className="section-desc">
-            Upload your class roster (StudentID / ScanMO ID, LRN, FirstName, LastName, Grade Level,
+            Upload your class roster (StudentID / KeyPop ID, LRN, FirstName, LastName, Grade Level,
             Section). Scanned papers match by 5-digit StudentID and route straight to their Class.
           </p>
         </div>
@@ -459,7 +459,7 @@ export function StudentRoster({ students, onChangeStudents }: StudentRosterProps
           <h2 className="card-title">Add Student</h2>
           <form onSubmit={handleAddStudent}>
             <div className="field">
-              <label htmlFor="stu-scanmo-id">StudentID / ScanMO ID (5-Digit)</label>
+              <label htmlFor="stu-scanmo-id">StudentID / KeyPop ID (5-Digit)</label>
               <input
                 id="stu-scanmo-id"
                 className="input"

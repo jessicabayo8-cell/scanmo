@@ -241,7 +241,7 @@ export function MyAccount({
         await loadAccounts();
       }
     } catch {
-      setRedeemError('Cannot reach ScanMO server. Please try again.');
+      setRedeemError('Cannot reach KeyPop server. Please try again.');
     } finally {
       setRedeeming(false);
     }
@@ -338,7 +338,7 @@ export function MyAccount({
         <div>
           <h1 className="section-title">My Account</h1>
           <p className="section-desc">
-            Manage your ScanMO teacher session{isAdmin ? ' and assigned login accounts' : ''}.
+            Manage your KeyPop teacher session{isAdmin ? ' and assigned login accounts' : ''}.
           </p>
         </div>
         <button type="button" className="btn btn-secondary" onClick={onLogout}>
@@ -360,7 +360,7 @@ export function MyAccount({
           <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <span>
             <strong>Your 7-day trial or license has expired.</strong> Please redeem a License Code
-            below or contact the ScanMO Admin via Facebook Messenger or Gmail to continue using the
+            below or contact the KeyPop Admin via Facebook Messenger or Gmail to continue using the
             system.
           </span>
         </div>
@@ -384,7 +384,7 @@ export function MyAccount({
             </div>
             <div className="account-info-row">
               <span>School</span>
-              <strong>{currentUser.schoolName || (isAdmin ? 'ScanMO Admin' : '—')}</strong>
+              <strong>{currentUser.schoolName || (isAdmin ? 'KeyPop Admin' : '—')}</strong>
             </div>
             <div className="account-info-row">
               <span>Department</span>
@@ -411,7 +411,7 @@ export function MyAccount({
             onClick={onLogout}
           >
             <LogOut size={15} />
-            <span>Logout of ScanMO</span>
+            <span>Logout of KeyPop</span>
           </button>
         </div>
 
@@ -425,7 +425,7 @@ export function MyAccount({
             <span className="badge badge-blue">Single-Use</span>
           </h2>
           <p style={{ margin: '0 0 0.9rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-            If your ScanMO Administrator gave you a license code (starts with{' '}
+            If your KeyPop Administrator gave you a license code (starts with{' '}
             <strong>SM-</strong>), enter it below to activate your account plan. Each code can
             only be redeemed once.
           </p>
@@ -471,7 +471,7 @@ export function MyAccount({
               Need a License Code? Contact Admin Directly
             </div>
             <p style={{ margin: '0 0 0.75rem', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-              Message the ScanMO Administrator to request a 1-Month, 3-Month, 1-Year, or Lifetime
+              Message the KeyPop Administrator to request a 1-Month, 3-Month, 1-Year, or Lifetime
               activation code:
             </p>
             <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
@@ -486,7 +486,7 @@ export function MyAccount({
                 <span>Message on Messenger</span>
               </a>
               <a
-                href={`mailto:${ADMIN_EMAIL}?subject=ScanMO%20License%20Code%20Request`}
+                href={`mailto:${ADMIN_EMAIL}?subject=KeyPop%20License%20Code%20Request`}
                 className="btn btn-secondary btn-sm"
                 style={{ textDecoration: 'none' }}
               >
@@ -683,7 +683,7 @@ export function MyAccount({
             </h2>
 
             <p style={{ margin: '0 0 0.9rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-              Accounts created here are saved to the shared ScanMO server database and work on
+              Accounts created here are saved to the shared KeyPop server database and work on
               every device (PC &amp; mobile).
             </p>
 

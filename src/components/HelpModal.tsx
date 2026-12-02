@@ -64,7 +64,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
         <div className="modal-header">
           <h2 id="help-modal-title" className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <HelpCircle size={20} color="#1d4ed8" />
-            <span>ScanMO Quick Teacher Guide</span>
+            <span>KeyPop Quick Teacher Guide</span>
           </h2>
           <button type="button" className="modal-close-btn" onClick={onClose} aria-label="Close">
             <X size={18} />
@@ -89,10 +89,10 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, minWidth: 210 }}>
               <Smartphone size={22} color="#93c5fd" />
               <div>
-                <div style={{ fontWeight: 800, fontSize: '0.96rem' }}>Install ScanMO App</div>
+                <div style={{ fontWeight: 800, fontSize: '0.96rem' }}>Install KeyPop App</div>
                 <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.82)' }}>
                   {installed
-                    ? 'ScanMO is installed on this device!'
+                    ? 'KeyPop is installed on this device!'
                     : isIos
                       ? 'On iPhone/iPad: tap Share (↑) in Safari → Add to Home Screen.'
                       : 'Install on Android, iOS, or Laptop for full-screen access.'}
@@ -147,7 +147,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
               <div>
                 <strong>3. Import &amp; Export CSV</strong>
                 <p>
-                  Import your student roster with 5-digit ScanMO IDs in <strong>Students</strong>,
+                  Import your student roster with 5-digit KeyPop IDs in <strong>Students</strong>,
                   then export graded scores and item analysis in <strong>Quizzes</strong> or{' '}
                   <strong>Classes</strong>.
                 </p>

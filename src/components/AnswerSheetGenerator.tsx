@@ -1,10 +1,11 @@
-import { Download, Plus, Printer, Trash2 } from 'lucide-react';
+import { Download, FileText, Plus, Printer, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import {
   createAllTrueFalsePreset,
   createMixedSectionPreset,
 } from '../config/testSections';
 import { embedDpiMetadata } from '../utils/imageDpi';
+import { buildSinglePageA4PdfBlob } from '../utils/pdfExport';
 import {
   FIDUCIAL_CORE_SIZE,
   FIDUCIAL_OUTER_SIZE,
@@ -67,55 +68,58 @@ export function AnswerSheetGenerator({
   const formMarkers = getFormTypeMarkers(metadata.questionCount);
   const [bitA, bitB] = getFormCodeBits(metadata.questionCount);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [downloadingFmt, setDownloadingFmt] = useState<'png' | 'jpeg' | null>(null);
+  const [downloadingFmt, setDownloadingFmt] = useState<'png' | 'jpeg' | 'pdf' | null>(null);
 
   const handlePrint = () => {
     window.print();
   };
 
+  /** Rasterize current SVG sheet to an offscreen canvas at Super HD width */
+  const rasterizeSheetCanvas = async (exportW: number): Promise<HTMLCanvasElement | null> => {
+    const svgEl = svgRef.current;
+    if (!svgEl) return null;
+
+    const exportH = Math.round((exportW * layout.sheetHeight) / SHEET_WIDTH);
+    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', String(exportW));
+    clone.setAttribute('height', String(exportH));
+
+    const svgXml = new XMLSerializer().serializeToString(clone);
+    const svgBlob = new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' });
+    const svgUrl = URL.createObjectURL(svgBlob);
+
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Failed to rasterize answer sheet.'));
+      image.src = svgUrl;
+    });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = exportW;
+    canvas.height = exportH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      URL.revokeObjectURL(svgUrl);
+      return null;
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, exportW, exportH);
+    ctx.drawImage(img, 0, 0, exportW, exportH);
+    URL.revokeObjectURL(svgUrl);
+    return canvas;
+  };
+
   /**
-   * Renders the answer sheet SVG at true 4R 300 DPI (1200×1800 px)
-   * and embeds DPI metadata so it prints at exact 4" × 6".
+   * Downloads a single-up Super HD PNG or JPEG (2400px wide, 300 DPI metadata).
    */
   const handleDownloadImage = async (format: 'png' | 'jpeg') => {
-    const svgEl = svgRef.current;
-    if (!svgEl) return;
-
     setDownloadingFmt(format);
     try {
-      // HD export (1800px wide, proportional height) for crisp printing & photocopying
-      const exportW = 1800;
-      const exportH = Math.round((exportW * layout.sheetHeight) / SHEET_WIDTH);
-
-      const clone = svgEl.cloneNode(true) as SVGSVGElement;
-      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-      clone.setAttribute('width', String(exportW));
-      clone.setAttribute('height', String(exportH));
-
-      const svgXml = new XMLSerializer().serializeToString(clone);
-      const svgBlob = new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' });
-      const svgUrl = URL.createObjectURL(svgBlob);
-
-      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-        const image = new Image();
-        image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error('Failed to rasterize answer sheet.'));
-        image.src = svgUrl;
-      });
-
-      const canvas = document.createElement('canvas');
-      canvas.width = exportW;
-      canvas.height = exportH;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        URL.revokeObjectURL(svgUrl);
-        return;
-      }
-
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, exportW, exportH);
-      ctx.drawImage(img, 0, 0, exportW, exportH);
-      URL.revokeObjectURL(svgUrl);
+      const canvas = await rasterizeSheetCanvas(2400);
+      if (!canvas) return;
 
       const mime = format === 'png' ? 'image/png' : 'image/jpeg';
       const rawBlob = await new Promise<Blob | null>((resolve) =>
@@ -124,14 +128,84 @@ export function AnswerSheetGenerator({
       if (!rawBlob) return;
 
       const blob = await embedDpiMetadata(rawBlob, format, 300);
-
       const outUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      const safeTitle = (metadata.testTitle || 'scanmo-sheet')
+      const safeTitle = (metadata.testTitle || 'keypop-sheet')
         .trim()
         .replace(/[^a-zA-Z0-9._-]+/g, '-');
       link.href = outUrl;
-      link.download = `${safeTitle}-${metadata.questionCount}Q-${includeE ? 'AE' : 'AD'}-4R.${format === 'jpeg' ? 'jpg' : 'png'}`;
+      link.download = `${safeTitle}-${metadata.questionCount}Q-${includeE ? 'AE' : 'AD'}-HD.${format === 'jpeg' ? 'jpg' : 'png'}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(outUrl);
+    } finally {
+      setDownloadingFmt(null);
+    }
+  };
+
+  /**
+   * Downloads a 4-Up A4 PDF (4 answer sheets arranged in a 2x2 grid on A4 bond paper
+   * with dashed cut-guide lines, rendered at 300 DPI Super HD: 2480 x 3508 px).
+   */
+  const handleDownload4UpPdf = async () => {
+    setDownloadingFmt('pdf');
+    try {
+      const sheetCanvas = await rasterizeSheetCanvas(1800);
+      if (!sheetCanvas) return;
+
+      const a4W = 2480; // 210mm @ 300 DPI
+      const a4H = 3508; // 297mm @ 300 DPI
+      const a4Canvas = document.createElement('canvas');
+      a4Canvas.width = a4W;
+      a4Canvas.height = a4H;
+      const ctx = a4Canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, a4W, a4H);
+
+      const cellW = a4W / 2;
+      const cellH = a4H / 2;
+      const padX = 48;
+      const padY = 56;
+      const maxW = cellW - padX * 2;
+      const maxH = cellH - padY * 2;
+
+      const scale = Math.min(maxW / sheetCanvas.width, maxH / sheetCanvas.height);
+      const drawW = sheetCanvas.width * scale;
+      const drawH = sheetCanvas.height * scale;
+
+      for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < 2; col++) {
+          const x = col * cellW + (cellW - drawW) / 2;
+          const y = row * cellH + (cellH - drawH) / 2;
+          ctx.drawImage(sheetCanvas, x, y, drawW, drawH);
+        }
+      }
+
+      // Dashed cut-guide lines between the 4 sheets
+      ctx.save();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([18, 14]);
+      ctx.beginPath();
+      ctx.moveTo(cellW, 24);
+      ctx.lineTo(cellW, a4H - 24);
+      ctx.moveTo(24, cellH);
+      ctx.lineTo(a4W - 24, cellH);
+      ctx.stroke();
+      ctx.restore();
+
+      const jpegDataUrl = a4Canvas.toDataURL('image/jpeg', 0.94);
+      const pdfBlob = buildSinglePageA4PdfBlob(jpegDataUrl, a4W, a4H);
+      const outUrl = URL.createObjectURL(pdfBlob);
+      const link = document.createElement('a');
+      const safeTitle = (metadata.testTitle || 'keypop-sheet')
+        .trim()
+        .replace(/[^a-zA-Z0-9._-]+/g, '-');
+      link.href = outUrl;
+      link.download = `${safeTitle}-${metadata.questionCount}Q-4up-A4.pdf`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -197,45 +271,32 @@ export function AnswerSheetGenerator({
   // ── SVG rendering helpers ──────────────────────────────────────────
 
   /**
-   * 20Q/25Q Header matching the clean sample layout:
-   *   Centered ScanMO brand + Test Title above a rounded box:
-   *   Row1: NAME
-   *   Row2: GRADE & SECTION | SUBJECT | SCORE
+   * 20Q/25Q Header matching KeyPop layout:
+   *   Row1: Name: | Grade:
+   *   Row2: Subject: | Exam: | Score:
    */
   const render20QHeader = () => {
-    const hx = 112, hy = 100, hw = 776, hh = 116, hrx = 14;
-    const row1H = 54;
+    const hx = 112, hy = 92, hw = 776, hh = 122, hrx = 12;
+    const row1H = 56;
     const divY = hy + row1H;
-    const gradeRightX = hx + 424;
-    const subjRightX = hx + 634;
+    const nameRightX = hx + 500;
+    const subjRightX = hx + 275;
+    const examRightX = hx + 625;
 
     return (
       <g>
-        {/* Top centered ScanMO branding */}
+        {/* Top centered KeyPop branding */}
         <text
           x={SHEET_WIDTH / 2}
-          y={48}
+          y={46}
           textAnchor="middle"
-          fill="#1e3a8a"
-          fontSize={26}
+          fill="#15803d"
+          fontSize={28}
           fontWeight={900}
           fontFamily="Arial Black, Arial, sans-serif"
           letterSpacing={-0.5}
         >
-          ScanMO
-        </text>
-
-        {/* Bold Test Title */}
-        <text
-          x={SHEET_WIDTH / 2}
-          y={84}
-          textAnchor="middle"
-          fill="#0f172a"
-          fontSize={22}
-          fontWeight={900}
-          fontFamily="Arial, sans-serif"
-        >
-          {(metadata.testTitle || 'ASSESSMENT ANSWER SHEET').toUpperCase()}
+          KeyPop
         </text>
 
         {/* Outer rounded info box */}
@@ -250,26 +311,37 @@ export function AnswerSheetGenerator({
           strokeWidth={2.2}
         />
         <line x1={hx} y1={divY} x2={hx + hw} y2={divY} stroke="#1e293b" strokeWidth={1.6} />
-        <line x1={gradeRightX} y1={divY} x2={gradeRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
+        <line x1={nameRightX} y1={hy} x2={nameRightX} y2={divY} stroke="#1e293b" strokeWidth={1.6} />
         <line x1={subjRightX} y1={divY} x2={subjRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
+        <line x1={examRightX} y1={divY} x2={examRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
 
-        {/* Labels */}
-        <text x={hx + 14} y={hy + 21} fill="#0f172a" fontSize={13} fontWeight={800} fontFamily="Arial, sans-serif">
-          NAME
+        {/* Row 1: Name: | Grade: */}
+        <text x={hx + 14} y={hy + 22} fill="#0f172a" fontSize={14} fontWeight={800} fontFamily="Arial, sans-serif">
+          Name:
         </text>
-        <text x={hx + 14} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
-          GRADE &amp; SECTION
+        <text x={nameRightX + 12} y={hy + 22} fill="#0f172a" fontSize={14} fontWeight={800} fontFamily="Arial, sans-serif">
+          Grade:
         </text>
-        <text x={gradeRightX + 12} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
-          SUBJECT
+
+        {/* Row 2: Subject: | Exam: | Score: */}
+        <text x={hx + 14} y={divY + 21} fill="#0f172a" fontSize={13.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          Subject:
         </text>
         {metadata.subject && (
-          <text x={gradeRightX + 12} y={divY + 46} fill="#334155" fontSize={14.5} fontWeight={700} fontFamily="Arial, sans-serif">
+          <text x={hx + 14} y={divY + 47} fill="#334155" fontSize={14.5} fontWeight={700} fontFamily="Arial, sans-serif">
             {metadata.subject}
           </text>
         )}
-        <text x={subjRightX + 12} y={divY + 20} fill="#0f172a" fontSize={12.5} fontWeight={800} fontFamily="Arial, sans-serif">
-          SCORE
+        <text x={subjRightX + 12} y={divY + 21} fill="#0f172a" fontSize={13.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          Exam:
+        </text>
+        {metadata.testTitle && (
+          <text x={subjRightX + 12} y={divY + 47} fill="#0f172a" fontSize={14.5} fontWeight={700} fontFamily="Arial, sans-serif">
+            {metadata.testTitle}
+          </text>
+        )}
+        <text x={examRightX + 12} y={divY + 21} fill="#0f172a" fontSize={13.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          Score:
         </text>
 
         {/* Small solid edge alignment boxes matching sample sheet */}
@@ -282,63 +354,61 @@ export function AnswerSheetGenerator({
   };
 
   /**
-   * 50Q header: ScanMO brand + Test Title above + NAME / GRADE & SECTION / SUBJECT / SCORE box,
-   * fitting inside y=24..178 so the 50Q ID grid and 3x2 bubble layout stay clean and non-overlapping.
+   * 50Q header: KeyPop brand + Name / Grade / Subject / Exam / Score box,
+   * fitting inside y=24..178 so the 50Q ID grid and 3x2 bubble layout stay clean.
    */
   const render50QHeader = () => {
-    const hx = 108, hy = 72, hw = 784, hh = 106, hrx = 14;
-    const divY = hy + 50;
-    const gradeRightX = hx + 416;
-    const subjRightX = hx + 634;
+    const hx = 108, hy = 66, hw = 784, hh = 112, hrx = 12;
+    const divY = hy + 52;
+    const nameRightX = hx + 506;
+    const subjRightX = hx + 278;
+    const examRightX = hx + 630;
 
     return (
       <g>
         <text
           x={SHEET_WIDTH / 2}
-          y={34}
+          y={42}
           textAnchor="middle"
-          fill="#1e3a8a"
-          fontSize={22}
+          fill="#15803d"
+          fontSize={24}
           fontWeight={900}
           fontFamily="Arial Black, Arial, sans-serif"
-          letterSpacing={0.8}
+          letterSpacing={0.5}
         >
-          ScanMO
+          KeyPop
         </text>
-        {metadata.testTitle && (
-          <text
-            x={SHEET_WIDTH / 2}
-            y={59}
-            textAnchor="middle"
-            fill="#0f172a"
-            fontSize={20}
-            fontWeight={900}
-            fontFamily="Arial, sans-serif"
-          >
-            {metadata.testTitle.toUpperCase()}
-          </text>
-        )}
         <rect x={hx} y={hy} width={hw} height={hh} rx={hrx} fill="#ffffff" stroke="#1e293b" strokeWidth={2.4} />
         <line x1={hx} y1={divY} x2={hx + hw} y2={divY} stroke="#1e293b" strokeWidth={1.6} />
-        <line x1={gradeRightX} y1={divY} x2={gradeRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
+        <line x1={nameRightX} y1={hy} x2={nameRightX} y2={divY} stroke="#1e293b" strokeWidth={1.6} />
         <line x1={subjRightX} y1={divY} x2={subjRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
+        <line x1={examRightX} y1={divY} x2={examRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
 
-        <text x={hx + 14} y={hy + 22} fill="#0f172a" fontSize={15.5} fontWeight={800} fontFamily="Arial, sans-serif">
-          NAME
+        <text x={hx + 14} y={hy + 22} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
+          Name:
         </text>
-        <text x={hx + 14} y={divY + 21} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
-          GRADE &amp; SECTION
+        <text x={nameRightX + 12} y={hy + 22} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
+          Grade:
         </text>
-        <text x={gradeRightX + 12} y={divY + 21} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
-          SUBJECT
+
+        <text x={hx + 14} y={divY + 21} fill="#0f172a" fontSize={14.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          Subject:
         </text>
         {metadata.subject && (
-          <text x={gradeRightX + 12} y={divY + 46} fill="#334155" fontSize={16} fontWeight={700} fontFamily="Arial, sans-serif">
+          <text x={hx + 14} y={divY + 47} fill="#334155" fontSize={15.5} fontWeight={700} fontFamily="Arial, sans-serif">
             {metadata.subject}
           </text>
         )}
-        <text x={subjRightX + 12} y={divY + 21} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
-          SCORE
+        <text x={subjRightX + 12} y={divY + 21} fill="#0f172a" fontSize={14.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          Exam:
+        </text>
+        {metadata.testTitle && (
+          <text x={subjRightX + 12} y={divY + 47} fill="#0f172a" fontSize={15.5} fontWeight={700} fontFamily="Arial, sans-serif">
+            {metadata.testTitle}
+          </text>
+        )}
+        <text x={examRightX + 12} y={divY + 21} fill="#0f172a" fontSize={14.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          Score:
         </text>
       </g>
     );
@@ -522,7 +592,7 @@ export function AnswerSheetGenerator({
           fontWeight={700}
           fontFamily="Arial, sans-serif"
         >
-          Student ScanMO ID
+          KeyPop ID
         </text>
 
         {/* Outer light border around ID grid like ZipGrade */}
@@ -690,24 +760,24 @@ export function AnswerSheetGenerator({
           </text>
         ) : (
           <>
-            {/* "Get this form at ScanMO" branding */}
+            {/* "Get this form at KeyPop" branding */}
             <text x={114} y={baseY - 14} fill="#334155" fontSize={14} fontWeight={600} fontFamily="Arial, sans-serif">Get this form</text>
             <text x={114} y={baseY + 4} fill="#334155" fontSize={14} fontWeight={600} fontFamily="Arial, sans-serif">and more at:</text>
             <text
               x={330}
               y={baseY + 6}
               textAnchor="middle"
-              fill="#0f172a"
+              fill="#15803d"
               fontSize={38}
               fontWeight={900}
               fontFamily="Arial Black, Arial, sans-serif"
               letterSpacing={-0.6}
             >
-              ScanMO
+              KeyPop
             </text>
 
             {/* Copyright note */}
-            <text x={456} y={baseY - 12} fill="#334155" fontSize={12.5} fontWeight={600} fontFamily="Arial, sans-serif">© ScanMO {new Date().getFullYear()}</text>
+            <text x={456} y={baseY - 12} fill="#334155" fontSize={12.5} fontWeight={600} fontFamily="Arial, sans-serif">© KeyPop {new Date().getFullYear()}</text>
             <text x={456} y={baseY + 5} fill="#334155" fontSize={12.5} fontWeight={600} fontFamily="Arial, sans-serif">Free to print &amp; use.</text>
           </>
         )}
@@ -770,23 +840,34 @@ export function AnswerSheetGenerator({
     <section>
       <div className="section-header no-print">
         <div>
-          <h1 className="section-title">Printable 4R Answer Sheet Generator</h1>
+          <h1 className="section-title">KeyPop Answer Sheet Generator</h1>
           <p className="section-desc">
-            ZipGrade-style compact 4R (4&quot; × 6&quot;) answer sheet — {metadata.questionCount} items,
-            {includeE ? ' A–E (5 choices)' : ' A–D (4 choices)'}.
+            Super HD answer sheets — 4-up A4 PDF with cut guides, or 1-up PNG / JPEG ({metadata.questionCount} items,
+            {includeE ? ' A–E' : ' A–D'}).
           </p>
         </div>
 
         <div className="sheet-download-btns">
           <button
             type="button"
+            className="btn btn-primary"
+            disabled={downloadingFmt !== null}
+            onClick={() => void handleDownload4UpPdf()}
+            title="Download 4-up A4 PDF with dashed cut guides (300 DPI)"
+          >
+            <FileText size={16} />
+            <span>{downloadingFmt === 'pdf' ? 'Building PDF…' : '4-Up A4 PDF'}</span>
+          </button>
+
+          <button
+            type="button"
             className="btn btn-secondary"
             disabled={downloadingFmt !== null}
             onClick={() => void handleDownloadImage('png')}
-            title="Download as high-resolution 4R PNG (1200×1800, 300 DPI)"
+            title="Download single Super HD PNG (2400px, 300 DPI)"
           >
             <Download size={16} />
-            <span>{downloadingFmt === 'png' ? 'Exporting PNG…' : '4R PNG (300 DPI)'}</span>
+            <span>{downloadingFmt === 'png' ? 'Exporting PNG…' : 'HD PNG (1-Up)'}</span>
           </button>
 
           <button
@@ -794,15 +875,15 @@ export function AnswerSheetGenerator({
             className="btn btn-secondary"
             disabled={downloadingFmt !== null}
             onClick={() => void handleDownloadImage('jpeg')}
-            title="Download as high-resolution 4R JPEG (1200×1800, 300 DPI)"
+            title="Download single Super HD JPEG (2400px, 300 DPI)"
           >
             <Download size={16} />
-            <span>{downloadingFmt === 'jpeg' ? 'Exporting JPEG…' : '4R JPEG (300 DPI)'}</span>
+            <span>{downloadingFmt === 'jpeg' ? 'Exporting JPEG…' : 'HD JPEG (1-Up)'}</span>
           </button>
 
-          <button type="button" className="btn btn-primary" onClick={handlePrint}>
+          <button type="button" className="btn btn-secondary" onClick={handlePrint}>
             <Printer size={17} />
-            <span>Print / PDF</span>
+            <span>Print</span>
           </button>
         </div>
       </div>

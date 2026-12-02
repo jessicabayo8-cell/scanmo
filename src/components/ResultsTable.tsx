@@ -58,7 +58,7 @@ export function ResultsTable({
             Quiz Statistics &amp; Graded Papers
           </h2>
           <p className="section-desc">
-            Export in ZipGrade CSV formats (<code>quiz-{quizName || 'ScanMO-Quiz'}-full.csv</code>)
+            Export in ZipGrade CSV formats (<code>quiz-{quizName || 'KeyPop-Quiz'}-full.csv</code>)
             or filter by Class / Section.
           </p>
         </div>

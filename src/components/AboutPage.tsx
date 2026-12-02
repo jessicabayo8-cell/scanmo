@@ -23,14 +23,14 @@ export function AboutPage() {
         <div className="about-hero-content">
           <span className="about-hero-badge">
             <ScanLine size={15} />
-            About ScanMO
+            About KeyPop
           </span>
           <h1 className="about-hero-title">
             Innovation in the Classroom —{' '}
             <span className="about-hero-highlight">Para sa Bata, Para sa Paaralan.</span>
           </h1>
           <p className="about-hero-subtitle">
-            ScanMO was born from a simple vision: to give teachers back their time through
+            KeyPop was born from a simple vision: to give teachers back their time through
             accessible technology, so every learner receives faster feedback, fairer grading,
             and more meaningful guidance.
           </p>
@@ -44,7 +44,7 @@ export function AboutPage() {
             {!imgError ? (
               <img
                 src={DEVELOPER_PHOTO_URL}
-                alt="Randy A. de Guzman — ScanMO Developer"
+                alt="Randy A. de Guzman — KeyPop Developer"
                 className="about-photo-img"
                 onError={() => setImgError(true)}
               />
@@ -56,7 +56,7 @@ export function AboutPage() {
           </div>
           <div className="about-role-pill">
             <Award size={14} />
-            <span>ScanMO Creator &amp; Developer</span>
+            <span>KeyPop Creator &amp; Developer</span>
           </div>
         </div>
 
@@ -77,13 +77,13 @@ export function AboutPage() {
             </p>
             <p>
               Driven by a passion for practical educational innovation, he envisioned and
-              developed <strong>ScanMO</strong> to turn everyday smartphones and laptops into
+              developed <strong>KeyPop</strong> to turn everyday smartphones and laptops into
               fast, accurate Optical Mark Recognition (OMR) scanners. Instead of spending late
               nights manually checking answer sheets, teachers can grade papers in seconds and
               focus on what truly matters: <em>teaching, mentoring, and inspiring students</em>.
             </p>
             <p>
-              Every feature in ScanMO—from flexible 20-, 25-, and 50-item sheets to instant
+              Every feature in KeyPop—from flexible 20-, 25-, and 50-item sheets to instant
               item analysis and class reports—is built with one purpose at heart:{' '}
               <strong>para sa bata at para sa paaralan</strong>.
             </p>
@@ -110,7 +110,7 @@ export function AboutPage() {
           </div>
           <h3>Teacher-Led Innovation</h3>
           <p>
-            Designed inside a real classroom perspective, ScanMO removes repetitive manual
+            Designed inside a real classroom perspective, KeyPop removes repetitive manual
             checking so educators can pour more energy into creative teaching and coaching.
           </p>
         </article>
