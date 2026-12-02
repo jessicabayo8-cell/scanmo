@@ -124,6 +124,13 @@ export function EcrSyncModal({
     } catch {
       // ignore
     }
+    if (teacherId && teacherId !== 'default') {
+      void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ecrSheetUrl: sheetUrl.trim() }),
+      }).catch(() => {});
+    }
 
     setSyncing(true);
     try {
@@ -171,6 +178,13 @@ export function EcrSyncModal({
       localStorage.setItem(storageKey, cleanUrl);
     } catch {
       // ignore
+    }
+    if (teacherId && teacherId !== 'default') {
+      void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ecrScriptUrl: cleanUrl }),
+      }).catch(() => {});
     }
 
     setSyncing(true);

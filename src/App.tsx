@@ -66,6 +66,8 @@ export function App() {
   const [answerKey, setAnswerKey] = useState<AnswerKey>({});
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [results, setResults] = useState<SavedScanResult[]>([]);
+  const [ecrSheetUrl, setEcrSheetUrl] = useState<string>('');
+  const [ecrScriptUrl, setEcrScriptUrl] = useState<string>('');
   const [lockedSessions, setLockedSessions] = useState<LockedStudentSession[]>([]);
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [lockSearch, setLockSearch] = useState('');
@@ -188,8 +190,10 @@ export function App() {
       sheetMeta,
       answerKey,
       quizzes,
+      ecrSheetUrl,
+      ecrScriptUrl,
     });
-  }, [answerKey, currentUser?.id, quizzes, results, sheetMeta, students]);
+  }, [answerKey, currentUser?.id, ecrScriptUrl, ecrSheetUrl, quizzes, results, sheetMeta, students]);
 
   // Load local offline cache immediately, flush pending items, then sync from server
   useEffect(() => {
@@ -198,6 +202,8 @@ export function App() {
       setStudents([]);
       setResults([]);
       setQuizzes([]);
+      setEcrSheetUrl('');
+      setEcrScriptUrl('');
       setPendingCount(0);
       return;
     }
@@ -209,6 +215,8 @@ export function App() {
       setSheetMeta(cached.sheetMeta);
       setAnswerKey(cached.answerKey);
       setQuizzes(cached.quizzes ?? []);
+      setEcrSheetUrl(cached.ecrSheetUrl ?? '');
+      setEcrScriptUrl(cached.ecrScriptUrl ?? '');
       hydratedRef.current = true;
     }
     setPendingCount(loadPendingQueue(currentUser.id).length);
@@ -228,6 +236,8 @@ export function App() {
           sheetMeta: SheetMetadata;
           answerKey: AnswerKey;
           quizzes?: Quiz[];
+          ecrSheetUrl?: string;
+          ecrScriptUrl?: string;
           lockedSessions?: LockedStudentSession[];
         };
         if (cancelled) return;
@@ -237,17 +247,29 @@ export function App() {
 
         // Only overwrite local state if queue is empty (all offline work safely synced)
         if (loadPendingQueue(currentUser.id).length === 0) {
+          const nextSheetUrl = data.ecrSheetUrl ?? '';
+          const nextScriptUrl = data.ecrScriptUrl ?? '';
           setStudents(data.students);
           setResults(data.results);
           setSheetMeta(data.sheetMeta);
           setAnswerKey(data.answerKey);
           setQuizzes(data.quizzes ?? []);
+          setEcrSheetUrl(nextSheetUrl);
+          setEcrScriptUrl(nextScriptUrl);
+          try {
+            localStorage.setItem(`keypop.ecrSheetUrl.${currentUser.id}`, nextSheetUrl);
+            localStorage.setItem(`keypop.ecrUrl.${currentUser.id}`, nextScriptUrl);
+          } catch {
+            // ignore
+          }
           saveCachedWorkspace(currentUser.id, {
             students: data.students,
             results: data.results,
             sheetMeta: data.sheetMeta,
             answerKey: data.answerKey,
             quizzes: data.quizzes ?? [],
+            ecrSheetUrl: nextSheetUrl,
+            ecrScriptUrl: nextScriptUrl,
           });
         }
         hydratedRef.current = true;
@@ -846,6 +868,19 @@ export function App() {
           <MyAccount
             currentUser={currentUser}
             licenseExpired={isLicenseExpired}
+            ecrSheetUrl={ecrSheetUrl}
+            ecrScriptUrl={ecrScriptUrl}
+            onSaveEcrLinks={(next) => {
+              setEcrSheetUrl(next.ecrSheetUrl);
+              setEcrScriptUrl(next.ecrScriptUrl);
+              try {
+                localStorage.setItem(`keypop.ecrSheetUrl.${currentUser.id}`, next.ecrSheetUrl);
+                localStorage.setItem(`keypop.ecrUrl.${currentUser.id}`, next.ecrScriptUrl);
+              } catch {
+                // ignore
+              }
+              void pushSync({ ecrSheetUrl: next.ecrSheetUrl, ecrScriptUrl: next.ecrScriptUrl });
+            }}
             onUserUpdated={(updated) => setCurrentUser(updated)}
             onLogout={() => setCurrentUser(null)}
           />

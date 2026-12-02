@@ -38,6 +38,8 @@ interface UserWorkspaceData {
   };
   answerKey: Record<number, string>;
   quizzes: unknown[];
+  ecrSheetUrl?: string;
+  ecrScriptUrl?: string;
   lockedSessions?: Array<{
     id: string;
     quizId: string;
@@ -438,6 +440,8 @@ export default async function handler(
         sheetMeta: ws.sheetMeta,
         answerKey: ws.answerKey,
         quizzes: ws.quizzes,
+        ecrSheetUrl: ws.ecrSheetUrl ?? '',
+        ecrScriptUrl: ws.ecrScriptUrl ?? '',
         lockedSessions: ws.lockedSessions ?? [],
       });
       return;
@@ -454,6 +458,8 @@ export default async function handler(
       if (body.sheetMeta !== undefined) ws.sheetMeta = body.sheetMeta;
       if (body.answerKey !== undefined) ws.answerKey = body.answerKey;
       if (body.quizzes !== undefined) ws.quizzes = body.quizzes;
+      if (body.ecrSheetUrl !== undefined) ws.ecrSheetUrl = body.ecrSheetUrl;
+      if (body.ecrScriptUrl !== undefined) ws.ecrScriptUrl = body.ecrScriptUrl;
       if (userId) {
         db.userData[userId] = ws;
       } else {

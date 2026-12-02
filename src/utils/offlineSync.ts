@@ -6,6 +6,8 @@ export interface WorkspaceSnapshot {
   sheetMeta: SheetMetadata;
   answerKey: AnswerKey;
   quizzes: Quiz[];
+  ecrSheetUrl?: string;
+  ecrScriptUrl?: string;
 }
 
 export type PendingSyncItem =

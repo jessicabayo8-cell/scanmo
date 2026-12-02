@@ -32,6 +32,9 @@ const ADMIN_EMAIL = 'teachertechsolution@gmail.com';
 interface MyAccountProps {
   currentUser: PublicUser;
   licenseExpired?: boolean;
+  ecrSheetUrl?: string;
+  ecrScriptUrl?: string;
+  onSaveEcrLinks?: (links: { ecrSheetUrl: string; ecrScriptUrl: string }) => void;
   onUserUpdated?: (user: PublicUser) => void;
   onLogout: () => void;
 }
@@ -75,6 +78,9 @@ function formatLicenseStatusText(user: PublicUser): string {
 export function MyAccount({
   currentUser,
   licenseExpired = false,
+  ecrSheetUrl: syncedSheetUrl = '',
+  ecrScriptUrl: syncedScriptUrl = '',
+  onSaveEcrLinks,
   onUserUpdated,
   onLogout,
 }: MyAccountProps) {
@@ -93,6 +99,7 @@ export function MyAccount({
   const ecrSheetKey = `keypop.ecrSheetUrl.${currentUser.id}`;
   const ecrScriptKey = `keypop.ecrUrl.${currentUser.id}`;
   const [ecrSheetUrl, setEcrSheetUrl] = useState<string>(() => {
+    if (syncedSheetUrl) return syncedSheetUrl;
     try {
       return localStorage.getItem(ecrSheetKey) ?? '';
     } catch {
@@ -100,6 +107,7 @@ export function MyAccount({
     }
   });
   const [ecrScriptUrl, setEcrScriptUrl] = useState<string>(() => {
+    if (syncedScriptUrl) return syncedScriptUrl;
     try {
       return localStorage.getItem(ecrScriptKey) ?? '';
     } catch {
@@ -108,14 +116,30 @@ export function MyAccount({
   });
   const [ecrSavedToast, setEcrSavedToast] = useState(false);
 
+  // Keep inputs synced when cloud /api/sync hydrates from another device
+  useEffect(() => {
+    if (syncedSheetUrl !== undefined && syncedSheetUrl !== '') {
+      setEcrSheetUrl(syncedSheetUrl);
+    }
+  }, [syncedSheetUrl]);
+
+  useEffect(() => {
+    if (syncedScriptUrl !== undefined && syncedScriptUrl !== '') {
+      setEcrScriptUrl(syncedScriptUrl);
+    }
+  }, [syncedScriptUrl]);
+
   const handleSaveEcrLinks = (e: FormEvent) => {
     e.preventDefault();
+    const cleanSheet = ecrSheetUrl.trim();
+    const cleanScript = ecrScriptUrl.trim();
     try {
-      localStorage.setItem(ecrSheetKey, ecrSheetUrl.trim());
-      localStorage.setItem(ecrScriptKey, ecrScriptUrl.trim());
+      localStorage.setItem(ecrSheetKey, cleanSheet);
+      localStorage.setItem(ecrScriptKey, cleanScript);
     } catch {
       // ignore
     }
+    onSaveEcrLinks?.({ ecrSheetUrl: cleanSheet, ecrScriptUrl: cleanScript });
     setEcrSavedToast(true);
     window.setTimeout(() => setEcrSavedToast(false), 3000);
   };
