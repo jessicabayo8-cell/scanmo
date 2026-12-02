@@ -1,7 +1,12 @@
-import { CheckCircle2, Copy, FileSpreadsheet, HelpCircle, Loader2, Send, X } from 'lucide-react';
+import { CheckCircle2, Copy, FileSpreadsheet, HelpCircle, Loader2, LogIn, Send, X } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { Quiz, SavedScanResult } from '../types';
 import { ECR_COLUMN_PRESETS, ECR_TERM_TABS, KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
+import {
+  extractSpreadsheetId,
+  requestGoogleSheetsAccessToken,
+  syncScoresDirectToGoogleSheet,
+} from '../utils/googleSheetsDirect';
 
 interface EcrSyncModalProps {
   quiz: Quiz;
@@ -19,6 +24,10 @@ export function EcrSyncModal({
   onClose,
 }: EcrSyncModalProps) {
   const storageKey = `keypop.ecrUrl.${teacherId}`;
+  const sheetUrlStorageKey = `keypop.ecrSheetUrl.${teacherId}`;
+  const clientIdStorageKey = 'keypop.googleClientId';
+  const envClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? '';
+
   const [scriptUrl, setScriptUrl] = useState<string>(() => {
     try {
       return localStorage.getItem(storageKey) ?? '';
@@ -26,7 +35,21 @@ export function EcrSyncModal({
       return '';
     }
   });
-  const [syncMode, setSyncMode] = useState<'copy' | 'script'>('copy');
+  const [syncMode, setSyncMode] = useState<'direct' | 'copy' | 'script'>('direct');
+  const [sheetUrl, setSheetUrl] = useState<string>(() => {
+    try {
+      return localStorage.getItem(sheetUrlStorageKey) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [customClientId, setCustomClientId] = useState<string>(() => {
+    try {
+      return localStorage.getItem(clientIdStorageKey) ?? '';
+    } catch {
+      return '';
+    }
+  });
   const [copiedScores, setCopiedScores] = useState<'col' | 'table' | null>(null);
   const [sheetName, setSheetName] = useState<string>('T2');
   const [presetCol, setPresetCol] = useState<string>('AC');
@@ -67,6 +90,64 @@ export function EcrSyncModal({
     }
     setCopiedScores(kind);
     window.setTimeout(() => setCopiedScores(null), 3500);
+  };
+
+  const handleDirectGoogleSync = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSyncResult(null);
+
+    const effectiveClientId = envClientId || customClientId.trim();
+    if (!effectiveClientId) {
+      setError('Google Client ID is required (set VITE_GOOGLE_CLIENT_ID in Vercel or paste it below).');
+      return;
+    }
+
+    const spreadsheetId = extractSpreadsheetId(sheetUrl);
+    if (!spreadsheetId) {
+      setError('Paste a valid Google Sheets link (https://docs.google.com/spreadsheets/d/.../edit).');
+      return;
+    }
+
+    if (results.length === 0) {
+      setError('No scanned or submitted scores in this quiz yet.');
+      return;
+    }
+
+    try {
+      localStorage.setItem(sheetUrlStorageKey, sheetUrl.trim());
+      if (customClientId.trim()) {
+        localStorage.setItem(clientIdStorageKey, customClientId.trim());
+      }
+    } catch {
+      // ignore
+    }
+
+    setSyncing(true);
+    try {
+      const accessToken = await requestGoogleSheetsAccessToken(effectiveClientId);
+      const rows = results.map((r) => ({
+        lrn: r.lrn && r.lrn !== 'Online' ? r.lrn : '',
+        fullName: r.fullName,
+        firstName: r.firstName,
+        lastName: r.lastName,
+        score: r.score,
+      }));
+      const out = await syncScoresDirectToGoogleSheet({
+        accessToken,
+        spreadsheetId,
+        sheetName: sheetName.trim(),
+        targetColumn,
+        hps: updateHps ? quiz.questionCount : undefined,
+        hpsRow: 8,
+        rows,
+      });
+      setSyncResult(out);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google Sheets sync failed.');
+    } finally {
+      setSyncing(false);
+    }
   };
 
   const handleSync = async (e: FormEvent) => {
@@ -166,24 +247,160 @@ export function EcrSyncModal({
           your eCR spreadsheet (matched by <strong>LRN</strong> in <code>Info!A16+</code>).
         </p>
 
-        <div className="seg-control" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: '0.9rem' }}>
+        <div className="seg-control" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: '0.9rem' }}>
+          <button
+            type="button"
+            className={`seg-btn ${syncMode === 'direct' ? 'active' : ''}`}
+            onClick={() => { setSyncMode('direct'); setError(null); setSyncResult(null); }}
+          >
+            Google Sign-In
+          </button>
           <button
             type="button"
             className={`seg-btn ${syncMode === 'copy' ? 'active' : ''}`}
-            onClick={() => setSyncMode('copy')}
+            onClick={() => { setSyncMode('copy'); setError(null); setSyncResult(null); }}
           >
-            Quick Copy-Paste (No Script)
+            Copy-Paste
           </button>
           <button
             type="button"
             className={`seg-btn ${syncMode === 'script' ? 'active' : ''}`}
-            onClick={() => setSyncMode('script')}
+            onClick={() => { setSyncMode('script'); setError(null); setSyncResult(null); }}
           >
-            Auto-Sync (Apps Script)
+            Apps Script
           </button>
         </div>
 
-        {syncMode === 'copy' ? (
+        {syncMode === 'direct' ? (
+          <form onSubmit={handleDirectGoogleSync}>
+            <div className="field">
+              <label htmlFor="ecr-sheet-url">Paste Your eCR Google Sheet Link *</label>
+              <input
+                id="ecr-sheet-url"
+                className="input"
+                type="url"
+                placeholder="https://docs.google.com/spreadsheets/d/.../edit"
+                value={sheetUrl}
+                onChange={(e) => setSheetUrl(e.target.value)}
+              />
+            </div>
+
+            {!envClientId && (
+              <div className="field">
+                <label htmlFor="ecr-google-cid">
+                  Google OAuth Client ID (Set <code>VITE_GOOGLE_CLIENT_ID</code> in Vercel to hide this)
+                </label>
+                <input
+                  id="ecr-google-cid"
+                  className="input"
+                  type="text"
+                  placeholder="1234567890-abc...apps.googleusercontent.com"
+                  value={customClientId}
+                  onChange={(e) => setCustomClientId(e.target.value)}
+                />
+              </div>
+            )}
+
+            <div className="field">
+              <label htmlFor="ecr-direct-preset">Target Assessment Column</label>
+              <select
+                id="ecr-direct-preset"
+                className="input"
+                value={presetCol}
+                onChange={(e) => {
+                  setPresetCol(e.target.value);
+                  setCustomCol('');
+                }}
+              >
+                {ECR_COLUMN_PRESETS.map((p) => (
+                  <option key={p.id} value={p.column}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+              <div className="field">
+                <label htmlFor="ecr-direct-tab">Sheet / Term Tab</label>
+                <input
+                  id="ecr-direct-tab"
+                  list="ecr-tab-list"
+                  className="input"
+                  type="text"
+                  placeholder="e.g., T1, T2, Q1"
+                  value={sheetName}
+                  onChange={(e) => setSheetName(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="ecr-direct-col">Or Custom Column</label>
+                <input
+                  id="ecr-direct-col"
+                  className="input mono-num"
+                  type="text"
+                  maxLength={4}
+                  placeholder={`Default: ${presetCol}`}
+                  value={customCol}
+                  onChange={(e) => setCustomCol(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', marginBottom: '0.9rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={updateHps}
+                onChange={(e) => setUpdateHps(e.target.checked)}
+              />
+              <span>Also set Highest Possible Score in Row 8 to <strong>{quiz.questionCount}</strong></span>
+            </label>
+
+            {error && (
+              <div className="alert-box alert-error" style={{ marginBottom: '0.8rem' }}>
+                <span>{error}</span>
+              </div>
+            )}
+
+            {syncResult && (
+              <div
+                className="alert-box"
+                style={{
+                  background: '#dcfce7',
+                  color: '#14532d',
+                  border: '1px solid #86efac',
+                  marginBottom: '0.8rem',
+                  flexDirection: 'column',
+                  alignItems: 'flex-start',
+                  gap: '0.25rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700 }}>
+                  <CheckCircle2 size={16} />
+                  <span>
+                    Synced {syncResult.updated} score(s) to {syncResult.sheetName} (Col {targetColumn})!
+                  </span>
+                </div>
+                {syncResult.unmatchedCount > 0 && (
+                  <div style={{ fontSize: '0.8rem', color: '#92400e' }}>
+                    {syncResult.unmatchedCount} unmatched:{' '}
+                    {(syncResult.unmatched ?? []).join(', ')}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary" onClick={onClose}>
+                Close
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={syncing}>
+                {syncing ? <Loader2 size={15} className="spin-icon" /> : <LogIn size={15} />}
+                <span>{syncing ? 'Syncing…' : 'Connect Google & Push Scores'}</span>
+              </button>
+            </div>
+          </form>
+        ) : syncMode === 'copy' ? (
           <div>
             <div className="field">
               <label htmlFor="ecr-copy-preset">Where will you paste in eCR?</label>
