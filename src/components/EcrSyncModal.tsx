@@ -26,6 +26,8 @@ export function EcrSyncModal({
       return '';
     }
   });
+  const [syncMode, setSyncMode] = useState<'copy' | 'script'>('copy');
+  const [copiedScores, setCopiedScores] = useState<'col' | 'table' | null>(null);
   const [sheetName, setSheetName] = useState<string>('T2');
   const [presetCol, setPresetCol] = useState<string>('AC');
   const [customCol, setCustomCol] = useState<string>('');
@@ -50,6 +52,21 @@ export function EcrSyncModal({
     }
     setCopiedScript(true);
     window.setTimeout(() => setCopiedScript(false), 2600);
+  };
+
+  const handleCopyForEcr = (kind: 'col' | 'table') => {
+    const sorted = [...results].sort((a, b) =>
+      (a.lastName || a.fullName).localeCompare(b.lastName || b.fullName),
+    );
+    const text =
+      kind === 'col'
+        ? sorted.map((r) => String(r.score)).join('\n')
+        : sorted.map((r) => `${r.lrn || ''}\t${r.fullName}\t${r.score}`).join('\n');
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text);
+    }
+    setCopiedScores(kind);
+    window.setTimeout(() => setCopiedScores(null), 3500);
   };
 
   const handleSync = async (e: FormEvent) => {
@@ -144,11 +161,113 @@ export function EcrSyncModal({
           </button>
         </div>
 
-        <p style={{ margin: '0 0 0.85rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-          Send <strong>{results.length}</strong> score(s) from <strong>{quiz.name}</strong> directly
-          into your eCR spreadsheet (matched by <strong>LRN</strong> in <code>Info!A16+</code>).
+        <p style={{ margin: '0 0 0.75rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+          Send <strong>{results.length}</strong> score(s) from <strong>{quiz.name}</strong> into
+          your eCR spreadsheet (matched by <strong>LRN</strong> in <code>Info!A16+</code>).
         </p>
 
+        <div className="seg-control" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: '0.9rem' }}>
+          <button
+            type="button"
+            className={`seg-btn ${syncMode === 'copy' ? 'active' : ''}`}
+            onClick={() => setSyncMode('copy')}
+          >
+            Quick Copy-Paste (No Script)
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${syncMode === 'script' ? 'active' : ''}`}
+            onClick={() => setSyncMode('script')}
+          >
+            Auto-Sync (Apps Script)
+          </button>
+        </div>
+
+        {syncMode === 'copy' ? (
+          <div>
+            <div className="field">
+              <label htmlFor="ecr-copy-preset">Where will you paste in eCR?</label>
+              <select
+                id="ecr-copy-preset"
+                className="input"
+                value={presetCol}
+                onChange={(e) => {
+                  setPresetCol(e.target.value);
+                  setCustomCol('');
+                }}
+              >
+                {ECR_COLUMN_PRESETS.map((p) => (
+                  <option key={p.id} value={p.column}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div
+              style={{
+                background: '#f0fdf4',
+                border: '1px solid #bbf7d0',
+                borderRadius: 12,
+                padding: '0.85rem',
+                marginBottom: '0.9rem',
+                fontSize: '0.84rem',
+                color: '#14532d',
+                lineHeight: 1.5,
+              }}
+            >
+              <strong>Zero Script / Zero Setup:</strong>
+              <ol style={{ margin: '0.35rem 0 0', paddingLeft: '1.15rem' }}>
+                <li>Click <strong>Copy Scores Column</strong> below.</li>
+                <li>Open your eCR Google Sheet (<strong>{sheetName}</strong> tab).</li>
+                <li>
+                  Click cell <strong>{targetColumn}9</strong> and press <strong>Ctrl+V</strong> (Paste).
+                </li>
+              </ol>
+            </div>
+
+            {copiedScores && (
+              <div
+                className="alert-box"
+                style={{
+                  background: '#dcfce7',
+                  color: '#14532d',
+                  border: '1px solid #86efac',
+                  marginBottom: '0.8rem',
+                }}
+              >
+                <CheckCircle2 size={16} />
+                <span>
+                  {copiedScores === 'col'
+                    ? `Copied ${results.length} score(s)! Click ${targetColumn}9 in your eCR and press Ctrl+V.`
+                    : `Copied LRN + Name + Score for ${results.length} student(s)!`}
+                </span>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={results.length === 0}
+                onClick={() => handleCopyForEcr('table')}
+              >
+                <Copy size={14} />
+                <span>Copy LRN + Name + Score</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={results.length === 0}
+                onClick={() => handleCopyForEcr('col')}
+              >
+                <Copy size={14} />
+                <span>Copy Scores Column ({targetColumn}9)</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
         <button
           type="button"
           className="btn btn-soft btn-sm"
@@ -303,6 +422,8 @@ export function EcrSyncModal({
             </button>
           </div>
         </form>
+          </>
+        )}
       </div>
     </div>
   );
