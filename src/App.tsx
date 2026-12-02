@@ -308,6 +308,8 @@ export function App() {
       sheetMeta: SheetMetadata;
       answerKey: AnswerKey;
       quizzes: Quiz[];
+      ecrSheetUrl: string;
+      ecrScriptUrl: string;
     }>,
   ) => {
     if (!currentUser) return;
