@@ -5345,3 +5345,38 @@ table.results-table {
   font-size: 0.9rem;
   color: #0f172a;
 }
+
+.kp-lock-alert-banner {
+  background: #b91c1c;
+  color: #ffffff;
+  padding: 0.55rem 1rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.kp-student-locked-card {
+  max-width: 480px;
+  margin: 2.5rem auto 0;
+  text-align: center;
+  padding: 2rem 1.35rem;
+}
+
+.kp-locked-icon {
+  color: #dc2626;
+  display: flex;
+  justify-content: center;
+}
+
+.kp-locked-wait-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  text-align: left;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  border-radius: 12px;
+  padding: 0.85rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}

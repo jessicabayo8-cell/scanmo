@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, RefreshCw, WifiOff } from 'lucide-react';
+import { CheckCircle2, Lock, RefreshCw, Unlock, WifiOff, X } from 'lucide-react';
 import { AboutPage } from './components/AboutPage';
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { ClassesView } from './components/ClassesView';
@@ -16,6 +16,7 @@ import { SAMPLE_STUDENT_ROSTER, StudentRoster } from './components/StudentRoster
 import { createEmptyAnswerKey } from './components/AnswerKeyEditor';
 import {
   AnswerKey,
+  LockedStudentSession,
   NavTab,
   Quiz,
   QuestionCount,
@@ -64,6 +65,9 @@ export function App() {
   const [answerKey, setAnswerKey] = useState<AnswerKey>({});
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [results, setResults] = useState<SavedScanResult[]>([]);
+  const [lockedSessions, setLockedSessions] = useState<LockedStudentSession[]>([]);
+  const [showUnlockModal, setShowUnlockModal] = useState(false);
+  const [lockSearch, setLockSearch] = useState('');
 
   // ── Offline-first network & pending sync state ────────────────────
   const [isOnline, setIsOnline] = useState<boolean>(
@@ -222,8 +226,12 @@ export function App() {
           sheetMeta: SheetMetadata;
           answerKey: AnswerKey;
           quizzes?: Quiz[];
+          lockedSessions?: LockedStudentSession[];
         };
         if (cancelled) return;
+
+        // Always update lockedSessions so teacher is notified immediately
+        setLockedSessions(data.lockedSessions ?? []);
 
         // Only overwrite local state if queue is empty (all offline work safely synced)
         if (loadPendingQueue(currentUser.id).length === 0) {
@@ -260,7 +268,7 @@ export function App() {
       }
     };
     window.addEventListener('focus', refreshWhenFocused);
-    const pollId = window.setInterval(refreshWhenFocused, 30000);
+    const pollId = window.setInterval(refreshWhenFocused, 15000);
 
     return () => {
       cancelled = true;
@@ -492,6 +500,23 @@ export function App() {
     handleChangeStudents(next);
   };
 
+  const handleUnlockStudent = async (opts: { sessionId?: string; unlockAllQuizId?: string }) => {
+    if (!currentUser) return;
+    try {
+      const res = await fetch(`/api/unlock-student?userId=${encodeURIComponent(currentUser.id)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts),
+      });
+      const data = (await res.json()) as { lockedSessions?: LockedStudentSession[] };
+      if (res.ok && data.lockedSessions) {
+        setLockedSessions(data.lockedSessions);
+      }
+    } catch {
+      // ignore network error
+    }
+  };
+
   // ── Nav summary counts & 7-day trial / license expiry check ──────────
   const isLicenseExpired =
     currentUser.role !== 'developer' &&
@@ -614,6 +639,34 @@ export function App() {
           </div>
         </div>
       )}
+
+      {/* ── Teacher Alert: Locked Students (3 Tab-Switch Warnings) ── */}
+      {(() => {
+        const activeLocked = lockedSessions.filter((s) => s.status === 'locked');
+        if (activeLocked.length === 0) return null;
+        return (
+          <div className="kp-lock-alert-banner no-print">
+            <div className="sync-status-inner">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                <Lock size={16} />
+                <span>
+                  <strong>{activeLocked.length}</strong> student{activeLocked.length === 1 ? '' : 's'} locked out
+                  (left exam screen 3 times)
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ background: '#ffffff', color: '#991b1b', fontWeight: 800 }}
+                onClick={() => setShowUnlockModal(true)}
+              >
+                <Unlock size={14} />
+                <span>Review &amp; Unlock ({activeLocked.length})</span>
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       <main className="app-main">
         {/* ── HOME DASHBOARD ── */}
@@ -799,6 +852,139 @@ export function App() {
           </div>
         )}
       </main>
+
+      {/* ── Organized Locked Students Manager Modal ── */}
+      {showUnlockModal && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Locked Students"
+          onClick={() => setShowUnlockModal(false)}
+        >
+          <div
+            className="card"
+            style={{ maxWidth: 540, width: '94%', maxHeight: '85vh', overflowY: 'auto', padding: '1.25rem' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Lock size={18} style={{ color: '#dc2626' }} />
+                <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
+                  Locked Students ({lockedSessions.filter((s) => s.status === 'locked').length})
+                </h3>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowUnlockModal(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {(() => {
+              const activeLocked = lockedSessions.filter((s) => s.status === 'locked');
+              const q = lockSearch.trim().toLowerCase();
+              const filtered = activeLocked.filter(
+                (s) =>
+                  !q ||
+                  s.fullName.toLowerCase().includes(q) ||
+                  s.studentId.toLowerCase().includes(q) ||
+                  s.quizName.toLowerCase().includes(q) ||
+                  s.section.toLowerCase().includes(q),
+              );
+
+              if (activeLocked.length === 0) {
+                return (
+                  <p style={{ margin: '1rem 0', textAlign: 'center', color: 'var(--text-muted)' }}>
+                    All students have been unlocked.
+                  </p>
+                );
+              }
+
+              // Group by quizName for clean organization when many students are locked
+              const byQuiz = new Map<string, { quizId: string; quizName: string; items: LockedStudentSession[] }>();
+              for (const item of filtered) {
+                const group = byQuiz.get(item.quizId) ?? { quizId: item.quizId, quizName: item.quizName, items: [] };
+                group.items.push(item);
+                byQuiz.set(item.quizId, group);
+              }
+
+              return (
+                <>
+                  <input
+                    className="input"
+                    type="search"
+                    placeholder="Search student name, ID, section, or exam…"
+                    value={lockSearch}
+                    onChange={(e) => setLockSearch(e.target.value)}
+                    style={{ marginBottom: '0.85rem' }}
+                  />
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    {Array.from(byQuiz.values()).map((grp) => (
+                      <div key={grp.quizId} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: '0.75rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.6rem', flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: '0.95rem', color: '#14532d' }}>
+                            {grp.quizName} ({grp.items.length})
+                          </strong>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => void handleUnlockStudent({ unlockAllQuizId: grp.quizId })}
+                          >
+                            <Unlock size={13} />
+                            <span>Unlock All ({grp.items.length})</span>
+                          </button>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                          {grp.items.map((stu) => (
+                            <div
+                              key={stu.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.6rem',
+                                padding: '0.55rem 0.65rem',
+                                background: '#fef2f2',
+                                border: '1px solid #fecaca',
+                                borderRadius: 10,
+                              }}
+                            >
+                              <div style={{ minWidth: 0 }}>
+                                <strong style={{ display: 'block', fontSize: '0.9rem', color: '#0f172a' }}>
+                                  {stu.fullName}
+                                </strong>
+                                <span style={{ display: 'block', fontSize: '0.78rem', color: '#475569' }}>
+                                  ID: {stu.studentId} • {stu.gradeLevel} {stu.section} •{' '}
+                                  {new Date(stu.lockedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                style={{ flexShrink: 0 }}
+                                onClick={() => void handleUnlockStudent({ sessionId: stu.id })}
+                              >
+                                <Unlock size={13} />
+                                <span>Unlock</span>
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

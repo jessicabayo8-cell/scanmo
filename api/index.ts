@@ -38,6 +38,20 @@ interface UserWorkspaceData {
   };
   answerKey: Record<number, string>;
   quizzes: unknown[];
+  lockedSessions?: Array<{
+    id: string;
+    quizId: string;
+    quizName: string;
+    studentId: string;
+    fullName: string;
+    gradeLevel: string;
+    section: string;
+    warningsCount: number;
+    reason: string;
+    lockedAt: string;
+    status: 'locked' | 'unlocked';
+    unlockedAt?: string;
+  }>;
 }
 
 interface DbSchema {
@@ -424,6 +438,7 @@ export default async function handler(
         sheetMeta: ws.sheetMeta,
         answerKey: ws.answerKey,
         quizzes: ws.quizzes,
+        lockedSessions: ws.lockedSessions ?? [],
       });
       return;
     }
@@ -756,6 +771,102 @@ export default async function handler(
         fullName: resolvedName,
         submittedAt,
       });
+      return;
+    }
+
+    // POST /api/student-lock?t=<teacherId>&q=<quizId> (lock student after 3 tab-switch warnings)
+    if (url === '/api/student-lock' && req.method === 'POST') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const teacherId = (parsed.searchParams.get('t') ?? '').trim();
+      const quizId = (parsed.searchParams.get('q') ?? '').trim();
+      if (!teacherId || !quizId) {
+        sendJson(res, 400, { error: 'Missing teacher or quiz parameters.' });
+        return;
+      }
+      const body = await readJsonBody<{
+        sessionId?: string;
+        studentId?: string;
+        fullName?: string;
+        gradeLevel?: string;
+        section?: string;
+        warningsCount?: number;
+        reason?: string;
+      }>(req);
+
+      const sessionId = (body.sessionId ?? '').trim();
+      if (!sessionId) {
+        sendJson(res, 400, { error: 'Missing sessionId.' });
+        return;
+      }
+
+      const db = await readDb();
+      const ws = getWorkspaceForUser(db, teacherId);
+      const quiz = (ws.quizzes as Array<{ id: string; name: string }>).find((item) => item.id === quizId);
+      const list = ws.lockedSessions ?? [];
+      const entry = {
+        id: sessionId,
+        quizId,
+        quizName: quiz?.name ?? 'Online Exam',
+        studentId: (body.studentId ?? '').trim() || 'ONLINE',
+        fullName: (body.fullName ?? '').trim() || 'Student',
+        gradeLevel: (body.gradeLevel ?? '').trim() || '—',
+        section: (body.section ?? '').trim() || '—',
+        warningsCount: body.warningsCount ?? 3,
+        reason: (body.reason ?? '').trim() || 'Switched tab or exited exam screen 3 times',
+        lockedAt: new Date().toISOString(),
+        status: 'locked' as const,
+      };
+      ws.lockedSessions = [entry, ...list.filter((s) => s.id !== sessionId)];
+      db.userData[teacherId] = ws;
+      await writeDb(db);
+
+      sendJson(res, 200, { ok: true, session: entry });
+      return;
+    }
+
+    // GET /api/student-lock-status?t=<teacherId>&q=<quizId>&sid=<sessionId>
+    if (url === '/api/student-lock-status' && req.method === 'GET') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const teacherId = (parsed.searchParams.get('t') ?? '').trim();
+      const quizId = (parsed.searchParams.get('q') ?? '').trim();
+      const sid = (parsed.searchParams.get('sid') ?? '').trim();
+      if (!teacherId || !quizId || !sid) {
+        sendJson(res, 200, { status: 'none' });
+        return;
+      }
+      const db = await readDb();
+      const ws = db.userData[teacherId];
+      const found = (ws?.lockedSessions ?? []).find((s) => s.id === sid && s.quizId === quizId);
+      sendJson(res, 200, { status: found ? found.status : 'none' });
+      return;
+    }
+
+    // POST /api/unlock-student?userId=<teacherId> (teacher unlocks 1 student or all for a quiz)
+    if (url === '/api/unlock-student' && req.method === 'POST') {
+      const userId = resolveUserId(req);
+      if (!userId) {
+        sendJson(res, 400, { error: 'Missing userId.' });
+        return;
+      }
+      const body = await readJsonBody<{ sessionId?: string; unlockAllQuizId?: string }>(req);
+      const db = await readDb();
+      const ws = getWorkspaceForUser(db, userId);
+      const list = ws.lockedSessions ?? [];
+      const nowIso = new Date().toISOString();
+
+      ws.lockedSessions = list.map((s) => {
+        if (body.unlockAllQuizId && s.quizId === body.unlockAllQuizId && s.status === 'locked') {
+          return { ...s, status: 'unlocked' as const, unlockedAt: nowIso };
+        }
+        if (body.sessionId && s.id === body.sessionId) {
+          return { ...s, status: 'unlocked' as const, unlockedAt: nowIso };
+        }
+        return s;
+      });
+      db.userData[userId] = ws;
+      await writeDb(db);
+
+      sendJson(res, 200, { ok: true, lockedSessions: ws.lockedSessions });
       return;
     }
 

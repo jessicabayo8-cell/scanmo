@@ -155,3 +155,18 @@ export interface Quiz {
   createdAt: string;
   subtitle: string;
 }
+
+export interface LockedStudentSession {
+  id: string;
+  quizId: string;
+  quizName: string;
+  studentId: string;
+  fullName: string;
+  gradeLevel: string;
+  section: string;
+  warningsCount: number;
+  reason: string;
+  lockedAt: string;
+  status: 'locked' | 'unlocked';
+  unlockedAt?: string;
+}
