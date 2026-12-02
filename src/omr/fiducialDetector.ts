@@ -790,18 +790,20 @@ export function detectFiducialCornersGuided(
     }
   }
 
-  // Fallback to full-frame detection (supports nested squares or off-center holds)
-  const full = detectFiducialCorners(imageData);
-  if (full.autoDetected && full.confidence >= 0.85) {
-    return {
-      ...full,
-      cornerMatched: { tl: true, tr: true, bl: true, br: true },
-    };
-  }
-
+  // Strict 4-box alignment: only trigger when all 4 corners are inside their green target boxes
+  const marginX = width * 0.075;
+  const marginY = height * 0.053;
   return {
-    ...full,
+    corners: {
+      tl: { x: marginX, y: marginY },
+      tr: { x: width - marginX, y: marginY },
+      bl: { x: marginX, y: height - marginY },
+      br: { x: width - marginX, y: height - marginY },
+    },
+    autoDetected: false,
+    confidence: 0,
     cornerMatched,
+    warnings: [],
   };
 }
 

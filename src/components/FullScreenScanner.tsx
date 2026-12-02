@@ -436,14 +436,23 @@ export function FullScreenScanner({
       wCtx.drawImage(gradeCanvas, 0, 0, dw, dh);
       const detectData = wCtx.getImageData(0, 0, dw, dh);
 
+      // Compute the visible portion of the camera feed inside object-fit: cover
+      // so the 4 green corner boxes are NEVER clipped/split on tall portrait phones!
+      const cw = overlay.clientWidth || vw;
+      const ch = overlay.clientHeight || vh;
+      const viewAspect = cw / Math.max(1, ch);
+      const vidAspect = dw / Math.max(1, dh);
+      const visW = vidAspect > viewAspect ? dh * viewAspect : dw;
+      const visH = vidAspect > viewAspect ? dh : dw / viewAspect;
+
       // Build 4 flexible green corner target boxes matching the active sheet aspect ratio
       const canonical = getCanonicalFiducials(questionCount);
       const fidW = canonical.tr.x - canonical.tl.x;
       const fidH = canonical.bl.y - canonical.tl.y;
       const fidAspect = fidH / Math.max(1, fidW);
 
-      const maxGuideW = dw * 0.78;
-      const maxGuideH = dh * 0.72;
+      const maxGuideW = visW * 0.76;
+      const maxGuideH = visH * 0.60;
       let guideW = maxGuideW;
       let guideH = guideW * fidAspect;
       if (guideH > maxGuideH) {
@@ -452,25 +461,26 @@ export function FullScreenScanner({
       }
       const guideLeft = (dw - guideW) / 2;
       const guideTop = (dh - guideH) / 2;
+      const boxHalfD = Math.min(guideW, guideH) * 0.115;
       const guideBox = {
         tl: { x: guideLeft, y: guideTop },
         tr: { x: guideLeft + guideW, y: guideTop },
         bl: { x: guideLeft, y: guideTop + guideH },
         br: { x: guideLeft + guideW, y: guideTop + guideH },
-        toleranceRadius: Math.max(guideW, guideH) * 0.24,
+        toleranceRadius: boxHalfD * 1.45,
       };
 
       const detection = detectFiducialCornersGuided(detectData, guideBox);
 
       // Draw the 4 calm, flexible green corner target boxes (TL, TR, BL, BR)
       const inv = 1 / detectScale;
-      const boxHalfV = Math.round(Math.min(guideW, guideH) * 0.105 * inv);
+      const boxHalfV = Math.round(boxHalfD * inv);
       const drawGreenBox = (cx: number, cy: number, matched: boolean) => {
-        const vx = cx * inv;
-        const vy = cy * inv;
+        const vx = Math.round(cx * inv);
+        const vy = Math.round(cy * inv);
         oCtx.save();
         oCtx.strokeStyle = matched ? '#16a34a' : '#4ade80';
-        oCtx.fillStyle = matched ? 'rgba(22, 163, 74, 0.24)' : 'rgba(74, 222, 128, 0.08)';
+        oCtx.fillStyle = matched ? 'rgba(22, 163, 74, 0.25)' : 'rgba(74, 222, 128, 0.08)';
         oCtx.lineWidth = matched ? 5 : 3.5;
         oCtx.fillRect(vx - boxHalfV, vy - boxHalfV, boxHalfV * 2, boxHalfV * 2);
         oCtx.strokeRect(vx - boxHalfV, vy - boxHalfV, boxHalfV * 2, boxHalfV * 2);
