@@ -1,6 +1,6 @@
 import { AlertCircle, CheckCircle2, Loader2, Send } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
-import { getOptionsForQuestion } from '../config/testSections';
+import { getQuestionOptions } from '../config/testSections';
 import { AnswerOption, QuestionCount, TestSection } from '../types';
 import { KeyPopLogo } from './KeyPopLogo';
 
@@ -320,7 +320,7 @@ export function StudentOnlineSheet({ teacherId, quizId }: StudentOnlineSheetProp
             <div className="kp-bubble-grid">
               {Array.from({ length: totalItems }, (_, idx) => {
                 const q = idx + 1;
-                const opts = getOptionsForQuestion(q, quiz.includeOptionE, quiz.sections);
+                const opts = getQuestionOptions(q, quiz.includeOptionE, quiz.sections);
                 const selected = answers[q] ?? null;
 
                 return (
