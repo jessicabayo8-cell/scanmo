@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { detectFiducialCornersGuided } from '../omr/fiducialDetector';
+import { detectFiducialCorners, detectFiducialCornersGuided } from '../omr/fiducialDetector';
 import { getCanonicalFiducials } from '../omr/sheetLayout';
 import {
   FrameMeasurementSample,
