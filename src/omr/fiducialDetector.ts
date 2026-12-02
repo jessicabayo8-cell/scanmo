@@ -409,6 +409,23 @@ function detectSolidSquareHits(
       const fillDensity = totalCount > 0 ? darkCount / totalCount : 0;
       if (fillDensity < 0.80) continue;
 
+      // Distinguish solid SQUARES from filled circular bubbles by checking the 4 box corners:
+      // A square fills its diagonal corners; a circle leaves them white.
+      const cornerOff = Math.max(2, Math.round(size * 0.36));
+      let darkCorners = 0;
+      const boxCorners: Array<[number, number]> = [
+        [cx - cornerOff, cy - cornerOff],
+        [cx + cornerOff, cy - cornerOff],
+        [cx - cornerOff, cy + cornerOff],
+        [cx + cornerOff, cy + cornerOff],
+      ];
+      for (const [bx, by] of boxCorners) {
+        if (bx >= 0 && bx < width && by >= 0 && by < height && binary[by * width + bx] === 1) {
+          darkCorners++;
+        }
+      }
+      if (darkCorners < 3) continue;
+
       // Verify bright paper margin outside all 4 edges (reject dark table/edges)
       const pad = Math.max(4, Math.round(size * 0.68));
       let clearSides = 0;
@@ -426,7 +443,10 @@ function detectSolidSquareHits(
       if (clearSides < 3) continue;
 
       const squareScore = 1 - Math.abs(1 - ratio) * 0.4;
-      const score = fillDensity * 0.65 + squareScore * 0.35;
+      const cornerBonus = darkCorners / 4;
+      // Favor larger square markers over small text/checkbox artifacts
+      const sizeWeight = Math.min(1.6, Math.max(0.6, size / 28));
+      const score = (fillDensity * 0.45 + squareScore * 0.25 + cornerBonus * 0.30) * sizeWeight;
       hits.push({ x: cx, y: cy, size, score });
     }
   }
@@ -440,7 +460,7 @@ function findBestQuadFromClustered(
   height: number,
 ): { quad: CornerQuad; confidence: number } | null {
   if (clustered.length < 4) return null;
-  const topN = clustered.slice(0, 10);
+  const topN = clustered.slice(0, 14);
   let bestQuad: CornerQuad | null = null;
   let bestMetric = -1;
 
@@ -455,7 +475,7 @@ function findBestQuadFromClustered(
 
           const sizes = candidatePts.map((p) => p.size);
           const sizeRatio = Math.max(...sizes) / Math.max(1, Math.min(...sizes));
-          if (sizeRatio > 2.1) continue;
+          if (sizeRatio > 1.65) continue;
 
           const scoreSum = topN[a].score + topN[b].score + topN[c].score + topN[d].score;
           const metric = check.areaScore * scoreSum;
