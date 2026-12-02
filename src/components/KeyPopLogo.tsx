@@ -4,13 +4,12 @@ interface KeyPopLogoProps {
 }
 
 /**
- * Custom KeyPop brand emblem: emerald-green rounded badge featuring
- * a popped OMR bubble key-ring + checkmark burst.
+ * KeyPop brand emblem: 4-corner OMR scanning frame with a bold checkmark in the center.
  */
 export function KeyPopLogo({ size = 24, variant = 'solid' }: KeyPopLogoProps) {
   const isLight = variant === 'light';
-  const strokeColor = isLight ? '#15803d' : '#ffffff';
-  const accentFill = isLight ? '#16a34a' : '#86efac';
+  const frameColor = isLight ? '#15803d' : '#ffffff';
+  const checkColor = isLight ? '#16a34a' : '#86efac';
 
   return (
     <svg
@@ -21,31 +20,43 @@ export function KeyPopLogo({ size = 24, variant = 'solid' }: KeyPopLogoProps) {
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      {/* Key bow (popped OMR bubble) */}
-      <circle
-        cx="13.5"
-        cy="18"
-        r="7.2"
-        stroke={strokeColor}
-        strokeWidth="2.8"
-      />
-      <circle cx="13.5" cy="18" r="3.1" fill={accentFill} />
-
-      {/* Key shaft & teeth */}
+      {/* 4 Scanning Corner Brackets */}
       <path
-        d="M20.7 18H30.5M26.5 18V22.5M30.2 18V21.5"
-        stroke={strokeColor}
+        d="M12 5.5H7.5C6.4 5.5 5.5 6.4 5.5 7.5V12"
+        stroke={frameColor}
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M24 5.5H28.5C29.6 5.5 30.5 6.4 30.5 7.5V12"
+        stroke={frameColor}
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 30.5H7.5C6.4 30.5 5.5 29.6 5.5 28.5V24"
+        stroke={frameColor}
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M24 30.5H28.5C29.6 30.5 30.5 29.6 30.5 28.5V24"
+        stroke={frameColor}
         strokeWidth="2.8"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
 
-      {/* Pop sparkle */}
+      {/* Bold Checkmark in the middle */}
       <path
-        d="M13.5 6.2V8.4M7.2 8.8L8.8 10.3M19.8 8.8L18.2 10.3"
-        stroke={accentFill}
-        strokeWidth="2.2"
+        d="M11.5 18.5L16 23L25 13.5"
+        stroke={checkColor}
+        strokeWidth="3.3"
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
