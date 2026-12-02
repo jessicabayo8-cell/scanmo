@@ -341,19 +341,25 @@ export function EcrSyncModal({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
             <div className="field">
-              <label htmlFor="ecr-tab">Term Tab</label>
-              <select
+              <label htmlFor="ecr-tab">Sheet / Term Tab (Optional)</label>
+              <input
                 id="ecr-tab"
+                list="ecr-tab-list"
                 className="input"
+                type="text"
+                placeholder="e.g., T1, T2, Q1 (blank = 1st tab)"
                 value={sheetName}
                 onChange={(e) => setSheetName(e.target.value)}
-              >
+              />
+              <datalist id="ecr-tab-list">
                 {ECR_TERM_TABS.map((t) => (
-                  <option key={t} value={t}>
-                    {t} (Term {t.slice(1)})
-                  </option>
+                  <option key={t} value={t} />
                 ))}
-              </select>
+                <option value="Q1" />
+                <option value="Q2" />
+                <option value="Q3" />
+                <option value="Q4" />
+              </datalist>
             </div>
             <div className="field">
               <label htmlFor="ecr-custom-col">Or Custom Column</label>
