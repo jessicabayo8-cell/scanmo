@@ -4,6 +4,8 @@ export interface EcrColumnPreset {
   column: string;
 }
 
+export const ECR_TERM_TABS = ['T1', 'T2', 'T3'] as const;
+
 export const ECR_COLUMN_PRESETS: readonly EcrColumnPreset[] = [
   { id: 'st1', label: 'ST 1 (Quarterly Assessment • Col AC)', column: 'AC' },
   { id: 'st2', label: 'ST 2 (Quarterly Assessment • Col AD)', column: 'AD' },
@@ -21,7 +23,7 @@ export const ECR_COLUMN_PRESETS: readonly EcrColumnPreset[] = [
 ] as const;
 
 export const KEYPOP_ECR_APPS_SCRIPT = `/**
- * KeyPop -> Google Sheets eCR Auto-Sync Script
+ * KeyPop -> Google Sheets eCR Auto-Sync Script (LRN-Primary via Info Tab A16+)
  * 1. Open your eCR Google Sheet -> Extensions -> Apps Script
  * 2. Paste this code, Save, then click Deploy -> New deployment -> Web app
  *    (Execute as: Me | Who has access: Anyone)
@@ -70,65 +72,83 @@ function doPost(e) {
       sheet.getRange(hpsRow, targetCol + 1).setValue(Number(payload.hps));
     }
 
-    // 2. Locate Name / LRN columns (defaults to Column B for eCR)
+    // 2. Build Name -> Row map in target Term sheet (Column B, Row 9+)
     var nameCol = 1; // Column B
-    var lrnCol = -1;
-    for (var hr = 0; hr < Math.min(12, data.length); hr++) {
-      for (var hc = 0; hc < data[hr].length; hc++) {
-        var h = String(data[hr][hc] || '').trim().toLowerCase();
-        if (lrnCol === -1 && (h === 'lrn' || h.indexOf('learner reference') !== -1)) lrnCol = hc;
-        if (h === 'name' || h === 'learner name' || h.indexOf('learners name') !== -1) nameCol = hc;
-      }
-    }
-
-    // 3. Build lookup map for student rows (supports "LASTNAME,FIRSTNAME MIDDLE" & "FIRSTNAME LASTNAME")
-    var rowByKey = {};
+    var rowByName = {};
+    var rowByTokens = {};
+    var rowByLastFirst = {};
     for (var rowIdx = 0; rowIdx < data.length; rowIdx++) {
-      if (lrnCol !== -1) {
-        var lrnVal = String(data[rowIdx][lrnCol] || '').trim().toLowerCase();
-        if (lrnVal) rowByKey['lrn:' + lrnVal] = rowIdx + 1;
-      }
       var rawName = String(data[rowIdx][nameCol] || '').trim();
-      if (rawName) {
-        rowByKey['name:' + normName(rawName)] = rowIdx + 1;
-        rowByKey['tokens:' + sortTokens(rawName)] = rowIdx + 1;
-        // Also index "LAST, FIRST" without middle name for flexible matching
-        var parts = rawName.split(',');
-        if (parts.length >= 2) {
-          var lastP = normName(parts[0]);
-          var firstTok = normName(parts[1]).split(' ')[0] || '';
-          if (lastP && firstTok) {
-            rowByKey['lf:' + lastP + '|' + firstTok] = rowIdx + 1;
-          }
+      if (!rawName) continue;
+      rowByName[normName(rawName)] = rowIdx + 1;
+      rowByTokens[sortTokens(rawName)] = rowIdx + 1;
+      var parts = rawName.split(',');
+      if (parts.length >= 2) {
+        var lastP = normName(parts[0]);
+        var firstTok = normName(parts[1]).split(' ')[0] || '';
+        if (lastP && firstTok) {
+          rowByLastFirst[lastP + '|' + firstTok] = rowIdx + 1;
         }
       }
     }
 
-    // 4. Write scores
+    // 3. Read Info tab LRN (A16+) -> Name (B16+) and map each LRN to its exact Term sheet row
+    var rowByLrn = {};
+    var infoSheet = ss.getSheetByName('Info');
+    if (infoSheet) {
+      var infoData = infoSheet.getDataRange().getValues();
+      // Row 16 is index 15 (0-based); scan A16:B downwards
+      for (var ir = 15; ir < infoData.length; ir++) {
+        var infoLrn = normLrn(infoData[ir][0]);
+        var infoName = String(infoData[ir][1] || '').trim();
+        if (!infoLrn) continue;
+        var matchedRow =
+          (infoName && (rowByName[normName(infoName)] || rowByTokens[sortTokens(infoName)])) ||
+          null;
+        if (!matchedRow && infoName) {
+          var ip = infoName.split(',');
+          if (ip.length >= 2) {
+            var il = normName(ip[0]);
+            var ift = normName(ip[1]).split(' ')[0] || '';
+            if (il && ift) matchedRow = rowByLastFirst[il + '|' + ift] || null;
+          }
+        }
+        // Fallback: Info Row 16 maps to Term Row 9 (offset -7) if Term sheet uses formula mirror
+        if (!matchedRow && ir - 7 >= 8 && ir - 7 < data.length) {
+          matchedRow = ir - 7 + 1;
+        }
+        if (matchedRow) {
+          rowByLrn[infoLrn] = matchedRow;
+        }
+      }
+    }
+
+    // 4. Write scores (LRN primary basis, Name fallback)
     var updated = 0;
     var unmatched = [];
     var rows = payload.rows || [];
     for (var i = 0; i < rows.length; i++) {
       var item = rows[i];
       var targetRow = null;
-      if (item.lrn) {
-        targetRow = rowByKey['lrn:' + String(item.lrn).trim().toLowerCase()];
+      var itemLrn = normLrn(item.lrn);
+      if (itemLrn && rowByLrn[itemLrn]) {
+        targetRow = rowByLrn[itemLrn];
       }
       if (!targetRow && item.fullName) {
         targetRow =
-          rowByKey['name:' + normName(item.fullName)] ||
-          rowByKey['tokens:' + sortTokens(item.fullName)];
+          rowByName[normName(item.fullName)] ||
+          rowByTokens[sortTokens(item.fullName)];
       }
       if (!targetRow && item.lastName && item.firstName) {
-        var lfKey = 'lf:' + normName(item.lastName) + '|' + (normName(item.firstName).split(' ')[0] || '');
-        targetRow = rowByKey[lfKey];
+        var lfKey = normName(item.lastName) + '|' + (normName(item.firstName).split(' ')[0] || '');
+        targetRow = rowByLastFirst[lfKey];
       }
 
       if (targetRow) {
         sheet.getRange(targetRow, targetCol + 1).setValue(item.score);
         updated++;
       } else {
-        unmatched.push(item.fullName || item.lrn || 'Unknown');
+        unmatched.push((item.lrn ? item.lrn + ' - ' : '') + (item.fullName || 'Unknown'));
       }
     }
 
@@ -152,6 +172,10 @@ function colLetterToIndex(letter) {
     col = col * 26 + (s.charCodeAt(i) - 64);
   }
   return col - 1;
+}
+
+function normLrn(v) {
+  return String(v || '').replace(/[^0-9]/g, '').trim();
 }
 
 function normName(s) {

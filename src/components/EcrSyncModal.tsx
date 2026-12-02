@@ -1,7 +1,7 @@
 import { CheckCircle2, Copy, FileSpreadsheet, HelpCircle, Loader2, Send, X } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { Quiz, SavedScanResult } from '../types';
-import { ECR_COLUMN_PRESETS, KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
+import { ECR_COLUMN_PRESETS, ECR_TERM_TABS, KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
 
 interface EcrSyncModalProps {
   quiz: Quiz;
@@ -15,7 +15,7 @@ export function EcrSyncModal({
   quiz,
   teacherId = 'default',
   results,
-  activeSectionFilter,
+  activeSectionFilter: _activeSectionFilter,
   onClose,
 }: EcrSyncModalProps) {
   const storageKey = `keypop.ecrUrl.${teacherId}`;
@@ -26,9 +26,7 @@ export function EcrSyncModal({
       return '';
     }
   });
-  const [sheetName, setSheetName] = useState<string>(
-    activeSectionFilter !== 'ALL' ? activeSectionFilter : '',
-  );
+  const [sheetName, setSheetName] = useState<string>('T2');
   const [presetCol, setPresetCol] = useState<string>('AC');
   const [customCol, setCustomCol] = useState<string>('');
   const [updateHps, setUpdateHps] = useState<boolean>(true);
@@ -148,7 +146,7 @@ export function EcrSyncModal({
 
         <p style={{ margin: '0 0 0.85rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
           Send <strong>{results.length}</strong> score(s) from <strong>{quiz.name}</strong> directly
-          into your eCR spreadsheet.
+          into your eCR spreadsheet (matched by <strong>LRN</strong> in <code>Info!A16+</code>).
         </p>
 
         <button
@@ -224,15 +222,19 @@ export function EcrSyncModal({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
             <div className="field">
-              <label htmlFor="ecr-tab">Sheet Tab Name (Optional)</label>
-              <input
+              <label htmlFor="ecr-tab">Term Tab</label>
+              <select
                 id="ecr-tab"
                 className="input"
-                type="text"
-                placeholder="e.g., 9-Diplomacy"
                 value={sheetName}
                 onChange={(e) => setSheetName(e.target.value)}
-              />
+              >
+                {ECR_TERM_TABS.map((t) => (
+                  <option key={t} value={t}>
+                    {t} (Term {t.slice(1)})
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="field">
               <label htmlFor="ecr-custom-col">Or Custom Column</label>
