@@ -12,7 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { detectFiducialCorners } from '../omr/fiducialDetector';
+import { detectFiducialCornersGuided } from '../omr/fiducialDetector';
+import { getCanonicalFiducials } from '../omr/sheetLayout';
 import {
   FrameMeasurementSample,
   extractFrameSample,
@@ -434,9 +435,54 @@ export function FullScreenScanner({
 
       wCtx.drawImage(gradeCanvas, 0, 0, dw, dh);
       const detectData = wCtx.getImageData(0, 0, dw, dh);
-      const detection = detectFiducialCorners(detectData);
 
-      // Accept 4-corner (0.96) OR 3-corner verified fallback (0.72); verifyRectifiedSheet validates all 4 corners!
+      // Build 4 flexible green corner target boxes matching the active sheet aspect ratio
+      const canonical = getCanonicalFiducials(questionCount);
+      const fidW = canonical.tr.x - canonical.tl.x;
+      const fidH = canonical.bl.y - canonical.tl.y;
+      const fidAspect = fidH / Math.max(1, fidW);
+
+      const maxGuideW = dw * 0.78;
+      const maxGuideH = dh * 0.72;
+      let guideW = maxGuideW;
+      let guideH = guideW * fidAspect;
+      if (guideH > maxGuideH) {
+        guideH = maxGuideH;
+        guideW = guideH / fidAspect;
+      }
+      const guideLeft = (dw - guideW) / 2;
+      const guideTop = (dh - guideH) / 2;
+      const guideBox = {
+        tl: { x: guideLeft, y: guideTop },
+        tr: { x: guideLeft + guideW, y: guideTop },
+        bl: { x: guideLeft, y: guideTop + guideH },
+        br: { x: guideLeft + guideW, y: guideTop + guideH },
+        toleranceRadius: Math.max(guideW, guideH) * 0.24,
+      };
+
+      const detection = detectFiducialCornersGuided(detectData, guideBox);
+
+      // Draw the 4 calm, flexible green corner target boxes (TL, TR, BL, BR)
+      const inv = 1 / detectScale;
+      const boxHalfV = Math.round(Math.min(guideW, guideH) * 0.105 * inv);
+      const drawGreenBox = (cx: number, cy: number, matched: boolean) => {
+        const vx = cx * inv;
+        const vy = cy * inv;
+        oCtx.save();
+        oCtx.strokeStyle = matched ? '#16a34a' : '#4ade80';
+        oCtx.fillStyle = matched ? 'rgba(22, 163, 74, 0.24)' : 'rgba(74, 222, 128, 0.08)';
+        oCtx.lineWidth = matched ? 5 : 3.5;
+        oCtx.fillRect(vx - boxHalfV, vy - boxHalfV, boxHalfV * 2, boxHalfV * 2);
+        oCtx.strokeRect(vx - boxHalfV, vy - boxHalfV, boxHalfV * 2, boxHalfV * 2);
+        oCtx.restore();
+      };
+
+      drawGreenBox(guideBox.tl.x, guideBox.tl.y, detection.cornerMatched.tl);
+      drawGreenBox(guideBox.tr.x, guideBox.tr.y, detection.cornerMatched.tr);
+      drawGreenBox(guideBox.bl.x, guideBox.bl.y, detection.cornerMatched.bl);
+      drawGreenBox(guideBox.br.x, guideBox.br.y, detection.cornerMatched.br);
+
+      // Accept 4-corner (0.96-0.98) OR 3-corner verified fallback (0.72); verifyRectifiedSheet validates all 4 corners!
       if (!detection.autoDetected || detection.confidence < 0.70) {
         missCountRef.current += 1;
         if (missCountRef.current >= 5) {
@@ -453,7 +499,6 @@ export function FullScreenScanner({
       const shift = prev ? quadDistance(prev, detection.corners) : Infinity;
       const maxAllowedShift = Math.max(dw, dh) * 0.038;
 
-      // Smooth quad ONLY for visual overlay so it stays calm and steady
       const visualCorners =
         prev && shift <= maxAllowedShift * 1.8
           ? smoothQuad(prev, detection.corners, 0.38)
@@ -471,36 +516,6 @@ export function FullScreenScanner({
       const requiredFrames = detection.confidence >= 0.85 ? 2 : 3;
       const readyToGrade = stableHitsRef.current >= requiredFrames;
       setLockState(readyToGrade ? 'locked' : 'locking');
-
-      // Draw clean KeyPop green AR alignment overlay in full video coordinates
-      const inv = 1 / detectScale;
-      const quad = {
-        tl: { x: visualCorners.tl.x * inv, y: visualCorners.tl.y * inv },
-        tr: { x: visualCorners.tr.x * inv, y: visualCorners.tr.y * inv },
-        bl: { x: visualCorners.bl.x * inv, y: visualCorners.bl.y * inv },
-        br: { x: visualCorners.br.x * inv, y: visualCorners.br.y * inv },
-      };
-
-      oCtx.save();
-      oCtx.strokeStyle = readyToGrade ? '#16a34a' : '#22c55e';
-      oCtx.fillStyle = readyToGrade ? 'rgba(22, 163, 74, 0.18)' : 'rgba(34, 197, 94, 0.10)';
-      oCtx.lineWidth = 4.5;
-      oCtx.beginPath();
-      oCtx.moveTo(quad.tl.x, quad.tl.y);
-      oCtx.lineTo(quad.tr.x, quad.tr.y);
-      oCtx.lineTo(quad.br.x, quad.br.y);
-      oCtx.lineTo(quad.bl.x, quad.bl.y);
-      oCtx.closePath();
-      oCtx.fill();
-      oCtx.stroke();
-
-      oCtx.fillStyle = readyToGrade ? '#15803d' : '#22c55e';
-      for (const pt of [quad.tl, quad.tr, quad.br, quad.bl]) {
-        oCtx.beginPath();
-        oCtx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
-        oCtx.fill();
-      }
-      oCtx.restore();
 
       // Collect multi-frame consensus samples across steady frames to eliminate motion blur & glare
       const t0 = performance.now();

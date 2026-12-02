@@ -690,3 +690,118 @@ export function detectFiducialCorners(imageData: ImageData): FiducialDetectionRe
     ],
   };
 }
+
+export interface CornerMatchedState {
+  tl: boolean;
+  tr: boolean;
+  bl: boolean;
+  br: boolean;
+}
+
+export interface GuideBox {
+  tl: Point2D;
+  tr: Point2D;
+  bl: Point2D;
+  br: Point2D;
+  toleranceRadius: number;
+}
+
+export interface GuidedFiducialDetectionResult extends FiducialDetectionResult {
+  cornerMatched: CornerMatchedState;
+}
+
+/**
+ * ROI-guided corner detector for live camera scanning with 4 flexible green corner boxes.
+ * Searches inside generous tolerance zones around the 4 green boxes first (zero jitter, fast),
+ * and also reports per-corner match status so each green box lights up as its marker enters.
+ */
+export function detectFiducialCornersGuided(
+  imageData: ImageData,
+  guide?: GuideBox,
+): GuidedFiducialDetectionResult {
+  if (!guide) {
+    const full = detectFiducialCorners(imageData);
+    return {
+      ...full,
+      cornerMatched: {
+        tl: full.autoDetected,
+        tr: full.autoDetected,
+        bl: full.autoDetected,
+        br: full.autoDetected,
+      },
+    };
+  }
+
+  const { binary, width, height } = buildAdaptiveBinaryMask(imageData);
+  const minDim = Math.min(width, height);
+  const minSize = Math.max(10, Math.round(minDim * 0.012));
+  const maxSize = Math.round(minDim * 0.16);
+
+  const solidHits = clusterHits(detectSolidSquareHits(binary, width, height, minSize, maxSize));
+  const tol = guide.toleranceRadius;
+
+  const pickBestInZone = (target: Point2D): CandidateHit | null => {
+    let best: CandidateHit | null = null;
+    let bestScore = -1;
+    for (const h of solidHits) {
+      const d = Math.hypot(h.x - target.x, h.y - target.y);
+      if (d <= tol) {
+        const distBonus = 1 - d / (tol * 1.4);
+        const s = h.score * distBonus;
+        if (s > bestScore) {
+          bestScore = s;
+          best = h;
+        }
+      }
+    }
+    return best;
+  };
+
+  const tlHit = pickBestInZone(guide.tl);
+  const trHit = pickBestInZone(guide.tr);
+  const blHit = pickBestInZone(guide.bl);
+  const brHit = pickBestInZone(guide.br);
+
+  const cornerMatched: CornerMatchedState = {
+    tl: Boolean(tlHit),
+    tr: Boolean(trHit),
+    bl: Boolean(blHit),
+    br: Boolean(brHit),
+  };
+
+  if (tlHit && trHit && blHit && brHit) {
+    const sizes = [tlHit.size, trHit.size, blHit.size, brHit.size];
+    const sizeRatio = Math.max(...sizes) / Math.max(1, Math.min(...sizes));
+    const quad: CornerQuad = {
+      tl: { x: tlHit.x, y: tlHit.y },
+      tr: { x: trHit.x, y: trHit.y },
+      bl: { x: blHit.x, y: blHit.y },
+      br: { x: brHit.x, y: brHit.y },
+    };
+    const check = isValidQuad(quad, width, height);
+    if (sizeRatio <= 1.65 && check.valid) {
+      return {
+        corners: quad,
+        autoDetected: true,
+        confidence: 0.98,
+        cornerMatched,
+        warnings: [],
+      };
+    }
+  }
+
+  // Fallback to full-frame detection (supports nested squares or off-center holds)
+  const full = detectFiducialCorners(imageData);
+  if (full.autoDetected && full.confidence >= 0.85) {
+    return {
+      ...full,
+      cornerMatched: { tl: true, tr: true, bl: true, br: true },
+    };
+  }
+
+  return {
+    ...full,
+    cornerMatched,
+  };
+}
+
