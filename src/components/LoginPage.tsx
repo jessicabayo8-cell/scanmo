@@ -181,7 +181,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             <div className="login-hero-glow" aria-hidden="true" />
             <div className="login-hero-inner">
               <span className="login-hero-badge">
-                <ScanLine size={14} />
+                <KeyPopLogo size={16} variant="solid" />
                 Classroom OMR System
               </span>
               <h2 className="login-hero-title">
