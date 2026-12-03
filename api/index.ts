@@ -40,6 +40,7 @@ interface UserWorkspaceData {
   quizzes: unknown[];
   ecrSheetUrl?: string;
   ecrScriptUrl?: string;
+  docxHeaderFooter?: unknown;
   lockedSessions?: Array<{
     id: string;
     quizId: string;
@@ -442,6 +443,7 @@ export default async function handler(
         quizzes: ws.quizzes,
         ecrSheetUrl: ws.ecrSheetUrl ?? '',
         ecrScriptUrl: ws.ecrScriptUrl ?? '',
+        docxHeaderFooter: ws.docxHeaderFooter ?? null,
         lockedSessions: ws.lockedSessions ?? [],
       });
       return;
@@ -460,6 +462,7 @@ export default async function handler(
       if (body.quizzes !== undefined) ws.quizzes = body.quizzes;
       if (body.ecrSheetUrl !== undefined) ws.ecrSheetUrl = body.ecrSheetUrl;
       if (body.ecrScriptUrl !== undefined) ws.ecrScriptUrl = body.ecrScriptUrl;
+      if (body.docxHeaderFooter !== undefined) ws.docxHeaderFooter = body.docxHeaderFooter;
       if (userId) {
         db.userData[userId] = ws;
       } else {

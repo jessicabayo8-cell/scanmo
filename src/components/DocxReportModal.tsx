@@ -118,19 +118,24 @@ export function DocxReportModal({
     nextHdrImg: DocxImageAsset | null,
     nextFtrImg: DocxImageAsset | null,
   ) => {
+    const payload = {
+      headerLine1: headerLine1.trim(),
+      headerLine2: headerLine2.trim(),
+      footerText: footerText.trim(),
+      headerImage: nextHdrImg,
+      footerImage: nextFtrImg,
+    };
     try {
-      localStorage.setItem(
-        headerKey,
-        JSON.stringify({
-          headerLine1: headerLine1.trim(),
-          headerLine2: headerLine2.trim(),
-          footerText: footerText.trim(),
-          headerImage: nextHdrImg,
-          footerImage: nextFtrImg,
-        }),
-      );
+      localStorage.setItem(headerKey, JSON.stringify(payload));
     } catch {
       // ignore storage quota
+    }
+    if (teacherId && teacherId !== 'default') {
+      void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docxHeaderFooter: payload }),
+      }).catch(() => {});
     }
   };
 

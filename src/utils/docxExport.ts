@@ -262,38 +262,67 @@ export function buildMpsLmsDocxBlob(params: {
     const summaryRows = sections.map((s) => [
       s.sectionName,
       String(s.studentCount),
-      s.meanScore.toFixed(2),
+      `${s.meanScore.toFixed(2)} (SD ${s.stdDev.toFixed(2)})`,
       `${s.mps.toFixed(2)}%`,
-      `${s.highestScore}/${questionCount}`,
-      `${s.lowestScore}/${questionCount}`,
+      s.mpsDescriptive,
+      `${s.highestScore} / ${s.lowestScore}`,
       `${s.passingRate.toFixed(1)}%`,
     ]);
     if (overall && sections.length > 1) {
       summaryRows.push([
         'OVERALL',
         String(overall.studentCount),
-        overall.meanScore.toFixed(2),
+        `${overall.meanScore.toFixed(2)} (SD ${overall.stdDev.toFixed(2)})`,
         `${overall.mps.toFixed(2)}%`,
-        `${overall.highestScore}/${questionCount}`,
-        `${overall.lowestScore}/${questionCount}`,
+        overall.mpsDescriptive,
+        `${overall.highestScore} / ${overall.lowestScore}`,
         `${overall.passingRate.toFixed(1)}%`,
       ]);
     }
 
     bodyParts.push(
       wTable(
-        ['Section', 'N', 'Mean', 'MPS', 'Highest', 'Lowest', 'Pass >=75%'],
+        ['Section', 'N', 'Mean / SD', 'MPS', 'Mastery Level', 'High / Low', 'Pass >=75%'],
         summaryRows,
-        [2446, 800, 1100, 1300, 1300, 1300, 1500],
+        [1900, 650, 1450, 1000, 2246, 1200, 1300],
       ),
     );
     bodyParts.push(wParagraph('', { spaceAfter: 160 }));
   }
 
+  // Full DepEd-style Item Analysis Table (for overall or selected single section)
+  const iaSource = overall ?? sections[0];
+  if (iaSource && iaSource.items.length > 0) {
+    bodyParts.push(
+      wParagraph(
+        `2. ITEM ANALYSIS (${iaSource.sectionName.toUpperCase()} • 27% Upper/Lower Group N = ${iaSource.items[0].groupSize27})`,
+        { bold: true, sizeHalfPt: 22, color: '15803D', spaceAfter: 80 },
+      ),
+    );
+
+    const iaRows = iaSource.items.map((it) => [
+      String(it.question),
+      it.correctOption,
+      String(it.upperCorrect),
+      String(it.lowerCorrect),
+      `${it.difficultyIndex.toFixed(2)} (${it.difficultyInterpretation})`,
+      `${it.discriminationIndex.toFixed(2)} (${it.discriminationInterpretation})`,
+      it.recommendation,
+    ]);
+    bodyParts.push(
+      wTable(
+        ['Item', 'Key', 'Upper', 'Lower', 'Difficulty Index', 'Discrim. Index', 'Evaluation / Recommendation'],
+        iaRows,
+        [750, 650, 850, 850, 1950, 2250, 2446],
+      ),
+    );
+    bodyParts.push(wParagraph('', { spaceAfter: 180 }));
+  }
+
   sections.forEach((sec, idx) => {
     bodyParts.push(
       wParagraph(
-        `SECTION ${idx + 1}: ${sec.sectionName.toUpperCase()} — MPS: ${sec.mps.toFixed(2)}% (N = ${sec.studentCount})`,
+        `SECTION ${idx + 1}: ${sec.sectionName.toUpperCase()} — MPS: ${sec.mps.toFixed(2)}% (${sec.mpsDescriptive}, N = ${sec.studentCount})`,
         { bold: true, sizeHalfPt: 22, color: '14532D', spaceAfter: 80 },
       ),
     );
@@ -309,17 +338,17 @@ export function buildMpsLmsDocxBlob(params: {
 
     const lmsRows = sec.leastMasteredItems.map((it, rIdx) => [
       String(rIdx + 1),
-      `Item #${it.question}`,
-      it.correctOption,
+      `Item #${it.question} (Key: ${it.correctOption})`,
       `${it.correctCount} / ${it.totalCount}`,
       `${it.masteryPercent.toFixed(1)}%`,
-      it.remark,
+      `${it.difficultyIndex.toFixed(2)} (${it.difficultyInterpretation})`,
+      it.recommendation,
     ]);
     bodyParts.push(
       wTable(
-        ['Rank', 'Item / Skill', 'Key', 'Correct', '% Mastery', 'Status'],
+        ['Rank', 'Item / Skill', 'Correct', '% Mastery', 'Difficulty', 'Evaluation'],
         lmsRows,
-        [900, 1800, 900, 1600, 1600, 2946],
+        [750, 2100, 1300, 1300, 1950, 2346],
       ),
     );
     bodyParts.push(wParagraph('', { spaceAfter: 120 }));

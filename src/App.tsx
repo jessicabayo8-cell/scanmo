@@ -240,6 +240,7 @@ export function App() {
           quizzes?: Quiz[];
           ecrSheetUrl?: string;
           ecrScriptUrl?: string;
+          docxHeaderFooter?: unknown;
           lockedSessions?: LockedStudentSession[];
         };
         if (cancelled) return;
@@ -261,6 +262,12 @@ export function App() {
           try {
             localStorage.setItem(`keypop.ecrSheetUrl.${currentUser.id}`, nextSheetUrl);
             localStorage.setItem(`keypop.ecrUrl.${currentUser.id}`, nextScriptUrl);
+            if (data.docxHeaderFooter) {
+              localStorage.setItem(
+                `keypop.docxHeaderFooter.${currentUser.id}`,
+                JSON.stringify(data.docxHeaderFooter),
+              );
+            }
           } catch {
             // ignore
           }

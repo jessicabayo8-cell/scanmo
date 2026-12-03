@@ -17,6 +17,7 @@ import {
 import { useState } from 'react';
 import { AnswerKey, Quiz, SavedScanResult, StudentRecord } from '../types';
 import { exportZipGradeCsv } from '../utils/zipgradeExport';
+import { computeGroupMpsLms } from '../utils/mpsLmsReport';
 import { AnswerKeyEditor } from './AnswerKeyEditor';
 import { DocxReportModal } from './DocxReportModal';
 import { EcrSyncModal } from './EcrSyncModal';
@@ -265,6 +266,12 @@ export function QuizMenu({
 
   /* ─── Item Analysis sub-view ─────────────────────────────────────── */
   if (view === 'analysis') {
+    const iaReport = computeGroupMpsLms(
+      sectionFilter === 'ALL' ? 'All Sections' : sectionFilter,
+      filteredResults,
+      quiz.questionCount,
+      quiz.answerKey,
+    );
     return (
       <section>
         <div className="section-header no-print" style={{ marginBottom: '0.75rem' }}>
@@ -275,13 +282,91 @@ export function QuizMenu({
           <h1 className="section-title" style={{ flex: 1, textAlign: 'center' }}>
             Item Analysis — {quiz.name}
           </h1>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={filteredResults.length === 0}
+            onClick={() => setDocxModalOpen(true)}
+          >
+            <FileText size={14} />
+            <span>Download A4 DOCX</span>
+          </button>
         </div>
+
+        <div className="card" style={{ marginBottom: '1rem', padding: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                DepEd Item Analysis ({iaReport.sectionName})
+              </h2>
+              <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                N = {iaReport.studentCount} &bull; MPS = <strong>{iaReport.mps.toFixed(2)}%</strong> ({iaReport.mpsDescriptive}) &bull; Upper/Lower 27% Group = {iaReport.items[0]?.groupSize27 ?? 0}
+              </span>
+            </div>
+          </div>
+
+          <div className="table-wrap">
+            <table className="results-table">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Key</th>
+                  <th>Upper (27%)</th>
+                  <th>Lower (27%)</th>
+                  <th>Difficulty Index</th>
+                  <th>Discrim. Index</th>
+                  <th>Evaluation / Recommendation</th>
+                </tr>
+              </thead>
+              <tbody>
+                {iaReport.items.map((it) => {
+                  const recStyle =
+                    it.recommendation === 'Accept the Item'
+                      ? { background: '#dcfce7', color: '#15803d', fontWeight: 700 }
+                      : it.recommendation === 'Revise the Item'
+                        ? { background: '#fef3c7', color: '#92400e', fontWeight: 700 }
+                        : { background: '#fee2e2', color: '#b91c1c', fontWeight: 700 };
+                  return (
+                    <tr key={it.question}>
+                      <td><strong>{it.question}</strong></td>
+                      <td><strong>{it.correctOption}</strong></td>
+                      <td className="mono-num">{it.upperCorrect}</td>
+                      <td className="mono-num">{it.lowerCorrect}</td>
+                      <td className="mono-num">
+                        {it.difficultyIndex.toFixed(2)} ({it.difficultyInterpretation})
+                      </td>
+                      <td className="mono-num">
+                        {it.discriminationIndex.toFixed(2)} ({it.discriminationInterpretation})
+                      </td>
+                      <td style={recStyle}>{it.recommendation}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <QuizStatisticsCard
           results={quizResults}
           questionCount={quiz.questionCount}
           quizName={quiz.name}
           answerKey={quiz.answerKey}
         />
+
+        {docxModalOpen && (
+          <DocxReportModal
+            quizName={quiz.name}
+            subject={quiz.subject}
+            gradeLevel={quiz.gradeLevel}
+            questionCount={quiz.questionCount}
+            answerKey={quiz.answerKey}
+            results={quizResults}
+            initialSection={sectionFilter}
+            teacherId={teacherId}
+            onClose={() => setDocxModalOpen(false)}
+          />
+        )}
     </section>
     );
   }
