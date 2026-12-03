@@ -36,6 +36,7 @@ interface HomeDashboardProps {
   onScanQuiz: (quizId: string) => void;
   onDownloadQuizSheet: (quizId: string) => void;
   onSyncQuizToEcr?: (quizId: string) => void;
+  onOpenQuizDocx?: (quizId: string) => void;
   onCopyStudentLink?: (quizId: string) => void;
   onEditQuizKey: (quizId: string) => void;
   onDeleteQuiz: (quizId: string) => void;
@@ -63,6 +64,7 @@ export function HomeDashboard({
   onScanQuiz,
   onDownloadQuizSheet,
   onSyncQuizToEcr,
+  onOpenQuizDocx,
   onCopyStudentLink,
   onEditQuizKey,
   onDeleteQuiz,
@@ -500,6 +502,21 @@ export function HomeDashboard({
                   >
                     <FileSpreadsheet size={20} style={{ color: '#15803d' }} />
                     <span>Sync to eCR (Google Sheets)</span>
+                  </button>
+                )}
+
+                {onOpenQuizDocx && (
+                  <button
+                    type="button"
+                    className="kp-action-item"
+                    onClick={() => {
+                      const id = actionQuiz.id;
+                      setActionQuiz(null);
+                      onOpenQuizDocx(id);
+                    }}
+                  >
+                    <FileText size={20} style={{ color: '#15803d' }} />
+                    <span>MPS / LMS Report (A4 DOCX)</span>
                   </button>
                 )}
 

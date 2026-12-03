@@ -3,6 +3,7 @@ import { CheckCircle2, Lock, RefreshCw, Unlock, WifiOff, X } from 'lucide-react'
 import { AboutPage } from './components/AboutPage';
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { ClassesView } from './components/ClassesView';
+import { DocxReportModal } from './components/DocxReportModal';
 import { EcrSyncModal } from './components/EcrSyncModal';
 import { FullScreenScanner } from './components/FullScreenScanner';
 import { HeaderNav } from './components/HeaderNav';
@@ -72,6 +73,7 @@ export function App() {
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [lockSearch, setLockSearch] = useState('');
   const [ecrModalQuiz, setEcrModalQuiz] = useState<Quiz | null>(null);
+  const [docxModalQuiz, setDocxModalQuiz] = useState<Quiz | null>(null);
 
   // ── Offline-first network & pending sync state ────────────────────
   const [isOnline, setIsOnline] = useState<boolean>(
@@ -744,6 +746,10 @@ export function App() {
                 const target = visibleQuizzes.find((q) => q.id === quizId);
                 if (target) setEcrModalQuiz(target);
               }}
+              onOpenQuizDocx={(quizId) => {
+                const target = visibleQuizzes.find((q) => q.id === quizId);
+                if (target) setDocxModalQuiz(target);
+              }}
               onCopyStudentLink={(quizId) => {
                 if (typeof window === 'undefined') return;
                 const url = `${window.location.origin}/?studentQuiz=1&t=${encodeURIComponent(currentUser.id)}&q=${encodeURIComponent(quizId)}`;
@@ -895,6 +901,20 @@ export function App() {
           </div>
         )}
       </main>
+
+      {docxModalQuiz && (
+        <DocxReportModal
+          quizName={docxModalQuiz.name}
+          subject={docxModalQuiz.subject}
+          gradeLevel={docxModalQuiz.gradeLevel}
+          questionCount={docxModalQuiz.questionCount}
+          answerKey={docxModalQuiz.answerKey}
+          results={results.filter((r) => r.testTitle === docxModalQuiz.name)}
+          initialSection="ALL"
+          teacherId={currentUser.id}
+          onClose={() => setDocxModalQuiz(null)}
+        />
+      )}
 
       {ecrModalQuiz && (
         <EcrSyncModal

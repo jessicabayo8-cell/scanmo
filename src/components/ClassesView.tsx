@@ -1,7 +1,8 @@
-import { Download, FolderOpen, GraduationCap, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
+import { Download, FileText, FolderOpen, GraduationCap, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AnswerKey, QuestionCount, SavedScanResult, StudentRecord } from '../types';
 import { computeQuizStatistics, exportZipGradeCsv } from '../utils/zipgradeExport';
+import { DocxReportModal } from './DocxReportModal';
 
 interface ClassesViewProps {
   students: StudentRecord[];
@@ -32,6 +33,7 @@ export function ClassesView({
     studentCount: number;
     resultCount: number;
   } | null>(null);
+  const [docxOpen, setDocxOpen] = useState(false);
 
   const classGroups = useMemo(() => {
     const map = new Map<
@@ -305,6 +307,15 @@ export function ClassesView({
                 <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
+                    className="btn btn-soft btn-sm"
+                    disabled={activeGroup.results.length === 0}
+                    onClick={() => setDocxOpen(true)}
+                  >
+                    <FileText size={14} />
+                    <span>MPS / LMS (DOCX)</span>
+                  </button>
+                  <button
+                    type="button"
                     className="btn btn-primary btn-sm"
                     disabled={activeGroup.results.length === 0}
                     onClick={() =>
@@ -487,6 +498,17 @@ export function ClassesView({
             </div>
           </div>
         </div>
+      )}
+
+      {docxOpen && activeGroup && (
+        <DocxReportModal
+          quizName={quizName || activeGroup.quizClass}
+          questionCount={questionCount}
+          answerKey={answerKey}
+          results={activeGroup.results}
+          initialSection={activeGroup.quizClass}
+          onClose={() => setDocxOpen(false)}
+        />
       )}
     </section>
   );

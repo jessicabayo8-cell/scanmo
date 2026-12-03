@@ -7,6 +7,7 @@ import {
   Download,
   Edit3,
   FileSpreadsheet,
+  FileText,
   Info,
   Layers,
   Link2,
@@ -17,6 +18,7 @@ import { useState } from 'react';
 import { AnswerKey, Quiz, SavedScanResult, StudentRecord } from '../types';
 import { exportZipGradeCsv } from '../utils/zipgradeExport';
 import { AnswerKeyEditor } from './AnswerKeyEditor';
+import { DocxReportModal } from './DocxReportModal';
 import { EcrSyncModal } from './EcrSyncModal';
 import { FullScreenScanner } from './FullScreenScanner';
 import { QuizStatisticsCard } from './QuizStatisticsCard';
@@ -85,6 +87,7 @@ export function QuizMenu({
   const [fsOpen, setFsOpen] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [ecrModalOpen, setEcrModalOpen] = useState(false);
+  const [docxModalOpen, setDocxModalOpen] = useState(false);
 
   const handleCopyStudentLink = () => {
     if (!teacherId || typeof window === 'undefined') return;
@@ -424,6 +427,16 @@ export function QuizMenu({
                   >
                     <FileSpreadsheet size={13} />
                     <span>Sync to eCR</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    disabled={filteredResults.length === 0}
+                    onClick={() => setDocxModalOpen(true)}
+                    title="View MPS & Least Mastered Skills and download A4 DOCX"
+                  >
+                    <FileText size={13} />
+                    <span>MPS / LMS (DOCX)</span>
                   </button>
                   <button
                     type="button"
@@ -823,6 +836,19 @@ export function QuizMenu({
             </div>
           </div>
         </div>
+      )}
+      {docxModalOpen && (
+        <DocxReportModal
+          quizName={quiz.name}
+          subject={quiz.subject}
+          gradeLevel={quiz.gradeLevel}
+          questionCount={quiz.questionCount}
+          answerKey={quiz.answerKey}
+          results={quizResults}
+          initialSection={sectionFilter}
+          teacherId={teacherId}
+          onClose={() => setDocxModalOpen(false)}
+        />
       )}
     </>
   );
