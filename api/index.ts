@@ -122,6 +122,27 @@ function createDefaultDb(): DbSchema {
   };
 }
 
+function computeTrialExpiry14Weekdays(startIso?: string): string {
+  const d = startIso ? new Date(startIso) : new Date();
+  if (Number.isNaN(d.getTime())) {
+    const fallback = new Date();
+    let added = 0;
+    while (added < 14) {
+      fallback.setDate(fallback.getDate() + 1);
+      const day = fallback.getDay();
+      if (day !== 0 && day !== 6) added += 1;
+    }
+    return fallback.toISOString();
+  }
+  let added = 0;
+  while (added < 14) {
+    d.setDate(d.getDate() + 1);
+    const day = d.getDay();
+    if (day !== 0 && day !== 6) added += 1;
+  }
+  return d.toISOString();
+}
+
 function normalizeDb(parsed: Partial<DbSchema> | null | undefined): DbSchema {
   const defaults = createDefaultDb();
   if (!parsed) return defaults;
@@ -133,7 +154,18 @@ function normalizeDb(parsed: Partial<DbSchema> | null | undefined): DbSchema {
   for (const acct of parsed.accounts ?? []) {
     const key = acct.email.toLowerCase();
     if (!byEmail.has(key)) {
-      byEmail.set(key, acct);
+      // Upgrade all existing & active trial accounts to 14 weekdays (excluding Sat & Sun)
+      if (acct.role !== 'developer' && acct.licenseDuration === 'trial') {
+        const expected14 = computeTrialExpiry14Weekdays(acct.createdAt);
+        const curMs = acct.licenseExpiresAt ? new Date(acct.licenseExpiresAt).getTime() : 0;
+        const expMs = new Date(expected14).getTime();
+        byEmail.set(key, {
+          ...acct,
+          licenseExpiresAt: !curMs || curMs < expMs ? expected14 : acct.licenseExpiresAt,
+        });
+      } else {
+        byEmail.set(key, acct);
+      }
     }
   }
 
@@ -357,10 +389,9 @@ export default async function handler(
         return;
       }
 
+      const createdAtIso = new Date().toISOString();
       const trialExpiresAt =
-        role === 'teacher'
-          ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
-          : null;
+        role === 'teacher' ? computeTrialExpiry14Weekdays(createdAtIso) : null;
 
       const created: TeacherAccount = {
         id: `acct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -373,7 +404,7 @@ export default async function handler(
         gradeLevel: role === 'teacher' ? gradeLevel : undefined,
         licenseDuration: role === 'teacher' ? 'trial' : 'lifetime',
         licenseExpiresAt: trialExpiresAt,
-        createdAt: new Date().toISOString(),
+        createdAt: createdAtIso,
       };
 
       db.accounts.push(created);

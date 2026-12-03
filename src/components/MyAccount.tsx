@@ -40,12 +40,26 @@ interface MyAccountProps {
 }
 
 function formatLicenseDuration(duration?: LicenseDuration): string {
-  if (duration === 'trial') return '7-Day Free Trial';
+  if (duration === 'trial') return '14-Day Free Trial (Weekdays Only)';
   if (duration === '1m') return '1 Month';
   if (duration === '3m') return '3 Months';
   if (duration === '1y') return '1 Year';
   if (duration === 'lifetime') return 'Lifetime';
-  return '7-Day Free Trial';
+  return '14-Day Free Trial (Weekdays Only)';
+}
+
+function countWeekdaysRemaining(expiresAt: Date): number {
+  const now = new Date();
+  if (expiresAt.getTime() <= now.getTime()) return 0;
+  const cur = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const end = new Date(expiresAt.getFullYear(), expiresAt.getMonth(), expiresAt.getDate());
+  let weekdays = 0;
+  while (cur.getTime() < end.getTime()) {
+    cur.setDate(cur.getDate() + 1);
+    const day = cur.getDay();
+    if (day !== 0 && day !== 6) weekdays += 1;
+  }
+  return Math.max(1, weekdays);
 }
 
 function formatLicenseStatusText(user: PublicUser): string {
@@ -59,18 +73,19 @@ function formatLicenseStatusText(user: PublicUser): string {
     const exp = new Date(user.licenseExpiresAt);
     const diffMs = exp.getTime() - Date.now();
     const active = diffMs > 0;
-    const daysLeft = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
     const formatted = exp.toLocaleDateString('en-PH', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
     });
     if (!active) {
-      return `${formatLicenseDuration(user.licenseDuration)} Expired (${formatted})`;
+      return `${formatLicenseDuration(user.licenseDuration)} Ended (${formatted})`;
     }
-    return user.licenseDuration === 'trial'
-      ? `7-Day Free Trial (${daysLeft} day${daysLeft === 1 ? '' : 's'} left • Ends ${formatted})`
-      : `Active (${formatLicenseDuration(user.licenseDuration)}) • Ends ${formatted}`;
+    if (user.licenseDuration === 'trial') {
+      const weekdaysLeft = countWeekdaysRemaining(exp);
+      return `14-Day Free Trial (${weekdaysLeft} weekday${weekdaysLeft === 1 ? '' : 's'} left • Sat/Sun excluded • Ends ${formatted})`;
+    }
+    return `Active (${formatLicenseDuration(user.licenseDuration)}) • Ends ${formatted}`;
   }
   return `Active (${formatLicenseDuration(user.licenseDuration)})`;
 }
@@ -405,20 +420,56 @@ export function MyAccount({
 
       {licenseExpired && (
         <div
-          className="alert-box"
+          className="card"
           style={{
-            background: 'var(--red-bg)',
-            color: 'var(--red-text)',
-            border: '1px solid var(--red-border)',
+            background: '#fef2f2',
+            color: '#7f1d1d',
+            border: '1.5px solid #fecaca',
             marginBottom: '1.15rem',
+            padding: '1rem 1.15rem',
           }}
         >
-          <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-          <span>
-            <strong>Your 7-day trial or license has expired.</strong> Please redeem a License Code
-            below or contact the KeyPop Admin via Facebook Messenger or Gmail to continue using the
-            system.
-          </span>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.65rem' }}>
+            <AlertCircle size={20} style={{ flexShrink: 0, marginTop: 2, color: '#b91c1c' }} />
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 800, fontSize: '0.98rem', color: '#991b1b', marginBottom: '0.3rem' }}>
+                Thank You for Using KeyPop! Your 14-Day Free Trial Has Ended
+              </div>
+              <p style={{ margin: '0 0 0.5rem', fontSize: '0.86rem', lineHeight: 1.5, color: '#7f1d1d' }}>
+                Your 14-day weekday trial (Saturdays &amp; Sundays excluded) has now concluded, so
+                scanning and exam tools are temporarily paused.{' '}
+                <strong>
+                  Please rest assured that your account and all your saved quizzes, classes, student
+                  rosters, and scanned results are safely preserved and have not been deleted.
+                </strong>
+              </p>
+              <p style={{ margin: '0 0 0.7rem', fontSize: '0.85rem', lineHeight: 1.45, color: '#7f1d1d' }}>
+                To continue using KeyPop, kindly message the developer (<strong>Sir Randy</strong>)
+                to request an activation code (<strong>1 Month, 3 Months, 1 Year, or Lifetime</strong>),
+                then enter it in the <strong>Redeem License Code</strong> box below.
+              </p>
+              <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
+                <a
+                  href={ADMIN_MESSENGER_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary btn-sm"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <MessageCircle size={15} />
+                  <span>Messenger (Sir Randy)</span>
+                </a>
+                <a
+                  href={`mailto:${ADMIN_EMAIL}?subject=KeyPop%20License%20Code%20Request`}
+                  className="btn btn-secondary btn-sm"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <Mail size={15} />
+                  <span>{ADMIN_EMAIL}</span>
+                </a>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
