@@ -92,7 +92,33 @@ function escapeCsvCell(value: string | number): string {
 
 function sanitizeQuizFilename(quizName: string): string {
   const cleaned = quizName.trim().replace(/[<>:"/\\|?*]+/g, '_');
-  return cleaned || 'ScanMO-Quiz';
+  return cleaned || 'KeyPop-Quiz';
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function formatDateYmd(date: Date): string {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+function formatDateTimeYmdHms(date: Date): string {
+  return `${formatDateYmd(date)} ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+}
+
+function resolveQuizCreatedDate(quizCreated: string | undefined, results: SavedScanResult[]): string {
+  if (quizCreated) {
+    const parsed = Date.parse(quizCreated);
+    if (!Number.isNaN(parsed)) return formatDateYmd(new Date(parsed));
+  }
+  const timestamps = results
+    .map((r) => Date.parse(r.timestamp))
+    .filter((ms) => !Number.isNaN(ms));
+  if (timestamps.length > 0) {
+    return formatDateYmd(new Date(Math.min(...timestamps)));
+  }
+  return formatDateYmd(new Date());
 }
 
 function triggerCsvDownload(filename: string, rows: Array<Array<string | number>>) {
@@ -111,7 +137,8 @@ function triggerCsvDownload(filename: string, rows: Array<Array<string | number>
 /**
  * Exports graded results in exact ZipGrade CSV formats & filenames
  * (e.g. `quiz-{QuizName}-full.csv` with QuizName, QuizClass, FirstName, LastName,
- * StudentID, CustomID, Earned Points, Possible Points, PercentCorrect, Q1..QN).
+ * StudentID, CustomID, Earned Points, Possible Points, PercentCorrect,
+ * QuizCreated, DataExported, Key Version, Stu1, PriKey1, Points1, Mark1, ...).
  */
 export function exportZipGradeCsv(
   format: ZipGradeCsvFormat,
@@ -119,6 +146,8 @@ export function exportZipGradeCsv(
   quizName: string,
   questionCount: QuestionCount,
   answerKey: AnswerKey,
+  quizCreated?: string,
+  keyVersion = 'A',
 ) {
   if (results.length === 0) return;
   const safeQuiz = sanitizeQuizFilename(quizName);
@@ -137,13 +166,47 @@ export function exportZipGradeCsv(
       'PercentCorrect',
     ];
 
-    const headers =
-      format === 'full'
-        ? [...baseHeaders, ...Array.from({ length: maxQ }, (_, i) => `Q${i + 1}`)]
-        : [...baseHeaders, 'Timestamp', 'Status'];
+    if (format === 'standard') {
+      const headers = [...baseHeaders, 'Timestamp', 'Status'];
+      const rows = results.map((r) => {
+        const pct = r.total > 0 ? Number(((r.score / r.total) * 100).toFixed(1)) : 0;
+        return [
+          r.testTitle || quizName,
+          r.quizClass || r.section || 'Unassigned',
+          r.firstName || r.fullName,
+          r.lastName || '',
+          r.scanmoId === '—' ? '' : r.scanmoId,
+          r.lrn === '—' ? '' : r.lrn,
+          r.score,
+          r.total,
+          pct,
+          r.timestamp,
+          r.status,
+        ];
+      });
+      triggerCsvDownload(`quiz-${safeQuiz}-standard.csv`, [headers, ...rows]);
+      return;
+    }
+
+    const itemHeaders = Array.from({ length: maxQ }, (_, i) => {
+      const q = i + 1;
+      return [`Stu${q}`, `PriKey${q}`, `Points${q}`, `Mark${q}`];
+    }).flat();
+
+    const headers = [
+      ...baseHeaders,
+      'QuizCreated',
+      'DataExported',
+      'Key Version',
+      ...itemHeaders,
+    ];
+
+    const createdDate = resolveQuizCreatedDate(quizCreated, results);
+    const exportedAt = formatDateTimeYmdHms(new Date());
+    const version = keyVersion || 'A';
 
     const rows = results.map((r) => {
-      const pct = r.total > 0 ? ((r.score / r.total) * 100).toFixed(1) : '0.0';
+      const pct = r.total > 0 ? Number(((r.score / r.total) * 100).toFixed(1)) : 0;
       const base = [
         r.testTitle || quizName,
         r.quizClass || r.section || 'Unassigned',
@@ -154,26 +217,32 @@ export function exportZipGradeCsv(
         r.score,
         r.total,
         pct,
+        createdDate,
+        exportedAt,
+        version,
       ];
-
-      if (format === 'standard') {
-        return [...base, r.timestamp, r.status];
-      }
 
       const qCells = Array.from({ length: maxQ }, (_, idx) => {
         const qNum = idx + 1;
-        if (qNum > r.total) return '';
         const item = r.readouts.find((ro) => ro.question === qNum);
-        if (!item) return '';
-        if (item.status === 'blank') return '';
-        if (item.status === 'ambiguous') return 'MULTI';
-        return item.selected ?? '';
-      });
+        const priKey = answerKey[qNum] ?? item?.correct ?? '';
+        if (qNum > r.total) return ['', priKey, '', ''];
+
+        let stu = '';
+        if (item) {
+          if (item.status === 'ambiguous') stu = 'MULTI';
+          else if (item.status !== 'blank') stu = item.selected ?? '';
+        }
+        const isCorrect =
+          item?.status === 'correct' ||
+          (Boolean(stu) && Boolean(priKey) && stu === priKey);
+        return [stu, priKey, isCorrect ? 1 : 0, isCorrect ? 'C' : 'X'];
+      }).flat();
 
       return [...base, ...qCells];
     });
 
-    triggerCsvDownload(`quiz-${safeQuiz}-${format}.csv`, [headers, ...rows]);
+    triggerCsvDownload(`quiz-${safeQuiz}-full.csv`, [headers, ...rows]);
     return;
   }
 

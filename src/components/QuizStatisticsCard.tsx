@@ -12,6 +12,7 @@ interface QuizStatisticsCardProps {
   questionCount: QuestionCount;
   quizName: string;
   answerKey: AnswerKey;
+  quizCreated?: string;
   compact?: boolean;
 }
 
@@ -27,6 +28,7 @@ export function QuizStatisticsCard({
   questionCount,
   quizName,
   answerKey,
+  quizCreated,
   compact: _compact = false,
 }: QuizStatisticsCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -34,7 +36,7 @@ export function QuizStatisticsCard({
 
   const handleExport = (format: ZipGradeCsvFormat) => {
     setMenuOpen(false);
-    exportZipGradeCsv(format, results, quizName, questionCount, answerKey);
+    exportZipGradeCsv(format, results, quizName, questionCount, answerKey, quizCreated);
   };
 
   return (

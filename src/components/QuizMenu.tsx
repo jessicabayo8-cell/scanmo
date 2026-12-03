@@ -147,7 +147,7 @@ export function QuizMenu({
   const maxBucketCount = Math.max(1, ...distBuckets.map((b) => b.count));
 
   const handleExportQuizCsv = () => {
-    exportZipGradeCsv('full', filteredResults, quiz.name, quiz.questionCount, quiz.answerKey);
+    exportZipGradeCsv('full', filteredResults, quiz.name, quiz.questionCount, quiz.answerKey, quiz.createdAt);
   };
 
   /* ─── Full-screen camera scanner overlay ─────────────────────────── */
@@ -352,6 +352,7 @@ export function QuizMenu({
           questionCount={quiz.questionCount}
           quizName={quiz.name}
           answerKey={quiz.answerKey}
+          quizCreated={quiz.createdAt}
         />
 
         {docxModalOpen && (
@@ -775,6 +776,7 @@ export function QuizMenu({
                 questionCount={quiz.questionCount}
                 quizName={quiz.name}
                 answerKey={quiz.answerKey}
+                quizCreated={quiz.createdAt}
                 compact
               />
             )}
