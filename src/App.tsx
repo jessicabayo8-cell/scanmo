@@ -835,6 +835,7 @@ export function App() {
               currentUser={currentUser}
               onSelectQuiz={(q) => setSelectedQuiz(q)}
               onCreateQuiz={() => setShowNewQuizModal(true)}
+              onUpdateQuiz={handleUpdateQuizMeta}
             />
             {showNewQuizModal && (
               <NewQuizModal
