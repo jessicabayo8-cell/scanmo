@@ -2185,13 +2185,40 @@ table.results-table {
   margin: 3mm;
 }
 
+.print-only-4up {
+  display: none;
+}
+
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
   body {
     background: #ffffff !important;
+    margin: 0 !important;
   }
 
   .no-print {
     display: none !important;
+  }
+
+  .print-only-4up {
+    display: flex !important;
+    width: 210mm;
+    height: 297mm;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    page-break-after: avoid;
+  }
+
+  .print-4up-img {
+    width: 210mm;
+    height: 297mm;
+    object-fit: contain;
+    display: block;
   }
 
   .app-main {

@@ -50,10 +50,75 @@ export function AnswerSheetGenerator({
   const formMarkers = getFormTypeMarkers(metadata.questionCount);
   const [bitA, bitB] = getFormCodeBits(metadata.questionCount);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [downloadingFmt, setDownloadingFmt] = useState<'png' | 'jpeg' | 'pdf' | null>(null);
+  const [downloadingFmt, setDownloadingFmt] = useState<'png' | 'jpeg' | 'pdf' | 'print' | null>(null);
+  const [print4UpUrl, setPrint4UpUrl] = useState<string | null>(null);
 
-  const handlePrint = () => {
-    window.print();
+  /** Composes 4 answer sheets (2x2) onto a 300 DPI A4 canvas (2480x3508px) with cut guides */
+  const composeFourUpA4DataUrl = async (): Promise<string | null> => {
+    const sheetCanvas = await rasterizeSheetCanvas(1800);
+    if (!sheetCanvas) return null;
+
+    const a4W = 2480; // 210mm @ 300 DPI
+    const a4H = 3508; // 297mm @ 300 DPI
+    const a4Canvas = document.createElement('canvas');
+    a4Canvas.width = a4W;
+    a4Canvas.height = a4H;
+    const ctx = a4Canvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, a4W, a4H);
+
+    const cellW = a4W / 2;
+    const cellH = a4H / 2;
+    const padX = 36;
+    const padY = 40;
+    const maxW = cellW - padX * 2;
+    const maxH = cellH - padY * 2;
+
+    const scale = Math.min(maxW / sheetCanvas.width, maxH / sheetCanvas.height);
+    const drawW = sheetCanvas.width * scale;
+    const drawH = sheetCanvas.height * scale;
+
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 2; col++) {
+        const x = col * cellW + (cellW - drawW) / 2;
+        const y = row * cellH + (cellH - drawH) / 2;
+        ctx.drawImage(sheetCanvas, x, y, drawW, drawH);
+      }
+    }
+
+    ctx.save();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([18, 14]);
+    ctx.beginPath();
+    ctx.moveTo(cellW, 24);
+    ctx.lineTo(cellW, a4H - 24);
+    ctx.moveTo(24, cellH);
+    ctx.lineTo(a4W - 24, cellH);
+    ctx.stroke();
+    ctx.restore();
+
+    return a4Canvas.toDataURL('image/jpeg', 0.94);
+  };
+
+  const handlePrint = async () => {
+    setDownloadingFmt('print');
+    try {
+      const dataUrl = await composeFourUpA4DataUrl();
+      if (!dataUrl) {
+        window.print();
+        return;
+      }
+      setPrint4UpUrl(dataUrl);
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      window.print();
+    } finally {
+      setDownloadingFmt(null);
+    }
   };
 
   /** Rasterize current SVG sheet to an offscreen canvas at Super HD width */
@@ -133,54 +198,10 @@ export function AnswerSheetGenerator({
   const handleDownload4UpPdf = async () => {
     setDownloadingFmt('pdf');
     try {
-      const sheetCanvas = await rasterizeSheetCanvas(1800);
-      if (!sheetCanvas) return;
+      const jpegDataUrl = await composeFourUpA4DataUrl();
+      if (!jpegDataUrl) return;
 
-      const a4W = 2480; // 210mm @ 300 DPI
-      const a4H = 3508; // 297mm @ 300 DPI
-      const a4Canvas = document.createElement('canvas');
-      a4Canvas.width = a4W;
-      a4Canvas.height = a4H;
-      const ctx = a4Canvas.getContext('2d');
-      if (!ctx) return;
-
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, a4W, a4H);
-
-      const cellW = a4W / 2;
-      const cellH = a4H / 2;
-      const padX = 36;
-      const padY = 40;
-      const maxW = cellW - padX * 2;
-      const maxH = cellH - padY * 2;
-
-      const scale = Math.min(maxW / sheetCanvas.width, maxH / sheetCanvas.height);
-      const drawW = sheetCanvas.width * scale;
-      const drawH = sheetCanvas.height * scale;
-
-      for (let row = 0; row < 2; row++) {
-        for (let col = 0; col < 2; col++) {
-          const x = col * cellW + (cellW - drawW) / 2;
-          const y = row * cellH + (cellH - drawH) / 2;
-          ctx.drawImage(sheetCanvas, x, y, drawW, drawH);
-        }
-      }
-
-      // Dashed cut-guide lines between the 4 sheets
-      ctx.save();
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([18, 14]);
-      ctx.beginPath();
-      ctx.moveTo(cellW, 24);
-      ctx.lineTo(cellW, a4H - 24);
-      ctx.moveTo(24, cellH);
-      ctx.lineTo(a4W - 24, cellH);
-      ctx.stroke();
-      ctx.restore();
-
-      const jpegDataUrl = a4Canvas.toDataURL('image/jpeg', 0.94);
-      const pdfBlob = buildSinglePageA4PdfBlob(jpegDataUrl, a4W, a4H);
+      const pdfBlob = buildSinglePageA4PdfBlob(jpegDataUrl, 2480, 3508);
       const outUrl = URL.createObjectURL(pdfBlob);
       const link = document.createElement('a');
       const safeTitle = (metadata.testTitle || 'keypop-sheet')
@@ -857,9 +878,15 @@ export function AnswerSheetGenerator({
             <span>{downloadingFmt === 'jpeg' ? 'Exporting JPEG…' : 'HD JPEG (1-Up)'}</span>
           </button>
 
-          <button type="button" className="btn btn-secondary" onClick={handlePrint}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={downloadingFmt !== null}
+            onClick={() => void handlePrint()}
+            title="Print 4 answer sheets on 1 A4 page (20, 25, or 50 items)"
+          >
             <Printer size={17} />
-            <span>Print</span>
+            <span>{downloadingFmt === 'print' ? 'Preparing A4…' : 'Print 4-Up A4'}</span>
           </button>
         </div>
       </div>
@@ -1087,7 +1114,7 @@ export function AnswerSheetGenerator({
           </div>
         </aside>
 
-        <div className="sheet-preview-stage">
+        <div className={`sheet-preview-stage${print4UpUrl ? ' no-print' : ''}`}>
           <div
             className="printable-sheet-frame"
             style={{ aspectRatio: `1000 / ${layout.sheetHeight}` }}
@@ -1131,6 +1158,12 @@ export function AnswerSheetGenerator({
           </div>
         </div>
       </div>
+
+      {print4UpUrl && (
+        <div className="print-only-4up">
+          <img src={print4UpUrl} alt="4-Up A4 Answer Sheets" className="print-4up-img" />
+        </div>
+      )}
     </section>
   );
 }

@@ -7,6 +7,7 @@ import { PublicUser } from './LoginPage';
 interface QuizListProps {
   quizzes: Quiz[];
   results: SavedScanResult[];
+  availableSections?: string[];
   currentUser: PublicUser;
   onSelectQuiz: (quiz: Quiz) => void;
   onCreateQuiz: () => void;
@@ -20,7 +21,7 @@ function formatDate(iso: string): string {
 
 function getQuizClasses(quiz: Quiz, results: SavedScanResult[]): string[] {
   const quizResults = results.filter((r) => r.testTitle === quiz.name);
-  const sections = new Set<string>();
+  const sections = new Set<string>(quiz.assignedClasses ?? []);
   for (const r of quizResults) {
     if (r.quizClass || r.section) sections.add(r.quizClass || r.section);
   }
@@ -31,16 +32,42 @@ function getQuizPaperCount(quiz: Quiz, results: SavedScanResult[]): number {
   return results.filter((r) => r.testTitle === quiz.name).length;
 }
 
-export function QuizList({ quizzes, results, currentUser, onSelectQuiz, onCreateQuiz }: QuizListProps) {
+export function QuizList({
+  quizzes,
+  results,
+  availableSections = [],
+  currentUser,
+  onSelectQuiz,
+  onCreateQuiz,
+}: QuizListProps) {
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'date' | 'name' | 'papers'>('date');
+  const [sectionFilter, setSectionFilter] = useState<string>('ALL');
   const isAdmin = currentUser.role === 'developer';
+
+  const filterSections = useMemo(() => {
+    const set = new Set<string>(availableSections);
+    for (const qz of quizzes) {
+      for (const s of qz.assignedClasses ?? []) set.add(s);
+    }
+    return Array.from(set).filter(Boolean).sort();
+  }, [availableSections, quizzes]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let list = q
-      ? quizzes.filter((quiz) => quiz.name.toLowerCase().includes(q))
-      : [...quizzes];
+    let list = quizzes.filter((quiz) => {
+      if (q && !quiz.name.toLowerCase().includes(q)) return false;
+      if (sectionFilter !== 'ALL') {
+        const assigned = quiz.assignedClasses ?? [];
+        const scannedSecs = results
+          .filter((r) => r.testTitle === quiz.name)
+          .map((r) => r.quizClass || r.section);
+        const matchesAssigned = assigned.length === 0 || assigned.includes(sectionFilter);
+        const matchesScanned = scannedSecs.includes(sectionFilter);
+        if (!matchesAssigned && !matchesScanned) return false;
+      }
+      return true;
+    });
 
     list = list.sort((a, b) => {
       if (sortBy === 'date') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -51,7 +78,7 @@ export function QuizList({ quizzes, results, currentUser, onSelectQuiz, onCreate
     });
 
     return list;
-  }, [quizzes, results, search, sortBy]);
+  }, [quizzes, results, search, sortBy, sectionFilter]);
 
   return (
     <section>
@@ -84,6 +111,23 @@ export function QuizList({ quizzes, results, currentUser, onSelectQuiz, onCreate
             <option value="papers">Papers</option>
           </select>
         </div>
+        {filterSections.length > 0 && (
+          <div className="quiz-sort-wrap">
+            <label className="quiz-sort-label">Section</label>
+            <select
+              className="input quiz-sort-select"
+              value={sectionFilter}
+              onChange={(e) => setSectionFilter(e.target.value)}
+            >
+              <option value="ALL">All Sections</option>
+              {filterSections.map((sec) => (
+                <option key={sec} value={sec}>
+                  {sec}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="quiz-search-wrap">
           <Search size={15} className="quiz-search-icon" />
           <input
@@ -226,6 +270,7 @@ export function QuizList({ quizzes, results, currentUser, onSelectQuiz, onCreate
 /* ─── New Quiz Modal ────────────────────────────────────────────────────── */
 interface NewQuizModalProps {
   currentUser: PublicUser;
+  availableSections?: string[];
   onClose: () => void;
   onCreate: (
     name: string,
@@ -233,12 +278,18 @@ interface NewQuizModalProps {
     includeOptionE: boolean,
     department: string,
     gradeLevel: string,
+    assignedClasses?: string[],
   ) => void;
 }
 
 const QC_OPTIONS: QuestionCount[] = [20, 25, 50];
 
-export function NewQuizModal({ currentUser, onClose, onCreate }: NewQuizModalProps) {
+export function NewQuizModal({
+  currentUser,
+  availableSections = [],
+  onClose,
+  onCreate,
+}: NewQuizModalProps) {
   const [name, setName] = useState('');
   const [qCount, setQCount] = useState<QuestionCount>(25);
   const [includeOptionE, setIncludeOptionE] = useState(false);
@@ -248,7 +299,14 @@ export function NewQuizModal({ currentUser, onClose, onCreate }: NewQuizModalPro
   const [gradeLevel, setGradeLevel] = useState<string>(
     currentUser.gradeLevel || GRADE_LEVEL_OPTIONS[0],
   );
+  const [assignedClasses, setAssignedClasses] = useState<string[]>([]);
   const [error, setError] = useState('');
+
+  const toggleSection = (sec: string) => {
+    setAssignedClasses((prev) =>
+      prev.includes(sec) ? prev.filter((s) => s !== sec) : [...prev, sec],
+    );
+  };
 
   const handleCreate = () => {
     const trimmed = name.trim();
@@ -256,7 +314,14 @@ export function NewQuizModal({ currentUser, onClose, onCreate }: NewQuizModalPro
       setError('Please enter a quiz name.');
       return;
     }
-    onCreate(trimmed, qCount, includeOptionE, department, gradeLevel);
+    onCreate(
+      trimmed,
+      qCount,
+      includeOptionE,
+      department,
+      gradeLevel,
+      assignedClasses.length > 0 ? assignedClasses : undefined,
+    );
   };
 
   return (
@@ -354,6 +419,34 @@ export function NewQuizModal({ currentUser, onClose, onCreate }: NewQuizModalPro
             </select>
           </div>
         </div>
+
+        {availableSections.length > 0 && (
+          <div className="field">
+            <label>Assign to Section(s) (Optional — leave unselected for All Sections)</label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.25rem' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${assignedClasses.length === 0 ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() => setAssignedClasses([])}
+              >
+                All Sections
+              </button>
+              {availableSections.map((sec) => {
+                const active = assignedClasses.includes(sec);
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => toggleSection(sec)}
+                  >
+                    {sec} {active ? '✓' : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.5rem' }}>
           <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>

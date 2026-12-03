@@ -414,6 +414,7 @@ export function App() {
     includeOptionE: boolean,
     department: string,
     gradeLevel: string,
+    assignedClasses?: string[],
   ) => {
     const newQuiz: Quiz = {
       id: `quiz-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -422,6 +423,7 @@ export function App() {
       includeOptionE,
       department,
       gradeLevel,
+      assignedClasses: assignedClasses && assignedClasses.length > 0 ? assignedClasses : undefined,
       answerKey: createEmptyAnswerKey(questionCount),
       createdAt: new Date().toISOString(),
       subtitle: `${questionCount} Questions • Multiple Choice (${includeOptionE ? 'A–E' : 'A–D'})`,
@@ -585,6 +587,14 @@ export function App() {
     Boolean(currentUser.licenseExpiresAt) &&
     new Date(currentUser.licenseExpiresAt as string).getTime() <= Date.now();
   const effectiveTab: NavTab = isLicenseExpired && activeTab !== 'about' ? 'account' : activeTab;
+
+  const availableSections = Array.from(
+    new Set(
+      students
+        .map((s) => (s.quizClass || s.section || '').trim())
+        .filter(Boolean),
+    ),
+  ).sort();
 
   const questionCount = sheetMeta.questionCount;
   let keyReadyCount = 0;
@@ -807,6 +817,7 @@ export function App() {
             {showNewQuizModal && (
               <NewQuizModal
                 currentUser={currentUser}
+                availableSections={availableSections}
                 onClose={() => setShowNewQuizModal(false)}
                 onCreate={handleCreateQuiz}
               />
@@ -820,6 +831,7 @@ export function App() {
             <QuizList
               quizzes={visibleQuizzes}
               results={results}
+              availableSections={availableSections}
               currentUser={currentUser}
               onSelectQuiz={(q) => setSelectedQuiz(q)}
               onCreateQuiz={() => setShowNewQuizModal(true)}
@@ -827,6 +839,7 @@ export function App() {
             {showNewQuizModal && (
               <NewQuizModal
                 currentUser={currentUser}
+                availableSections={availableSections}
                 onClose={() => setShowNewQuizModal(false)}
                 onCreate={handleCreateQuiz}
               />

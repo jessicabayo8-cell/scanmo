@@ -60,7 +60,7 @@ function formatDate(iso: string): string {
 
 function getQuizClasses(quiz: Quiz, results: SavedScanResult[]): string[] {
   const quizResults = results.filter((r) => r.testTitle === quiz.name);
-  const sections = new Set<string>();
+  const sections = new Set<string>(quiz.assignedClasses ?? []);
   for (const r of quizResults) {
     if (r.quizClass || r.section) sections.add(r.quizClass || r.section);
   }
@@ -113,6 +113,21 @@ export function QuizMenu({
 
   const quizResults = results.filter((r) => r.testTitle === quiz.name);
   const classes = getQuizClasses(quiz, results);
+  const allRosterSections = Array.from(
+    new Set([
+      ...students.map((s) => (s.quizClass || s.section || '').trim()).filter(Boolean),
+      ...(quiz.assignedClasses ?? []),
+    ]),
+  ).sort();
+  const assignedClasses = quiz.assignedClasses ?? [];
+
+  const handleToggleAssignedSection = (sec: string) => {
+    if (!onUpdateQuiz) return;
+    const next = assignedClasses.includes(sec)
+      ? assignedClasses.filter((s) => s !== sec)
+      : [...assignedClasses, sec];
+    onUpdateQuiz(quiz.id, { assignedClasses: next.length > 0 ? next : undefined });
+  };
   const filteredResults =
     sectionFilter === 'ALL'
       ? quizResults
@@ -484,6 +499,39 @@ export function QuizMenu({
                     <td>Department / Grade</td>
                     <td>{[quiz.department, quiz.gradeLevel].filter(Boolean).join(' • ') || '—'}</td>
                   </tr>
+                  <tr>
+                    <td>Assigned Sections</td>
+                    <td>
+                      {allRosterSections.length === 0 ? (
+                        <span style={{ color: 'var(--text-muted)' }}>All Sections (no classes uploaded yet)</span>
+                      ) : (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${assignedClasses.length === 0 ? 'btn-primary' : 'btn-secondary'}`}
+                            style={{ padding: '0.2rem 0.55rem', fontSize: '0.75rem' }}
+                            onClick={() => onUpdateQuiz?.(quiz.id, { assignedClasses: undefined })}
+                          >
+                            All Sections
+                          </button>
+                          {allRosterSections.map((sec) => {
+                            const active = assignedClasses.includes(sec);
+                            return (
+                              <button
+                                key={sec}
+                                type="button"
+                                className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
+                                style={{ padding: '0.2rem 0.55rem', fontSize: '0.75rem' }}
+                                onClick={() => handleToggleAssignedSection(sec)}
+                              >
+                                {sec} {active ? '✓' : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -746,6 +794,39 @@ export function QuizMenu({
             <div className="quiz-detail-row">
               <span className="quiz-detail-label">Name</span>
               <span className="quiz-detail-value quiz-detail-name">{quiz.name}</span>
+            </div>
+            <div className="quiz-detail-row">
+              <span className="quiz-detail-label">Assigned</span>
+              <span className="quiz-detail-value">
+                {allRosterSections.length === 0 ? (
+                  <span>All Sections</span>
+                ) : (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${assignedClasses.length === 0 ? 'btn-primary' : 'btn-secondary'}`}
+                      style={{ padding: '0.15rem 0.45rem', fontSize: '0.72rem' }}
+                      onClick={() => onUpdateQuiz?.(quiz.id, { assignedClasses: undefined })}
+                    >
+                      All
+                    </button>
+                    {allRosterSections.map((sec) => {
+                      const active = assignedClasses.includes(sec);
+                      return (
+                        <button
+                          key={sec}
+                          type="button"
+                          className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
+                          style={{ padding: '0.15rem 0.45rem', fontSize: '0.72rem' }}
+                          onClick={() => handleToggleAssignedSection(sec)}
+                        >
+                          {sec} {active ? '✓' : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </span>
             </div>
             <div className="quiz-detail-row">
               <span className="quiz-detail-label">Classes</span>

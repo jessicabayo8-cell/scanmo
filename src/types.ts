@@ -177,6 +177,7 @@ export interface Quiz {
   sections?: TestSection[];
   department?: string;
   gradeLevel?: string;
+  assignedClasses?: string[];
   term?: string;
   schoolYear?: string;
   schoolName?: string;
