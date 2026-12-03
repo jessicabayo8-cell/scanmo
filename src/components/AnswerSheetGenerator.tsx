@@ -1,11 +1,12 @@
 import { Download, FileText, Plus, Printer, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   createAllTrueFalsePreset,
   createMixedSectionPreset,
 } from '../config/testSections';
+import { buildMultiPageImageDocxBlob } from '../utils/docxExport';
 import { embedDpiMetadata } from '../utils/imageDpi';
-import { buildSinglePageA4PdfBlob } from '../utils/pdfExport';
+import { buildMultiPageA4PdfBlob } from '../utils/pdfExport';
 import {
   FIDUCIAL_OUTER_SIZE,
   SHEET_WIDTH,
@@ -18,6 +19,7 @@ import {
   QUESTION_COUNT_OPTIONS,
   QuestionCount,
   SheetMetadata,
+  StudentRecord,
   TestSection,
   TestSectionType,
 } from '../types';
@@ -25,6 +27,7 @@ import {
 interface AnswerSheetGeneratorProps {
   metadata: SheetMetadata;
   availableSections?: string[];
+  students?: StudentRecord[];
   onChangeMetadata: (next: SheetMetadata) => void;
 }
 
@@ -44,6 +47,7 @@ function FiducialMarkerSvg({ cx, cy }: { cx: number; cy: number }) {
 export function AnswerSheetGenerator({
   metadata,
   availableSections = [],
+  students = [],
   onChangeMetadata,
 }: AnswerSheetGeneratorProps) {
   const includeE = Boolean(metadata.includeOptionE);
@@ -52,14 +56,66 @@ export function AnswerSheetGenerator({
   const formMarkers = getFormTypeMarkers(metadata.questionCount);
   const [bitA, bitB] = getFormCodeBits(metadata.questionCount);
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [downloadingFmt, setDownloadingFmt] = useState<'png' | 'jpeg' | 'pdf' | 'print' | null>(null);
-  const [print4UpUrl, setPrint4UpUrl] = useState<string | null>(null);
+  const batchSvgRef = useRef<SVGSVGElement | null>(null);
+  const [downloadingFmt, setDownloadingFmt] = useState<'png' | 'jpeg' | 'pdf' | 'docx' | 'print' | null>(null);
+  const [print4UpUrls, setPrint4UpUrls] = useState<string[]>([]);
+  const [batchStudent, setBatchStudent] = useState<StudentRecord | null>(null);
+  const [batchProgress, setBatchProgress] = useState<string | null>(null);
 
-  /** Composes 4 answer sheets (2x2) onto a 300 DPI A4 canvas (2480x3508px) with cut guides */
-  const composeFourUpA4DataUrl = async (): Promise<string | null> => {
-    const sheetCanvas = await rasterizeSheetCanvas(2200);
-    if (!sheetCanvas) return null;
+  const sectionStudents = useMemo(() => {
+    const targetSec = (metadata.gradeSection ?? '').trim().toLowerCase();
+    if (!targetSec) return [];
+    return students
+      .filter((s) => (s.quizClass || s.section || '').trim().toLowerCase() === targetSec)
+      .sort((a, b) => (a.lastName || a.fullName).localeCompare(b.lastName || b.fullName));
+  }, [students, metadata.gradeSection]);
 
+  const previewStudent = sectionStudents[0] ?? null;
+
+  /** Rasterize a given SVG element to an offscreen canvas at Super HD width */
+  const rasterizeSvgElToCanvas = async (
+    svgEl: SVGSVGElement | null,
+    exportW: number,
+  ): Promise<HTMLCanvasElement | null> => {
+    if (!svgEl) return null;
+
+    const exportH = Math.round((exportW * layout.sheetHeight) / SHEET_WIDTH);
+    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', String(exportW));
+    clone.setAttribute('height', String(exportH));
+
+    const svgStr = new XMLSerializer().serializeToString(clone);
+    const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Failed to render answer sheet SVG.'));
+        el.src = url;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = exportW;
+      canvas.height = exportH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, exportW, exportH);
+      ctx.drawImage(img, 0, 0, exportW, exportH);
+      return canvas;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+
+  const rasterizeSheetCanvas = async (exportW: number): Promise<HTMLCanvasElement | null> =>
+    rasterizeSvgElToCanvas(svgRef.current, exportW);
+
+  const drawFourUpPageCanvas = (quads: Array<HTMLCanvasElement | null>): string | null => {
     const a4W = 2480; // 210mm @ 300 DPI
     const a4H = 3508; // 297mm @ 300 DPI
     const a4Canvas = document.createElement('canvas');
@@ -78,16 +134,17 @@ export function AnswerSheetGenerator({
     const maxW = cellW - padX * 2;
     const maxH = cellH - padY * 2;
 
-    const scale = Math.min(maxW / sheetCanvas.width, maxH / sheetCanvas.height);
-    const drawW = sheetCanvas.width * scale;
-    const drawH = sheetCanvas.height * scale;
-
-    for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < 2; col++) {
-        const x = col * cellW + (cellW - drawW) / 2;
-        const y = row * cellH + (cellH - drawH) / 2;
-        ctx.drawImage(sheetCanvas, x, y, drawW, drawH);
-      }
+    for (let idx = 0; idx < 4; idx++) {
+      const sheetCanvas = quads[idx];
+      if (!sheetCanvas) continue;
+      const row = Math.floor(idx / 2);
+      const col = idx % 2;
+      const scale = Math.min(maxW / sheetCanvas.width, maxH / sheetCanvas.height);
+      const drawW = sheetCanvas.width * scale;
+      const drawH = sheetCanvas.height * scale;
+      const x = col * cellW + (cellW - drawW) / 2;
+      const y = row * cellH + (cellH - drawH) / 2;
+      ctx.drawImage(sheetCanvas, x, y, drawW, drawH);
     }
 
     ctx.save();
@@ -102,63 +159,58 @@ export function AnswerSheetGenerator({
     ctx.stroke();
     ctx.restore();
 
-    return a4Canvas.toDataURL('image/jpeg', 0.96);
+    return a4Canvas.toDataURL('image/jpeg', 0.94);
+  };
+
+  /**
+   * Composes 1 A4 page (for Blank Write-in) OR N A4 pages (4 pre-filled students per page)
+   * when a dedicated section with uploaded students is selected.
+   */
+  const composeSection4UpPages = async (): Promise<string[]> => {
+    if (sectionStudents.length === 0) {
+      const blankCanvas = await rasterizeSheetCanvas(2200);
+      const url = drawFourUpPageCanvas([blankCanvas, blankCanvas, blankCanvas, blankCanvas]);
+      return url ? [url] : [];
+    }
+
+    const pages: string[] = [];
+    const total = sectionStudents.length;
+    for (let start = 0; start < total; start += 4) {
+      const chunk = sectionStudents.slice(start, start + 4);
+      const quads: Array<HTMLCanvasElement | null> = [];
+      for (let j = 0; j < chunk.length; j++) {
+        setBatchProgress(`${start + j + 1} / ${total}`);
+        setBatchStudent(chunk[j]);
+        await new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        });
+        const c = await rasterizeSvgElToCanvas(batchSvgRef.current, 1500);
+        quads.push(c);
+      }
+      const pageUrl = drawFourUpPageCanvas(quads);
+      if (pageUrl) pages.push(pageUrl);
+    }
+    setBatchProgress(null);
+    return pages;
   };
 
   const handlePrint = async () => {
     setDownloadingFmt('print');
     try {
-      const dataUrl = await composeFourUpA4DataUrl();
-      if (!dataUrl) {
+      const urls = await composeSection4UpPages();
+      if (urls.length === 0) {
         window.print();
         return;
       }
-      setPrint4UpUrl(dataUrl);
+      setPrint4UpUrls(urls);
       await new Promise<void>((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       });
       window.print();
     } finally {
       setDownloadingFmt(null);
+      setBatchProgress(null);
     }
-  };
-
-  /** Rasterize current SVG sheet to an offscreen canvas at Super HD width */
-  const rasterizeSheetCanvas = async (exportW: number): Promise<HTMLCanvasElement | null> => {
-    const svgEl = svgRef.current;
-    if (!svgEl) return null;
-
-    const exportH = Math.round((exportW * layout.sheetHeight) / SHEET_WIDTH);
-    const clone = svgEl.cloneNode(true) as SVGSVGElement;
-    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    clone.setAttribute('width', String(exportW));
-    clone.setAttribute('height', String(exportH));
-
-    const svgXml = new XMLSerializer().serializeToString(clone);
-    const svgBlob = new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' });
-    const svgUrl = URL.createObjectURL(svgBlob);
-
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('Failed to rasterize answer sheet.'));
-      image.src = svgUrl;
-    });
-
-    const canvas = document.createElement('canvas');
-    canvas.width = exportW;
-    canvas.height = exportH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      URL.revokeObjectURL(svgUrl);
-      return null;
-    }
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, exportW, exportH);
-    ctx.drawImage(img, 0, 0, exportW, exportH);
-    URL.revokeObjectURL(svgUrl);
-    return canvas;
   };
 
   /**
@@ -197,16 +249,22 @@ export function AnswerSheetGenerator({
   };
 
   /**
-   * Downloads a 4-Up A4 PDF (4 answer sheets arranged in a 2x2 grid on A4 bond paper
-   * with dashed cut-guide lines, rendered at 300 DPI Super HD: 2480 x 3508 px).
+   * Downloads a 4-Up A4 PDF (4 answer sheets arranged in a 2x2 grid on A4 bond paper;
+   * 1 A4 page when Blank Write-in, or N A4 pages for all students in the selected section).
    */
   const handleDownload4UpPdf = async () => {
     setDownloadingFmt('pdf');
     try {
-      const jpegDataUrl = await composeFourUpA4DataUrl();
-      if (!jpegDataUrl) return;
+      const pageUrls = await composeSection4UpPages();
+      if (pageUrls.length === 0) return;
 
-      const pdfBlob = buildSinglePageA4PdfBlob(jpegDataUrl, 2480, 3508);
+      const pdfBlob = buildMultiPageA4PdfBlob(
+        pageUrls.map((jpegDataUrl) => ({
+          jpegDataUrl,
+          pixelWidth: 2480,
+          pixelHeight: 3508,
+        })),
+      );
       const outUrl = URL.createObjectURL(pdfBlob);
       const link = document.createElement('a');
       const safeTitle = (metadata.testTitle || 'keypop-sheet')
@@ -223,6 +281,40 @@ export function AnswerSheetGenerator({
       URL.revokeObjectURL(outUrl);
     } finally {
       setDownloadingFmt(null);
+      setBatchProgress(null);
+    }
+  };
+
+  /**
+   * Downloads a ready-to-print A4 DOCX containing 4-Up A4 pages (1 page if Blank,
+   * or all students in the selected section with pre-filled Names & KeyPop IDs).
+   */
+  const handleDownload4UpDocx = async () => {
+    setDownloadingFmt('docx');
+    try {
+      const pageUrls = await composeSection4UpPages();
+      if (pageUrls.length === 0) return;
+
+      const docxBlob = buildMultiPageImageDocxBlob(
+        pageUrls.map((dataUrl) => ({ dataUrl, width: 2480, height: 3508 })),
+      );
+      const outUrl = URL.createObjectURL(docxBlob);
+      const link = document.createElement('a');
+      const safeTitle = (metadata.testTitle || 'keypop-sheet')
+        .trim()
+        .replace(/[^a-zA-Z0-9._-]+/g, '-');
+      const secPart = metadata.gradeSection?.trim()
+        ? `-${metadata.gradeSection.trim().replace(/[^a-zA-Z0-9._-]+/g, '-')}`
+        : '';
+      link.href = outUrl;
+      link.download = `${safeTitle}${secPart}-${metadata.questionCount}Q-4up-A4.docx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(outUrl);
+    } finally {
+      setDownloadingFmt(null);
+      setBatchProgress(null);
     }
   };
 
@@ -286,13 +378,15 @@ export function AnswerSheetGenerator({
    *   Row1: Name: | Grade:
    *   Row2: Subject: | Exam: | Score:
    */
-  const render20QHeader = () => {
+  const render20QHeader = (student?: StudentRecord | null) => {
     const hx = 112, hy = 92, hw = 776, hh = 122, hrx = 12;
     const row1H = 56;
     const divY = hy + row1H;
     const nameRightX = hx + 500;
     const subjRightX = hx + 275;
     const examRightX = hx + 625;
+    const stuName = student?.fullName?.trim() || '';
+    const displayStuName = stuName.length > 34 ? `${stuName.slice(0, 33)}…` : stuName;
 
     return (
       <g>
@@ -330,6 +424,11 @@ export function AnswerSheetGenerator({
         <text x={hx + 14} y={hy + 22} fill="#0f172a" fontSize={14} fontWeight={800} fontFamily="Arial, sans-serif">
           Name:
         </text>
+        {displayStuName && (
+          <text x={hx + 14} y={hy + 47} fill="#0f172a" fontSize={15} fontWeight={700} fontFamily="Arial, sans-serif">
+            {displayStuName}
+          </text>
+        )}
         <text x={nameRightX + 12} y={hy + 22} fill="#0f172a" fontSize={13.5} fontWeight={800} fontFamily="Arial, sans-serif">
           Grade &amp; Section:
         </text>
@@ -367,12 +466,14 @@ export function AnswerSheetGenerator({
    * 50Q header: KeyPop brand + Name / Grade / Subject / Exam / Score box,
    * fitting inside y=24..178 so the 50Q ID grid and 3x2 bubble layout stay clean.
    */
-  const render50QHeader = () => {
+  const render50QHeader = (student?: StudentRecord | null) => {
     const hx = 108, hy = 66, hw = 784, hh = 112, hrx = 12;
     const divY = hy + 52;
     const nameRightX = hx + 506;
     const subjRightX = hx + 278;
     const examRightX = hx + 630;
+    const stuName = student?.fullName?.trim() || '';
+    const displayStuName = stuName.length > 34 ? `${stuName.slice(0, 33)}…` : stuName;
 
     return (
       <g>
@@ -397,6 +498,11 @@ export function AnswerSheetGenerator({
         <text x={hx + 14} y={hy + 22} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
           Name:
         </text>
+        {displayStuName && (
+          <text x={hx + 14} y={hy + 45} fill="#0f172a" fontSize={15.5} fontWeight={700} fontFamily="Arial, sans-serif">
+            {displayStuName}
+          </text>
+        )}
         <text x={nameRightX + 12} y={hy + 22} fill="#0f172a" fontSize={14} fontWeight={800} fontFamily="Arial, sans-serif">
           Grade &amp; Section:
         </text>
@@ -586,7 +692,7 @@ export function AnswerSheetGenerator({
   /**
    * Render 5-digit Student ScanMO ID grid (+ Test Version & Directions below ID on 20Q/25Q).
    */
-  const renderIdGrid = () => {
+  const renderIdGrid = (student?: StudentRecord | null) => {
     if (layout.idGrid.length === 0) return null;
     const is50Q = layout.questionCount === 50;
     const boxHalfW = is50Q ? 15 : 16.5;
@@ -594,6 +700,8 @@ export function AnswerSheetGenerator({
     const gridRight = layout.idColXs[layout.idColXs.length - 1] + boxHalfW + 6;
     const gridBottom = layout.idGrid[0][9].cy + layout.idBubbleRadius + 14;
     const cardW = gridRight - gridLeft;
+    const rawDigits = (student?.scanmoId ?? '').replace(/\D/g, '');
+    const idDigits = rawDigits.length === 5 ? rawDigits.split('').map(Number) : null;
 
     return (
       <g>
@@ -623,17 +731,31 @@ export function AnswerSheetGenerator({
 
         {/* Write-in boxes at top */}
         {layout.idColXs.map((x, idx) => (
-          <rect
-            key={`id-box-${idx}`}
-            x={x - boxHalfW}
-            y={layout.idBoxY}
-            width={boxHalfW * 2}
-            height={layout.idBoxHeight}
-            rx={2.5}
-            fill="#ffffff"
-            stroke="#888888"
-            strokeWidth={1.6}
-          />
+          <g key={`id-box-${idx}`}>
+            <rect
+              x={x - boxHalfW}
+              y={layout.idBoxY}
+              width={boxHalfW * 2}
+              height={layout.idBoxHeight}
+              rx={2.5}
+              fill="#ffffff"
+              stroke="#888888"
+              strokeWidth={1.6}
+            />
+            {idDigits && (
+              <text
+                x={x}
+                y={layout.idBoxY + layout.idBoxHeight - 6}
+                textAnchor="middle"
+                fill="#0f172a"
+                fontSize={18}
+                fontWeight={800}
+                fontFamily="Arial, sans-serif"
+              >
+                {idDigits[idx]}
+              </text>
+            )}
+          </g>
         ))}
 
         {/* Row digit labels (0-9) on left */}
@@ -654,17 +776,20 @@ export function AnswerSheetGenerator({
 
         {/* Bubble circles */}
         {layout.idGrid.map((col, colIdx) =>
-          col.map((cell) => (
-            <circle
-              key={`id-${colIdx}-${cell.digit}`}
-              cx={cell.cx}
-              cy={cell.cy}
-              r={layout.idBubbleRadius}
-              fill="#ffffff"
-              stroke="#999999"
-              strokeWidth={1.8}
-            />
-          )),
+          col.map((cell) => {
+            const isShaded = idDigits ? idDigits[colIdx] === cell.digit : false;
+            return (
+              <circle
+                key={`id-${colIdx}-${cell.digit}`}
+                cx={cell.cx}
+                cy={cell.cy}
+                r={layout.idBubbleRadius}
+                fill={isShaded ? '#1e293b' : '#ffffff'}
+                stroke={isShaded ? '#1e293b' : '#999999'}
+                strokeWidth={1.8}
+              />
+            );
+          }),
         )}
 
         {/* Directions below ScanMO ID on 20Q & 25Q (dynamically anchored below ID grid) */}
@@ -867,11 +992,34 @@ export function AnswerSheetGenerator({
             type="button"
             className="btn btn-primary"
             disabled={downloadingFmt !== null}
+            onClick={() => void handleDownload4UpDocx()}
+            title="Download 4-up A4 DOCX (1 page if Blank, or all students in selected section)"
+          >
+            <FileText size={16} />
+            <span>
+              {downloadingFmt === 'docx'
+                ? `Building DOCX${batchProgress ? ` (${batchProgress})` : '…'}`
+                : sectionStudents.length > 0
+                  ? `4-Up A4 DOCX (${sectionStudents.length})`
+                  : '4-Up A4 DOCX'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-soft"
+            disabled={downloadingFmt !== null}
             onClick={() => void handleDownload4UpPdf()}
             title="Download 4-up A4 PDF with dashed cut guides (300 DPI)"
           >
             <FileText size={16} />
-            <span>{downloadingFmt === 'pdf' ? 'Building PDF…' : '4-Up A4 PDF'}</span>
+            <span>
+              {downloadingFmt === 'pdf'
+                ? `Building PDF${batchProgress ? ` (${batchProgress})` : '…'}`
+                : sectionStudents.length > 0
+                  ? `4-Up A4 PDF (${sectionStudents.length})`
+                  : '4-Up A4 PDF'}
+            </span>
           </button>
 
           <button
@@ -901,10 +1049,16 @@ export function AnswerSheetGenerator({
             className="btn btn-primary"
             disabled={downloadingFmt !== null}
             onClick={() => void handlePrint()}
-            title="Print 4 answer sheets on 1 A4 page (20, 25, or 50 items)"
+            title="Print 4 answer sheets per A4 page (20, 25, or 50 items)"
           >
             <Printer size={17} />
-            <span>{downloadingFmt === 'print' ? 'Preparing A4…' : 'Print 4-Up A4'}</span>
+            <span>
+              {downloadingFmt === 'print'
+                ? `Preparing${batchProgress ? ` (${batchProgress})` : ' A4…'}`
+                : sectionStudents.length > 0
+                  ? `Print All (${Math.ceil(sectionStudents.length / 4)} A4)`
+                  : 'Print 4-Up A4'}
+            </span>
           </button>
         </div>
       </div>
@@ -1165,7 +1319,7 @@ export function AnswerSheetGenerator({
           </div>
         </aside>
 
-        <div className={`sheet-preview-stage${print4UpUrl ? ' no-print' : ''}`}>
+        <div className={`sheet-preview-stage${print4UpUrls.length > 0 ? ' no-print' : ''}`}>
           <div
             className="printable-sheet-frame"
             style={{ aspectRatio: `1000 / ${layout.sheetHeight}` }}
@@ -1176,43 +1330,65 @@ export function AnswerSheetGenerator({
               viewBox={`0 0 ${SHEET_WIDTH} ${layout.sheetHeight}`}
               xmlns="http://www.w3.org/2000/svg"
               role="img"
-              aria-label={`ScanMO ${metadata.questionCount}-question answer sheet`}
+              aria-label={`KeyPop ${metadata.questionCount}-question answer sheet`}
             >
-              {/* White background */}
               <rect x={0} y={0} width={SHEET_WIDTH} height={layout.sheetHeight} fill="#ffffff" />
-
-              {/* 4 Corner Alignment Squares (ZipGrade-style nested) */}
               <FiducialMarkerSvg cx={fiducials.tl.x} cy={fiducials.tl.y} />
               <FiducialMarkerSvg cx={fiducials.tr.x} cy={fiducials.tr.y} />
               <FiducialMarkerSvg cx={fiducials.bl.x} cy={fiducials.bl.y} />
               <FiducialMarkerSvg cx={fiducials.br.x} cy={fiducials.br.y} />
-
-              {/* Header */}
-              {layout.questionCount !== 50 ? render20QHeader() : render50QHeader()}
-
-              {/* 50Q extras: Key Version + side text */}
+              {layout.questionCount !== 50 ? render20QHeader(previewStudent) : render50QHeader(previewStudent)}
               {layout.questionCount === 50 && render50QKeyVersion()}
               {layout.questionCount === 50 && render50QSideText()}
-
-              {/* Student ID grid */}
-              {renderIdGrid()}
-
-              {/* Column letter headers */}
+              {renderIdGrid(previewStudent)}
               {renderColumnHeaders()}
-
-              {/* Question rows (numbers + circles) */}
               {renderQuestionRows()}
-
-              {/* Footer */}
               {renderFooter()}
             </svg>
           </div>
         </div>
       </div>
 
-      {print4UpUrl && (
+      {/* Offscreen SVG used during batch section export (renders each student's Name & KeyPop ID) */}
+      <svg
+        ref={batchSvgRef}
+        viewBox={`0 0 ${SHEET_WIDTH} ${layout.sheetHeight}`}
+        xmlns="http://www.w3.org/2000/svg"
+        style={{
+          position: 'fixed',
+          left: -99999,
+          top: 0,
+          width: 1000,
+          height: layout.sheetHeight,
+          visibility: 'hidden',
+          pointerEvents: 'none',
+        }}
+        aria-hidden="true"
+      >
+        <rect x={0} y={0} width={SHEET_WIDTH} height={layout.sheetHeight} fill="#ffffff" />
+        <FiducialMarkerSvg cx={fiducials.tl.x} cy={fiducials.tl.y} />
+        <FiducialMarkerSvg cx={fiducials.tr.x} cy={fiducials.tr.y} />
+        <FiducialMarkerSvg cx={fiducials.bl.x} cy={fiducials.bl.y} />
+        <FiducialMarkerSvg cx={fiducials.br.x} cy={fiducials.br.y} />
+        {layout.questionCount !== 50 ? render20QHeader(batchStudent) : render50QHeader(batchStudent)}
+        {layout.questionCount === 50 && render50QKeyVersion()}
+        {layout.questionCount === 50 && render50QSideText()}
+        {renderIdGrid(batchStudent)}
+        {renderColumnHeaders()}
+        {renderQuestionRows()}
+        {renderFooter()}
+      </svg>
+
+      {print4UpUrls.length > 0 && (
         <div className="print-only-4up">
-          <img src={print4UpUrl} alt="4-Up A4 Answer Sheets" className="print-4up-img" />
+          {print4UpUrls.map((url, idx) => (
+            <img
+              key={`p4-${idx}`}
+              src={url}
+              alt={`4-Up A4 Answer Sheets Page ${idx + 1}`}
+              className="print-4up-img"
+            />
+          ))}
         </div>
       )}
     </section>

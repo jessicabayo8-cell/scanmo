@@ -912,6 +912,7 @@ export function App() {
           <AnswerSheetGenerator
             metadata={sheetMeta}
             availableSections={availableSections}
+            students={students}
             onChangeMetadata={handleChangeSheetMeta}
           />
         )}

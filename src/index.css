@@ -2205,13 +2205,8 @@ table.results-table {
   }
 
   .print-only-4up {
-    display: flex !important;
+    display: block !important;
     width: 210mm;
-    height: 297mm;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    page-break-after: avoid;
   }
 
   .print-4up-img {
@@ -2219,6 +2214,13 @@ table.results-table {
     height: 297mm;
     object-fit: contain;
     display: block;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .print-4up-img:last-child {
+    page-break-after: auto;
+    break-after: auto;
   }
 
   .app-main {
