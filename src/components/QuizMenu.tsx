@@ -31,6 +31,9 @@ type QuizView = 'menu' | 'edit-key' | 'scan' | 'review' | 'analysis' | 'upload-s
 interface QuizMenuProps {
   quiz: Quiz;
   teacherId?: string;
+  defaultDepartment?: string;
+  defaultTeacherName?: string;
+  defaultSchoolName?: string;
   results: SavedScanResult[];
   students: StudentRecord[];
   onBack: () => void;
@@ -67,6 +70,9 @@ function getQuizClasses(quiz: Quiz, results: SavedScanResult[]): string[] {
 export function QuizMenu({
   quiz,
   teacherId,
+  defaultDepartment,
+  defaultTeacherName,
+  defaultSchoolName,
   results,
   students,
   onBack,
@@ -362,8 +368,11 @@ export function QuizMenu({
           <DocxReportModal
             quiz={quiz}
             quizName={quiz.name}
-            subject={quiz.subject}
+            subject={quiz.subject || quiz.department || defaultDepartment}
             gradeLevel={quiz.gradeLevel}
+            defaultDepartment={defaultDepartment}
+            defaultTeacherName={defaultTeacherName}
+            defaultSchoolName={defaultSchoolName}
             questionCount={quiz.questionCount}
             answerKey={quiz.answerKey}
             results={quizResults}

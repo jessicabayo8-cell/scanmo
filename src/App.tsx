@@ -838,6 +838,9 @@ export function App() {
           <QuizMenu
             quiz={selectedQuiz}
             teacherId={currentUser.id}
+            defaultDepartment={currentUser.department}
+            defaultTeacherName={currentUser.fullName}
+            defaultSchoolName={currentUser.schoolName}
             results={results}
             students={students}
             onBack={() => setSelectedQuiz(null)}
@@ -963,8 +966,11 @@ export function App() {
         <DocxReportModal
           quiz={docxModalQuiz}
           quizName={docxModalQuiz.name}
-          subject={docxModalQuiz.subject}
-          gradeLevel={docxModalQuiz.gradeLevel}
+          subject={docxModalQuiz.subject || docxModalQuiz.department || currentUser.department}
+          gradeLevel={docxModalQuiz.gradeLevel || currentUser.gradeLevel}
+          defaultDepartment={currentUser.department}
+          defaultTeacherName={currentUser.fullName}
+          defaultSchoolName={currentUser.schoolName}
           questionCount={docxModalQuiz.questionCount}
           answerKey={docxModalQuiz.answerKey}
           results={results.filter((r) => r.testTitle === docxModalQuiz.name)}

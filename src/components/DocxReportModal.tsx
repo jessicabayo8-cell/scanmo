@@ -34,6 +34,9 @@ interface DocxReportModalProps {
   quizName: string;
   subject?: string;
   gradeLevel?: string;
+  defaultDepartment?: string;
+  defaultTeacherName?: string;
+  defaultSchoolName?: string;
   questionCount: QuestionCount;
   answerKey: AnswerKey;
   results: SavedScanResult[];
@@ -91,6 +94,9 @@ export function DocxReportModal({
   quizName,
   subject,
   gradeLevel,
+  defaultDepartment,
+  defaultTeacherName,
+  defaultSchoolName,
   questionCount,
   answerKey,
   results,
@@ -122,6 +128,9 @@ export function DocxReportModal({
             headerLine1?: string;
             headerLine2?: string;
             footerText?: string;
+            teacherPosition?: string;
+            principalName?: string;
+            principalPosition?: string;
             headerImage?: DocxImageAsset | null;
             footerImage?: DocxImageAsset | null;
           })
@@ -141,10 +150,24 @@ export function DocxReportModal({
   });
 
   const [selectedSection, setSelectedSection] = useState<string>(initialSection);
+  const [learningArea, setLearningArea] = useState<string>(
+    subject?.trim() || quiz?.department?.trim() || defaultDepartment?.trim() || '',
+  );
   const [term, setTerm] = useState<string>(quiz?.term || TERM_OPTIONS[0]);
   const [schoolYear, setSchoolYear] = useState<string>(quiz?.schoolYear || '2026–2027');
-  const [schoolName, setSchoolName] = useState<string>(quiz?.schoolName || '');
-  const [subjectTeacher, setSubjectTeacher] = useState<string>(quiz?.subjectTeacher || '');
+  const [schoolName, setSchoolName] = useState<string>(
+    quiz?.schoolName || defaultSchoolName || '',
+  );
+  const [subjectTeacher, setSubjectTeacher] = useState<string>(
+    quiz?.subjectTeacher || defaultTeacherName || '',
+  );
+  const [teacherPosition, setTeacherPosition] = useState<string>(
+    savedCfg.teacherPosition ?? 'Subject Teacher',
+  );
+  const [principalName, setPrincipalName] = useState<string>(savedCfg.principalName ?? '');
+  const [principalPosition, setPrincipalPosition] = useState<string>(
+    savedCfg.principalPosition ?? 'Principal I',
+  );
   const [itemCompetencies, setItemCompetencies] = useState<Record<number, MappedItemCompetency>>(
     () => quiz?.itemCompetencies ?? {},
   );
@@ -198,6 +221,9 @@ export function DocxReportModal({
           if (cfg.headerLine1 !== undefined) setHeaderLine1(cfg.headerLine1);
           if (cfg.headerLine2 !== undefined) setHeaderLine2(cfg.headerLine2);
           if (cfg.footerText !== undefined) setFooterText(cfg.footerText);
+          if (cfg.teacherPosition !== undefined) setTeacherPosition(cfg.teacherPosition);
+          if (cfg.principalName !== undefined) setPrincipalName(cfg.principalName);
+          if (cfg.principalPosition !== undefined) setPrincipalPosition(cfg.principalPosition);
           if (cfg.headerImage !== undefined) setHeaderImage(cfg.headerImage);
           if (cfg.footerImage !== undefined) setFooterImage(cfg.footerImage);
         }
@@ -281,6 +307,9 @@ export function DocxReportModal({
       headerLine1: headerLine1.trim(),
       headerLine2: headerLine2.trim(),
       footerText: footerText.trim(),
+      teacherPosition: teacherPosition.trim(),
+      principalName: principalName.trim(),
+      principalPosition: principalPosition.trim(),
       headerImage: nextHdrImg,
       footerImage: nextFtrImg,
     };
@@ -431,16 +460,25 @@ export function DocxReportModal({
 
   const handleDownloadDocx = () => {
     persistConfig(headerImage, footerImage);
-    persistQuizMeta({ term, schoolYear, schoolName, subjectTeacher });
+    persistQuizMeta({
+      subject: learningArea.trim() || undefined,
+      term,
+      schoolYear,
+      schoolName,
+      subjectTeacher,
+    });
 
     const blob = buildMpsLmsDocxBlob({
       quizName,
-      subject,
+      subject: learningArea.trim() || subject || quiz?.department || defaultDepartment,
       gradeLevel,
       term,
       schoolName: schoolName.trim(),
       schoolYear: schoolYear.trim(),
       subjectTeacher: subjectTeacher.trim(),
+      teacherPosition: teacherPosition.trim(),
+      principalName: principalName.trim(),
+      principalPosition: principalPosition.trim(),
       questionCount,
       sections: exportSections.length > 0 ? exportSections : [overall],
       overall: selectedSection === 'ALL' ? overall : undefined,
@@ -517,6 +555,18 @@ export function DocxReportModal({
           }}
         >
           <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="docx-area">Learning Area (Department)</label>
+            <input
+              id="docx-area"
+              className="input"
+              type="text"
+              value={learningArea}
+              onChange={(e) => setLearningArea(e.target.value)}
+              onBlur={() => persistQuizMeta({ subject: learningArea.trim() || undefined })}
+              placeholder="e.g., English, Mathematics, Science"
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="docx-term">Term / Quarter</label>
             <select
               id="docx-term"
@@ -568,6 +618,42 @@ export function DocxReportModal({
               onChange={(e) => setSubjectTeacher(e.target.value)}
               onBlur={() => persistQuizMeta({ subjectTeacher })}
               placeholder="e.g., Randy A. de Guzman"
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="docx-tpos">Teacher Position</label>
+            <input
+              id="docx-tpos"
+              className="input"
+              type="text"
+              value={teacherPosition}
+              onChange={(e) => setTeacherPosition(e.target.value)}
+              onBlur={() => persistConfig(headerImage, footerImage)}
+              placeholder="e.g., Teacher I / Teacher III"
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="docx-principal">Principal / School Head</label>
+            <input
+              id="docx-principal"
+              className="input"
+              type="text"
+              value={principalName}
+              onChange={(e) => setPrincipalName(e.target.value)}
+              onBlur={() => persistConfig(headerImage, footerImage)}
+              placeholder="e.g., Dr. Juan A. Dela Cruz"
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="docx-ppos">Principal Position</label>
+            <input
+              id="docx-ppos"
+              className="input"
+              type="text"
+              value={principalPosition}
+              onChange={(e) => setPrincipalPosition(e.target.value)}
+              onBlur={() => persistConfig(headerImage, footerImage)}
+              placeholder="e.g., Principal II"
             />
           </div>
         </div>
