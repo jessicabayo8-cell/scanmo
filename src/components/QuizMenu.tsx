@@ -36,6 +36,7 @@ interface QuizMenuProps {
   onBack: () => void;
   onUpdateAnswerKey: (quizId: string, key: AnswerKey) => void;
   onUpdateIncludeOptionE: (quizId: string, includeE: boolean) => void;
+  onUpdateQuiz?: (quizId: string, patch: Partial<Quiz>) => void;
   onSaveResult: (result: SavedScanResult) => void;
   onReplaceResult?: (oldId: string, newResult: SavedScanResult) => void;
   onUpsertStudent?: (student: StudentRecord) => void;
@@ -71,6 +72,7 @@ export function QuizMenu({
   onBack,
   onUpdateAnswerKey,
   onUpdateIncludeOptionE,
+  onUpdateQuiz,
   onSaveResult,
   onReplaceResult,
   onUpsertStudent,
@@ -271,6 +273,7 @@ export function QuizMenu({
       filteredResults,
       quiz.questionCount,
       quiz.answerKey,
+      quiz.itemCompetencies,
     );
     return (
       <section>
@@ -357,6 +360,7 @@ export function QuizMenu({
 
         {docxModalOpen && (
           <DocxReportModal
+            quiz={quiz}
             quizName={quiz.name}
             subject={quiz.subject}
             gradeLevel={quiz.gradeLevel}
@@ -365,6 +369,7 @@ export function QuizMenu({
             results={quizResults}
             initialSection={sectionFilter}
             teacherId={teacherId}
+            onSaveQuizCurriculum={onUpdateQuiz}
             onClose={() => setDocxModalOpen(false)}
           />
         )}
@@ -926,6 +931,7 @@ export function QuizMenu({
       )}
       {docxModalOpen && (
         <DocxReportModal
+          quiz={quiz}
           quizName={quiz.name}
           subject={quiz.subject}
           gradeLevel={quiz.gradeLevel}
@@ -934,6 +940,7 @@ export function QuizMenu({
           results={quizResults}
           initialSection={sectionFilter}
           teacherId={teacherId}
+          onSaveQuizCurriculum={onUpdateQuiz}
           onClose={() => setDocxModalOpen(false)}
         />
       )}

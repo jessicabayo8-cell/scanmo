@@ -1,10 +1,36 @@
-import { Download, FileText, Image as ImageIcon, Trash2, X } from 'lucide-react';
-import { ChangeEvent, useMemo, useRef, useState } from 'react';
-import { AnswerKey, QuestionCount, SavedScanResult } from '../types';
+import {
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileText,
+  FileUp,
+  Image as ImageIcon,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AnswerKey,
+  CurriculumLawBank,
+  MappedItemCompetency,
+  QuestionCount,
+  Quiz,
+  SavedScanResult,
+} from '../types';
+import {
+  extractCompetenciesFromLawText,
+  extractQuestionsFromExamText,
+  extractTextFromDocument,
+  matchQuestionsToCompetencies,
+} from '../utils/documentParser';
 import { buildMpsLmsDocxBlob, DocxImageAsset } from '../utils/docxExport';
-import { buildAllSectionsMpsLms } from '../utils/mpsLmsReport';
+import { buildAllSectionsMpsLms, buildLeastMasteredInterventionRows } from '../utils/mpsLmsReport';
 
 interface DocxReportModalProps {
+  quiz?: Quiz;
   quizName: string;
   subject?: string;
   gradeLevel?: string;
@@ -13,8 +39,16 @@ interface DocxReportModalProps {
   results: SavedScanResult[];
   initialSection?: string;
   teacherId?: string;
+  onSaveQuizCurriculum?: (quizId: string, patch: Partial<Quiz>) => void;
   onClose: () => void;
 }
+
+const TERM_OPTIONS = [
+  'Term 1 (1st Quarter)',
+  'Term 2 (2nd Quarter)',
+  'Term 3 (3rd Quarter)',
+  'Term 4 (4th Quarter)',
+];
 
 async function readBannerImageFile(file: File): Promise<DocxImageAsset> {
   const rawUrl = await new Promise<string>((resolve, reject) => {
@@ -53,6 +87,7 @@ async function readBannerImageFile(file: File): Promise<DocxImageAsset> {
 }
 
 export function DocxReportModal({
+  quiz,
   quizName,
   subject,
   gradeLevel,
@@ -61,9 +96,24 @@ export function DocxReportModal({
   results,
   initialSection = 'ALL',
   teacherId = 'default',
+  onSaveQuizCurriculum,
   onClose,
 }: DocxReportModalProps) {
   const headerKey = `keypop.docxHeaderFooter.${teacherId}`;
+  const bankKey = `keypop.curriculumBanks.${teacherId}`;
+
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)').matches : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const onChange = () => setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   const savedCfg = (() => {
     try {
       const raw = localStorage.getItem(headerKey);
@@ -81,7 +131,28 @@ export function DocxReportModal({
     }
   })();
 
+  const [curriculumBanks, setCurriculumBanks] = useState<CurriculumLawBank[]>(() => {
+    try {
+      const raw = localStorage.getItem(bankKey);
+      return raw ? (JSON.parse(raw) as CurriculumLawBank[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [selectedSection, setSelectedSection] = useState<string>(initialSection);
+  const [term, setTerm] = useState<string>(quiz?.term || TERM_OPTIONS[0]);
+  const [schoolYear, setSchoolYear] = useState<string>(quiz?.schoolYear || '2026–2027');
+  const [schoolName, setSchoolName] = useState<string>(quiz?.schoolName || '');
+  const [subjectTeacher, setSubjectTeacher] = useState<string>(quiz?.subjectTeacher || '');
+  const [itemCompetencies, setItemCompetencies] = useState<Record<number, MappedItemCompetency>>(
+    () => quiz?.itemCompetencies ?? {},
+  );
+  const [lawFileName, setLawFileName] = useState<string>(quiz?.lawFileName || '');
+  const [assessmentFileName, setAssessmentFileName] = useState<string>(
+    quiz?.assessmentFileName || '',
+  );
+
   const [headerLine1, setHeaderLine1] = useState<string>(
     savedCfg.headerLine1 ?? 'Department of Education',
   );
@@ -96,12 +167,62 @@ export function DocxReportModal({
     savedCfg.footerImage ?? null,
   );
 
+  const [lawBusy, setLawBusy] = useState(false);
+  const [examBusy, setExamBusy] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [showMappingEditor, setShowMappingEditor] = useState(false);
+
   const hdrInputRef = useRef<HTMLInputElement | null>(null);
   const ftrInputRef = useRef<HTMLInputElement | null>(null);
+  const lawInputRef = useRef<HTMLInputElement | null>(null);
+  const examInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!teacherId || teacherId === 'default') return;
+    let cancelled = false;
+    fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (Array.isArray(data.curriculumBanks)) {
+          setCurriculumBanks(data.curriculumBanks);
+          try {
+            localStorage.setItem(bankKey, JSON.stringify(data.curriculumBanks));
+          } catch {
+            // ignore
+          }
+        }
+        if (data.docxHeaderFooter) {
+          const cfg = data.docxHeaderFooter;
+          if (cfg.headerLine1 !== undefined) setHeaderLine1(cfg.headerLine1);
+          if (cfg.headerLine2 !== undefined) setHeaderLine2(cfg.headerLine2);
+          if (cfg.footerText !== undefined) setFooterText(cfg.footerText);
+          if (cfg.headerImage !== undefined) setHeaderImage(cfg.headerImage);
+          if (cfg.footerImage !== undefined) setFooterImage(cfg.footerImage);
+        }
+        if (quiz?.id && Array.isArray(data.quizzes)) {
+          const remoteQuiz = (data.quizzes as Quiz[]).find((q) => q.id === quiz.id);
+          if (remoteQuiz) {
+            if (remoteQuiz.itemCompetencies) setItemCompetencies(remoteQuiz.itemCompetencies);
+            if (remoteQuiz.term) setTerm(remoteQuiz.term);
+            if (remoteQuiz.schoolYear) setSchoolYear(remoteQuiz.schoolYear);
+            if (remoteQuiz.schoolName) setSchoolName(remoteQuiz.schoolName);
+            if (remoteQuiz.subjectTeacher) setSubjectTeacher(remoteQuiz.subjectTeacher);
+            if (remoteQuiz.lawFileName) setLawFileName(remoteQuiz.lawFileName);
+            if (remoteQuiz.assessmentFileName) setAssessmentFileName(remoteQuiz.assessmentFileName);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [teacherId, bankKey, quiz?.id]);
 
   const { overall, sections } = useMemo(
-    () => buildAllSectionsMpsLms(results, questionCount, answerKey),
-    [results, questionCount, answerKey],
+    () => buildAllSectionsMpsLms(results, questionCount, answerKey, itemCompetencies),
+    [results, questionCount, answerKey, itemCompetencies],
   );
 
   const exportSections =
@@ -113,6 +234,44 @@ export function DocxReportModal({
     selectedSection === 'ALL'
       ? overall
       : sections.find((s) => s.sectionName === selectedSection) ?? overall;
+
+  const lmsPreviewRows = useMemo(
+    () => buildLeastMasteredInterventionRows(activePreview.items, 75),
+    [activePreview.items],
+  );
+
+  const activeTermCompetencies = useMemo(() => {
+    const matching = curriculumBanks.filter((b) => b.term === term);
+    const source = matching.length > 0 ? matching : curriculumBanks;
+    return source.flatMap((b) => b.competencies);
+  }, [curriculumBanks, term]);
+
+  const mappedCount = useMemo(
+    () => Object.values(itemCompetencies).filter((m) => Boolean(m?.competency?.trim())).length,
+    [itemCompetencies],
+  );
+
+  const persistQuizMeta = (patch: Partial<Quiz>) => {
+    if (quiz?.id && onSaveQuizCurriculum) {
+      onSaveQuizCurriculum(quiz.id, patch);
+    }
+  };
+
+  const persistBanks = (nextBanks: CurriculumLawBank[]) => {
+    setCurriculumBanks(nextBanks);
+    try {
+      localStorage.setItem(bankKey, JSON.stringify(nextBanks));
+    } catch {
+      // ignore storage quota
+    }
+    if (teacherId && teacherId !== 'default') {
+      void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ curriculumBanks: nextBanks }),
+      }).catch(() => {});
+    }
+  };
 
   const persistConfig = (
     nextHdrImg: DocxImageAsset | null,
@@ -160,13 +319,128 @@ export function DocxReportModal({
     }
   };
 
+  const handleLawUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setLawBusy(true);
+    setUploadError(null);
+    setUploadStatus(null);
+    try {
+      const text = await extractTextFromDocument(file);
+      const competencies = extractCompetenciesFromLawText(text, term, file.name);
+      if (competencies.length === 0) {
+        throw new Error(
+          'No learning competencies detected in this file. Check that it contains readable text.',
+        );
+      }
+      const newBank: CurriculumLawBank = {
+        id: `law-${Date.now()}`,
+        term,
+        subject,
+        fileName: file.name,
+        uploadedAt: new Date().toISOString(),
+        competencies,
+      };
+      const nextBanks = [
+        ...curriculumBanks.filter((b) => !(b.term === term && b.fileName === file.name)),
+        newBank,
+      ];
+      persistBanks(nextBanks);
+      setLawFileName(file.name);
+      persistQuizMeta({ term, schoolYear, schoolName, subjectTeacher, lawFileName: file.name });
+
+      const existingQs = Object.entries(itemCompetencies)
+        .filter(([, v]) => Boolean(v.questionText))
+        .map(([qNum, v]) => ({ question: Number(qNum), text: v.questionText ?? '' }));
+      if (existingQs.length > 0) {
+        const allComps = nextBanks
+          .filter((b) => b.term === term)
+          .flatMap((b) => b.competencies);
+        const remapped = matchQuestionsToCompetencies(existingQs, allComps);
+        setItemCompetencies(remapped);
+        persistQuizMeta({ itemCompetencies: remapped, lawFileName: file.name });
+      }
+
+      setUploadStatus(
+        `Extracted ${competencies.length} Learning Competenc${competencies.length === 1 ? 'y' : 'ies'} from "${file.name}" (${term}) & synced to mobile.`,
+      );
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to parse worksheet.');
+    } finally {
+      setLawBusy(false);
+    }
+  };
+
+  const handleAssessmentUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setExamBusy(true);
+    setUploadError(null);
+    setUploadStatus(null);
+    try {
+      const text = await extractTextFromDocument(file);
+      const questions = extractQuestionsFromExamText(text, questionCount);
+      if (questions.length === 0) {
+        throw new Error(
+          'No numbered questions (e.g., 1. ..., 2. ...) were found in this file.',
+        );
+      }
+      if (activeTermCompetencies.length === 0) {
+        throw new Error(
+          'Please upload your Learning Activity Worksheet (.docx or .pdf) first so KeyPop can match each question to its Learning Competency.',
+        );
+      }
+
+      const mapped = matchQuestionsToCompetencies(questions, activeTermCompetencies);
+      setItemCompetencies(mapped);
+      setAssessmentFileName(file.name);
+      persistQuizMeta({
+        term,
+        schoolYear,
+        schoolName,
+        subjectTeacher,
+        assessmentFileName: file.name,
+        itemCompetencies: mapped,
+      });
+
+      const matchedTotal = Object.values(mapped).filter((m) => Boolean(m.competency)).length;
+      setUploadStatus(
+        `Parsed ${questions.length} items from "${file.name}" and matched ${matchedTotal} items to Learning Competencies! Synced to mobile.`,
+      );
+      setShowMappingEditor(true);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to parse assessment file.');
+    } finally {
+      setExamBusy(false);
+    }
+  };
+
+  const handleManualCompetencyEdit = (qNum: number, nextComp: string) => {
+    const next: Record<number, MappedItemCompetency> = {
+      ...itemCompetencies,
+      [qNum]: {
+        ...(itemCompetencies[qNum] ?? {}),
+        competency: nextComp,
+      },
+    };
+    setItemCompetencies(next);
+    persistQuizMeta({ itemCompetencies: next });
+  };
+
   const handleDownloadDocx = () => {
     persistConfig(headerImage, footerImage);
+    persistQuizMeta({ term, schoolYear, schoolName, subjectTeacher });
 
     const blob = buildMpsLmsDocxBlob({
       quizName,
       subject,
       gradeLevel,
+      term,
+      schoolName: schoolName.trim(),
+      schoolYear: schoolYear.trim(),
+      subjectTeacher: subjectTeacher.trim(),
       questionCount,
       sections: exportSections.length > 0 ? exportSections : [overall],
       overall: selectedSection === 'ALL' ? overall : undefined,
@@ -197,19 +471,19 @@ export function DocxReportModal({
       className="modal-backdrop no-print"
       role="dialog"
       aria-modal="true"
-      aria-label="MPS & LMS A4 DOCX Report"
+      aria-label="MPS, Item Analysis & Least Mastered Competencies A4 DOCX Report"
       onClick={onClose}
     >
       <div
         className="card"
-        style={{ maxWidth: 620, width: '94%', maxHeight: '88vh', overflowY: 'auto', padding: '1.25rem' }}
+        style={{ maxWidth: 680, width: '94%', maxHeight: '90vh', overflowY: 'auto', padding: '1.25rem' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <FileText size={20} style={{ color: '#15803d' }} />
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800 }}>
-              MPS &amp; Least Mastered Skills (A4 DOCX)
+            <FileText size={20} style={{ color: '#16365d' }} />
+            <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800 }}>
+              MPS, Item Analysis &amp; LMS Report (A4 DOCX)
             </h3>
           </div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onClose} aria-label="Close">
@@ -217,7 +491,6 @@ export function DocxReportModal({
           </button>
         </div>
 
-        {/* Section Picker */}
         <div className="field">
           <label htmlFor="docx-sec">Section Scope</label>
           <select
@@ -234,6 +507,214 @@ export function DocxReportModal({
             ))}
           </select>
         </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+            gap: '0.55rem',
+            marginBottom: '0.85rem',
+          }}
+        >
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="docx-term">Term / Quarter</label>
+            <select
+              id="docx-term"
+              className="input"
+              value={term}
+              onChange={(e) => {
+                setTerm(e.target.value);
+                persistQuizMeta({ term: e.target.value });
+              }}
+            >
+              {TERM_OPTIONS.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="docx-sy">School Year</label>
+            <input
+              id="docx-sy"
+              className="input"
+              type="text"
+              value={schoolYear}
+              onChange={(e) => setSchoolYear(e.target.value)}
+              onBlur={() => persistQuizMeta({ schoolYear })}
+              placeholder="2026–2027"
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="docx-school">School Name</label>
+            <input
+              id="docx-school"
+              className="input"
+              type="text"
+              value={schoolName}
+              onChange={(e) => setSchoolName(e.target.value)}
+              onBlur={() => persistQuizMeta({ schoolName })}
+              placeholder="e.g., Sample National HS"
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="docx-teacher">Subject Teacher</label>
+            <input
+              id="docx-teacher"
+              className="input"
+              type="text"
+              value={subjectTeacher}
+              onChange={(e) => setSubjectTeacher(e.target.value)}
+              onBlur={() => persistQuizMeta({ subjectTeacher })}
+              placeholder="e.g., Randy A. de Guzman"
+            />
+          </div>
+        </div>
+
+        {/* WEBSITE-ONLY UPLOAD: Learning Activity Worksheets + Term Exam / Summative / Long Quiz */}
+        {!isMobileViewport ? (
+          <div
+            style={{
+              background: '#f8fafc',
+              border: '1px solid #cbd5e1',
+              borderRadius: 12,
+              padding: '0.85rem',
+              marginBottom: '0.9rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.4rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 800, fontSize: '0.9rem', color: '#16365d' }}>
+                <Sparkles size={16} />
+                <span>Auto-Detect Learning Competencies (Website Upload)</span>
+              </div>
+              <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#15803d', background: '#dcfce7', padding: '0.15rem 0.45rem', borderRadius: 6 }}>
+                Syncs to Mobile
+              </span>
+            </div>
+            <p style={{ margin: '0 0 0.65rem', fontSize: '0.79rem', color: '#475569' }}>
+              Upload your <strong>Learning Activity Worksheets (.docx / .pdf)</strong> for {term}, then upload your <strong>Term Exam / Summative Test / Long Quiz (.docx / .pdf)</strong>. KeyPop automatically matches each item to its Learning Competency and generates SMART LMS interventions.
+            </p>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '0.6rem' }}>
+              <div style={{ background: '#fff', border: '1px dashed #94a3b8', borderRadius: 10, padding: '0.65rem' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.35rem' }}>
+                  1. Learning Activity Worksheet (.docx / .pdf)
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-soft btn-sm"
+                  disabled={lawBusy}
+                  onClick={() => lawInputRef.current?.click()}
+                >
+                  <BookOpen size={14} />
+                  <span>{lawBusy ? 'Reading LAW...' : 'Upload Worksheet'}</span>
+                </button>
+                <input
+                  ref={lawInputRef}
+                  type="file"
+                  accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handleLawUpload(e)}
+                />
+                <div style={{ fontSize: '0.74rem', color: activeTermCompetencies.length > 0 ? '#15803d' : '#64748b', marginTop: '0.35rem', fontWeight: 600 }}>
+                  {activeTermCompetencies.length > 0
+                    ? `${activeTermCompetencies.length} competencies loaded${lawFileName ? ` (${lawFileName})` : ''}`
+                    : 'No worksheet uploaded yet for this term'}
+                </div>
+              </div>
+
+              <div style={{ background: '#fff', border: '1px dashed #94a3b8', borderRadius: 10, padding: '0.65rem' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.35rem' }}>
+                  2. Term Exam / Summative / Quiz (.docx / .pdf)
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-soft btn-sm"
+                  disabled={examBusy}
+                  onClick={() => examInputRef.current?.click()}
+                >
+                  <FileUp size={14} />
+                  <span>{examBusy ? 'Matching items...' : 'Upload Exam / Quiz'}</span>
+                </button>
+                <input
+                  ref={examInputRef}
+                  type="file"
+                  accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  style={{ display: 'none' }}
+                  onChange={(e) => void handleAssessmentUpload(e)}
+                />
+                <div style={{ fontSize: '0.74rem', color: mappedCount > 0 ? '#15803d' : '#64748b', marginTop: '0.35rem', fontWeight: 600 }}>
+                  {mappedCount > 0
+                    ? `${mappedCount}/${questionCount} items matched${assessmentFileName ? ` (${assessmentFileName})` : ''}`
+                    : 'Upload exam to auto-map each item'}
+                </div>
+              </div>
+            </div>
+
+            {uploadStatus && (
+              <div style={{ marginTop: '0.55rem', fontSize: '0.79rem', color: '#15803d', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <CheckCircle2 size={14} />
+                <span>{uploadStatus}</span>
+              </div>
+            )}
+            {uploadError && (
+              <div style={{ marginTop: '0.55rem', fontSize: '0.79rem', color: '#b91c1c', fontWeight: 700 }}>
+                {uploadError}
+              </div>
+            )}
+
+            {mappedCount > 0 && (
+              <div style={{ marginTop: '0.6rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setShowMappingEditor((v) => !v)}
+                >
+                  {showMappingEditor ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  <span>{showMappingEditor ? 'Hide' : 'Review / Edit'} Item Competencies ({mappedCount})</span>
+                </button>
+                {showMappingEditor && (
+                  <div style={{ marginTop: '0.5rem', maxHeight: 200, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8, background: '#fff', padding: '0.5rem' }}>
+                    {Array.from({ length: questionCount }, (_, idx) => {
+                      const qNum = idx + 1;
+                      const entry = itemCompetencies[qNum];
+                      return (
+                        <div key={qNum} style={{ display: 'grid', gridTemplateColumns: '56px 1fr', gap: '0.4rem', alignItems: 'center', marginBottom: '0.35rem' }}>
+                          <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#16365d' }}>#{qNum}</span>
+                          <input
+                            className="input"
+                            style={{ padding: '0.25rem 0.45rem', fontSize: '0.78rem' }}
+                            value={entry?.competency ?? ''}
+                            placeholder={entry?.questionText ? `Question: ${entry.questionText.slice(0, 60)}...` : 'Learning competency...'}
+                            onChange={(e) => handleManualCompetencyEdit(qNum, e.target.value)}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div
+            style={{
+              background: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              borderRadius: 10,
+              padding: '0.65rem 0.85rem',
+              marginBottom: '0.85rem',
+              fontSize: '0.8rem',
+              color: '#1e3a8a',
+            }}
+          >
+            <strong>Synced Curriculum Status:</strong>{' '}
+            {mappedCount > 0
+              ? `${mappedCount}/${questionCount} item competencies synced from website${lawFileName ? ` (${lawFileName})` : ''}.`
+              : 'Upload Learning Activity Worksheets & Exams on the KeyPop website to auto-fill Learning Competencies.'}
+          </div>
+        )}
 
         {/* Live MPS + Auto-Detected LMS Preview */}
         <div
@@ -265,26 +746,29 @@ export function DocxReportModal({
           </div>
 
           <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#991b1b', marginBottom: '0.35rem' }}>
-            Auto-Detected Least Mastered Items (LMS):
+            Least Mastered Competencies (&lt;75% Mastery • {lmsPreviewRows.length}):
           </div>
           {activePreview.studentCount === 0 ? (
             <div style={{ fontSize: '0.82rem', color: '#64748b' }}>No scanned papers yet.</div>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-              {activePreview.leastMasteredItems.slice(0, 8).map((it) => (
+              {lmsPreviewRows.slice(0, 6).map((row, idx) => (
                 <span
-                  key={it.question}
+                  key={idx}
                   style={{
                     background: '#fef2f2',
                     border: '1px solid #fecaca',
                     color: '#991b1b',
                     borderRadius: 8,
                     padding: '0.2rem 0.5rem',
-                    fontSize: '0.78rem',
+                    fontSize: '0.76rem',
                     fontWeight: 700,
                   }}
                 >
-                  Item #{it.question} ({it.masteryPercent.toFixed(0)}%)
+                  {row.learningCompetency.length > 52
+                    ? `${row.learningCompetency.slice(0, 50)}…`
+                    : row.learningCompetency}{' '}
+                  ({row.percentCorrect.toFixed(0)}%)
                 </span>
               ))}
             </div>
@@ -297,7 +781,6 @@ export function DocxReportModal({
             Document Header &amp; Footer (A4 Size)
           </div>
 
-          {/* Header & Footer Image Uploaders */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.65rem', marginBottom: '0.75rem' }}>
             <div style={{ border: '1px dashed var(--border-strong)', borderRadius: 10, padding: '0.65rem', background: 'var(--bg-subtle)' }}>
               <div style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.4rem' }}>

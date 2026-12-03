@@ -1,8 +1,10 @@
-import { AnswerKey, QuestionCount, SavedScanResult } from '../types';
+import { AnswerKey, MappedItemCompetency, QuestionCount, SavedScanResult } from '../types';
 
 export interface ItemMasteryStat {
   question: number;
   correctOption: string;
+  learningCompetency: string;
+  questionText?: string;
   correctCount: number;
   totalCount: number;
   upperCorrect: number;
@@ -16,6 +18,16 @@ export interface ItemMasteryStat {
   masteryPercent: number;
   isLeastMastered: boolean;
   remark: 'Mastered' | 'Nearly Mastered' | 'Least Mastered';
+}
+
+export interface LeastMasteredPlanRow {
+  learningCompetency: string;
+  itemNumbers: number[];
+  percentCorrect: number;
+  possibleReason: string;
+  intervention: string;
+  date: string;
+  remarks: string;
 }
 
 export interface SectionMpsLmsReport {
@@ -44,9 +56,10 @@ export function describeMps(mps: number): string {
   if (mps >= 96) return 'Mastered';
   if (mps >= 86) return 'Closely Approximating Mastery';
   if (mps >= 66) return 'Moving Towards Mastery';
-  if (mps >= 35) return 'Average';
-  if (mps >= 15) return 'Low';
-  return 'Very Low';
+  if (mps >= 35) return 'Average Mastery';
+  if (mps >= 15) return 'Low Mastery';
+  if (mps >= 5) return 'Very Low Mastery';
+  return 'Absolutely No Mastery';
 }
 
 export function interpretDifficulty(p: number): 'Easy' | 'Average' | 'Difficult' {
@@ -78,6 +91,7 @@ export function computeGroupMpsLms(
   groupResults: SavedScanResult[],
   questionCount: QuestionCount,
   answerKey: AnswerKey,
+  itemCompetencies?: Record<number, MappedItemCompetency>,
 ): SectionMpsLmsReport {
   const n = groupResults.length;
   const scores = groupResults.map((r) => r.score);
@@ -130,10 +144,15 @@ export function computeGroupMpsLms(
 
     const masteryPercent = n > 0 ? (correctCount / n) * 100 : 0;
     const remark = classifyMastery(masteryPercent);
+    const mapped = itemCompetencies?.[q];
+    const learningCompetency =
+      mapped?.competency?.trim() || `Item #${q} (Key: ${answerKey[q] ?? '—'})`;
 
     items.push({
       question: q,
       correctOption: answerKey[q] ?? '—',
+      learningCompetency,
+      questionText: mapped?.questionText,
       correctCount,
       totalCount: n,
       upperCorrect,
@@ -145,15 +164,15 @@ export function computeGroupMpsLms(
       discriminationInterpretation: interpretDiscrimination(discriminationIndex),
       recommendation: evaluateItemRecommendation(difficultyIndex, discriminationIndex),
       masteryPercent,
-      isLeastMastered: masteryPercent < 50,
+      isLeastMastered: masteryPercent < 75,
       remark,
     });
   }
 
-  // Auto-detect Least Mastered Skills (all items < 50%, or bottom 5 lowest mastery if >= 50%)
+  // Auto-detect Least Mastered Skills (all items below 75% mastery, or bottom 5 lowest if all >= 75%)
   const sortedAsc = [...items].sort((a, b) => a.masteryPercent - b.masteryPercent || a.question - b.question);
-  const belowHalf = sortedAsc.filter((i) => i.masteryPercent < 50);
-  const leastMasteredItems = (belowHalf.length > 0 ? belowHalf : sortedAsc.slice(0, 5)).map((item) => ({
+  const belowMastery = sortedAsc.filter((i) => i.masteryPercent < 75);
+  const leastMasteredItems = (belowMastery.length > 0 ? belowMastery : sortedAsc.slice(0, 5)).map((item) => ({
     ...item,
     isLeastMastered: true,
   }));
@@ -181,6 +200,7 @@ export function buildAllSectionsMpsLms(
   results: SavedScanResult[],
   questionCount: QuestionCount,
   answerKey: AnswerKey,
+  itemCompetencies?: Record<number, MappedItemCompetency>,
 ): { overall: SectionMpsLmsReport; sections: SectionMpsLmsReport[] } {
   const bySection = new Map<string, SavedScanResult[]>();
   for (const r of results) {
@@ -192,8 +212,93 @@ export function buildAllSectionsMpsLms(
 
   const sections = Array.from(bySection.entries())
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([secName, list]) => computeGroupMpsLms(secName, list, questionCount, answerKey));
+    .map(([secName, list]) =>
+      computeGroupMpsLms(secName, list, questionCount, answerKey, itemCompetencies),
+    );
 
-  const overall = computeGroupMpsLms('All Sections (Overall)', results, questionCount, answerKey);
+  const overall = computeGroupMpsLms(
+    'All Sections (Overall)',
+    results,
+    questionCount,
+    answerKey,
+    itemCompetencies,
+  );
   return { overall, sections };
+}
+
+function buildSmartReasonAndIntervention(
+  competency: string,
+  pct: number,
+  itemNums: number[],
+): { possibleReason: string; intervention: string; date: string; remarks: string } {
+  const shortComp = competency.length > 115 ? `${competency.slice(0, 112)}...` : competency;
+  const itemLabel = itemNums.length === 1 ? `Item #${itemNums[0]}` : `Items #${itemNums.join(', #')}`;
+
+  if (pct < 35) {
+    return {
+      possibleReason: `Low foundational mastery (${pct.toFixed(1)}% in ${itemLabel}) on "${shortComp}"; learners struggled with core concept recall and unfamiliar item phrasing.`,
+      intervention: `Conduct a 30-min explicit reteach with visual/graphic organizers and 5 guided practice items on "${shortComp}" within 3 school days; target >=75% score in post-check.`,
+      date: 'Within 3 school days',
+      remarks: 'Needs more time',
+    };
+  }
+  if (pct < 55) {
+    return {
+      possibleReason: `Limited application skill (${pct.toFixed(1)}% in ${itemLabel}) on "${shortComp}"; learners recognize basic terms but miss contextual or analytical distractors.`,
+      intervention: `Facilitate a 20-min small-group error analysis and 5-item scaffolded drill on "${shortComp}" within 3 school days; re-assess to reach >=75% mastery.`,
+      date: 'Within 3 school days',
+      remarks: 'Needs remediation',
+    };
+  }
+  return {
+    possibleReason: `Approaching mastery (${pct.toFixed(1)}% in ${itemLabel}) on "${shortComp}"; minor misconceptions persist in higher-order or multi-step items.`,
+    intervention: `Run a 15-min peer-assisted review and 3-item formative quick-check on "${shortComp}" within 2 school days to achieve >=75% mastery.`,
+    date: 'Within 2 school days',
+    remarks: 'For follow-up',
+  };
+}
+
+/**
+ * Aggregates below-mastery (<75%) items by Learning Competency and generates
+ * SMART Possible Reasons, Interventions/Remediations, Target Dates, and Remarks.
+ */
+export function buildLeastMasteredInterventionRows(
+  items: ItemMasteryStat[],
+  masteryThreshold = 75,
+): LeastMasteredPlanRow[] {
+  const below = items.filter((it) => it.masteryPercent < masteryThreshold);
+  const source =
+    below.length > 0
+      ? below
+      : [...items].sort((a, b) => a.masteryPercent - b.masteryPercent).slice(0, 5);
+
+  const grouped = new Map<string, ItemMasteryStat[]>();
+  for (const it of source) {
+    const key = it.learningCompetency;
+    const arr = grouped.get(key) ?? [];
+    arr.push(it);
+    grouped.set(key, arr);
+  }
+
+  return Array.from(grouped.entries())
+    .map(([comp, list]) => {
+      const avgPct = list.reduce((acc, x) => acc + x.masteryPercent, 0) / list.length;
+      const itemNumbers = list.map((x) => x.question).sort((a, b) => a - b);
+      const smart = buildSmartReasonAndIntervention(comp, avgPct, itemNumbers);
+      const displayComp =
+        comp.startsWith('Item #') || itemNumbers.length === 0
+          ? comp
+          : `${comp} (Item${itemNumbers.length > 1 ? 's' : ''} #${itemNumbers.join(', #')})`;
+
+      return {
+        learningCompetency: displayComp,
+        itemNumbers,
+        percentCorrect: avgPct,
+        possibleReason: smart.possibleReason,
+        intervention: smart.intervention,
+        date: smart.date,
+        remarks: smart.remarks,
+      };
+    })
+    .sort((a, b) => a.percentCorrect - b.percentCorrect);
 }

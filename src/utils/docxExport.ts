@@ -1,4 +1,4 @@
-import { SectionMpsLmsReport } from './mpsLmsReport';
+import { buildLeastMasteredInterventionRows, SectionMpsLmsReport } from './mpsLmsReport';
 
 export interface DocxImageAsset {
   dataUrl: string;
@@ -81,12 +81,25 @@ function wDrawingParagraph(
   return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="40"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${docPrId}" name="${escapeXml(name)}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${docPrId}" name="${escapeXml(name)}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rId}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
 }
 
-function wTable(headers: string[], rows: string[][], colWidthsTwips?: number[]): string {
+function wTable(
+  headers: string[],
+  rows: string[][],
+  colWidthsTwips?: number[],
+  opts?: {
+    headerFill?: string;
+    lastRowDark?: boolean;
+    centerCols?: number[];
+    fontSizeHalfPt?: number;
+  },
+): string {
   const totalW = 9746; // A4 width (11906) - 2*1080 margins
   const widths =
     colWidthsTwips && colWidthsTwips.length === headers.length
       ? colWidthsTwips
       : headers.map(() => Math.floor(totalW / headers.length));
+  const headerFill = opts?.headerFill ?? '16365D';
+  const bodySize = opts?.fontSizeHalfPt ?? 17;
+  const centerSet = new Set(opts?.centerCols ?? []);
 
   const tblPr = `<w:tblPr><w:tblW w:w="${totalW}" w:type="dxa"/><w:tblBorders>
     <w:top w:val="single" w:sz="6" w:space="0" w:color="CBD5E1"/>
@@ -99,26 +112,82 @@ function wTable(headers: string[], rows: string[][], colWidthsTwips?: number[]):
 
   const gridCols = widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('');
 
-  const makeRow = (cells: string[], isHeader: boolean, zebra: boolean) => {
-    const shd = isHeader
-      ? '<w:shd w:val="clear" w:color="auto" w:fill="15803D"/>'
+  const makeRow = (cells: string[], isHeader: boolean, zebra: boolean, isDarkTotal = false) => {
+    const shd = isHeader || isDarkTotal
+      ? `<w:shd w:val="clear" w:color="auto" w:fill="${headerFill}"/>`
       : zebra
-        ? '<w:shd w:val="clear" w:color="auto" w:fill="F8FAFC"/>'
+        ? '<w:shd w:val="clear" w:color="auto" w:fill="F4F7FA"/>'
         : '';
-    const color = isHeader ? 'FFFFFF' : '0F172A';
+    const color = isHeader || isDarkTotal ? 'FFFFFF' : '0F172A';
     const tds = cells
       .map((val, idx) => {
         const w = widths[idx] ?? 1500;
-        return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${shd}<w:tcMar><w:top w:w="70" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tcMar></w:tcPr>${wParagraph(val, { bold: isHeader, sizeHalfPt: isHeader ? 18 : 17, color, spaceAfter: 0 })}</w:tc>`;
+        const align = isHeader || centerSet.has(idx) ? 'center' : 'left';
+        return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:vAlign w:val="center"/>${shd}<w:tcMar><w:top w:w="75" w:type="dxa"/><w:bottom w:w="75" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tcMar></w:tcPr>${wParagraph(val, { bold: isHeader || isDarkTotal, sizeHalfPt: isHeader ? 18 : bodySize, color, align, spaceAfter: 0 })}</w:tc>`;
       })
       .join('');
     return `<w:tr>${tds}</w:tr>`;
   };
 
   const headRow = makeRow(headers, true, false);
-  const bodyRows = rows.map((r, i) => makeRow(r, false, i % 2 === 1)).join('');
+  const bodyRows = rows
+    .map((r, i) => makeRow(r, false, i % 2 === 1, Boolean(opts?.lastRowDark && i === rows.length - 1)))
+    .join('');
 
   return `<w:tbl>${tblPr}<w:tblGrid>${gridCols}</w:tblGrid>${headRow}${bodyRows}</w:tbl>`;
+}
+
+function wBanner(title: string, subtitle?: string): string {
+  const totalW = 9746;
+  const subXml = subtitle
+    ? wParagraph(subtitle, { bold: true, sizeHalfPt: 18, color: 'E2E8F0', align: 'center', spaceAfter: 0 })
+    : '';
+  return `<w:tbl><w:tblPr><w:tblW w:w="${totalW}" w:type="dxa"/><w:tblBorders>
+    <w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/>
+    <w:insideH w:val="none"/><w:insideV w:val="none"/>
+  </w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="${totalW}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="${totalW}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="16365D"/><w:tcMar><w:top w:w="140" w:type="dxa"/><w:bottom w:w="140" w:type="dxa"/><w:left w:w="160" w:type="dxa"/><w:right w:w="160" w:type="dxa"/></w:tcMar></w:tcPr>${wParagraph(title, { bold: true, sizeHalfPt: 30, color: 'FFFFFF', align: 'center', spaceAfter: subtitle ? 30 : 0 })}${subXml}</w:tc></w:tr></w:tbl>`;
+}
+
+function wMetaGrid(pairs: Array<[string, string, string, string]>): string {
+  const totalW = 9746;
+  const widths = [1700, 3173, 1700, 3173];
+  const gridCols = widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('');
+  const rows = pairs
+    .map(([l1, v1, l2, v2]) => {
+      const cells = [
+        { text: l1, bold: true, borderBottom: false, align: 'right' as const },
+        { text: v1 || ' ', bold: false, borderBottom: true, align: 'left' as const },
+        { text: l2, bold: true, borderBottom: false, align: 'right' as const },
+        { text: v2 || ' ', bold: false, borderBottom: true, align: 'left' as const },
+      ];
+      return `<w:tr>${cells
+        .map((c, idx) => {
+          const bdr = c.borderBottom
+            ? '<w:tcBorders><w:bottom w:val="single" w:sz="6" w:space="0" w:color="94A3B8"/></w:tcBorders>'
+            : '<w:tcBorders><w:bottom w:val="none"/></w:tcBorders>';
+          return `<w:tc><w:tcPr><w:tcW w:w="${widths[idx]}" w:type="dxa"/>${bdr}<w:tcMar><w:top w:w="50" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:left w:w="70" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tcMar></w:tcPr>${wParagraph(c.text, { bold: c.bold, sizeHalfPt: 18, color: '0F172A', align: c.align, spaceAfter: 0 })}</w:tc>`;
+        })
+        .join('')}</w:tr>`;
+    })
+    .join('');
+
+  return `<w:tbl><w:tblPr><w:tblW w:w="${totalW}" w:type="dxa"/><w:tblBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders></w:tblPr><w:tblGrid>${gridCols}</w:tblGrid>${rows}</w:tbl>`;
+}
+
+function wSignatureBlock(teacherName?: string): string {
+  const todayStr = new Date().toLocaleDateString('en-PH', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+  return wMetaGrid([
+    ['Prepared by:', teacherName || '__________________________', 'Date:', todayStr],
+    ['Noted by:', '______________________ (Principal / Dept. Head)', 'Date:', '__________________'],
+  ]);
+}
+
+function wPageBreak(): string {
+  return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
 }
 
 // ── Minimal Pure-TS ZIP (STORE method 0 + CRC32) ─────────────────────────────
@@ -218,165 +287,225 @@ export function buildMpsLmsDocxBlob(params: {
   quizName: string;
   subject?: string;
   gradeLevel?: string;
+  term?: string;
+  schoolName?: string;
+  schoolYear?: string;
+  subjectTeacher?: string;
   questionCount: number;
   sections: SectionMpsLmsReport[];
   overall?: SectionMpsLmsReport;
   headerFooter: DocxHeaderFooterConfig;
 }): Blob {
-  const { quizName, subject, gradeLevel, questionCount, sections, overall, headerFooter } = params;
+  const {
+    quizName,
+    subject,
+    gradeLevel,
+    term,
+    schoolName,
+    schoolYear,
+    subjectTeacher,
+    questionCount,
+    sections,
+    overall,
+    headerFooter,
+  } = params;
 
   const bodyParts: string[] = [];
+  const cleanSubject = subject || '—';
+  const cleanGrade = gradeLevel || '—';
+  const cleanTerm = term || '—';
+  const cleanSchool = schoolName || headerFooter.headerLine2 || headerFooter.headerLine1 || '—';
+  const cleanSy = schoolYear || '2026–2027';
+  const cleanTeacher = subjectTeacher || '—';
 
+  // ── PAGE 1: MEAN PERCENTAGE SCORE (MPS) — Summary per Section ────────────
+  bodyParts.push(wBanner('MEAN PERCENTAGE SCORE (MPS)', 'Summary per Section'));
+  bodyParts.push(wParagraph('', { spaceAfter: 100 }));
   bodyParts.push(
-    wParagraph('ASSESSMENT REPORT: MPS & LEAST MASTERED SKILLS (LMS)', {
-      bold: true,
-      sizeHalfPt: 28,
-      color: '14532D',
-      align: 'center',
-      spaceAfter: 60,
-    }),
+    wMetaGrid([
+      ['School:', cleanSchool, 'School year:', cleanSy],
+      ['Learning area:', cleanSubject, 'Grade level:', cleanGrade],
+      ['Term:', cleanTerm, 'Test:', quizName],
+    ]),
   );
-  bodyParts.push(
-    wParagraph(
-      `${quizName}${subject ? ` • ${subject}` : ''}${gradeLevel ? ` • ${gradeLevel}` : ''} (${questionCount} Items)`,
-      { bold: true, sizeHalfPt: 22, color: '0F172A', align: 'center', spaceAfter: 60 },
-    ),
-  );
-  bodyParts.push(
-    wParagraph(
-      `Generated via KeyPop on ${new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })}`,
-      { sizeHalfPt: 18, color: '64748B', align: 'center', spaceAfter: 200 },
-    ),
-  );
+  bodyParts.push(wParagraph('', { spaceAfter: 120 }));
 
   if (sections.length > 0) {
-    bodyParts.push(
-      wParagraph('1. MEAN PERCENTAGE SCORE (MPS) SUMMARY BY SECTION', {
-        bold: true,
-        sizeHalfPt: 22,
-        color: '15803D',
-        spaceAfter: 80,
-      }),
-    );
+    const mpsRows = sections.map((s) => {
+      const totalScore = s.results.reduce((acc, r) => acc + r.score, 0);
+      return [
+        s.sectionName,
+        String(s.studentCount),
+        String(questionCount),
+        String(totalScore),
+        s.meanScore.toFixed(2),
+        `${s.mps.toFixed(2)}%`,
+        s.mpsDescriptive,
+      ];
+    });
 
-    const summaryRows = sections.map((s) => [
-      s.sectionName,
-      String(s.studentCount),
-      `${s.meanScore.toFixed(2)} (SD ${s.stdDev.toFixed(2)})`,
-      `${s.mps.toFixed(2)}%`,
-      s.mpsDescriptive,
-      `${s.highestScore} / ${s.lowestScore}`,
-      `${s.passingRate.toFixed(1)}%`,
+    const agg = overall ?? sections[0];
+    const totalLearners = sections.reduce((acc, s) => acc + s.studentCount, 0);
+    const grandTotalScore = sections.reduce(
+      (acc, s) => acc + s.results.reduce((a, r) => a + r.score, 0),
+      0,
+    );
+    mpsRows.push([
+      'Total / Average',
+      String(totalLearners),
+      String(questionCount),
+      String(grandTotalScore),
+      agg.meanScore.toFixed(2),
+      `${agg.mps.toFixed(2)}%`,
+      agg.mpsDescriptive,
     ]);
-    if (overall && sections.length > 1) {
-      summaryRows.push([
-        'OVERALL',
-        String(overall.studentCount),
-        `${overall.meanScore.toFixed(2)} (SD ${overall.stdDev.toFixed(2)})`,
-        `${overall.mps.toFixed(2)}%`,
-        overall.mpsDescriptive,
-        `${overall.highestScore} / ${overall.lowestScore}`,
-        `${overall.passingRate.toFixed(1)}%`,
-      ]);
-    }
 
     bodyParts.push(
       wTable(
-        ['Section', 'N', 'Mean / SD', 'MPS', 'Mastery Level', 'High / Low', 'Pass >=75%'],
-        summaryRows,
-        [1900, 650, 1450, 1000, 2246, 1200, 1300],
+        [
+          'Section',
+          'No. of Learners',
+          'No. of Items',
+          'Total Score',
+          'Mean',
+          'MPS (%)',
+          'Descriptive Equivalent',
+        ],
+        mpsRows,
+        [1700, 1150, 1000, 1050, 950, 1050, 2846],
+        { headerFill: '16365D', lastRowDark: true, centerCols: [1, 2, 3, 4, 5] },
       ),
     );
-    bodyParts.push(wParagraph('', { spaceAfter: 160 }));
+    bodyParts.push(wParagraph('', { spaceAfter: 140 }));
   }
 
-  // Full DepEd-style Item Analysis Table (for overall or selected single section)
-  const iaSource = overall ?? sections[0];
-  if (iaSource && iaSource.items.length > 0) {
+  // DepEd 7-band Mastery Scale Legend
+  bodyParts.push(
+    wTable(
+      ['96-100', '86-95', '66-85', '35-65', '15-34', '5-14', '0-4'],
+      [
+        [
+          'Mastered',
+          'Closely Approximating Mastery',
+          'Moving Towards Mastery',
+          'Average Mastery',
+          'Low Mastery',
+          'Very Low Mastery',
+          'Absolutely No Mastery',
+        ],
+      ],
+      [1150, 1650, 1550, 1350, 1250, 1350, 1446],
+      { headerFill: '16365D', centerCols: [0, 1, 2, 3, 4, 5, 6], fontSizeHalfPt: 15 },
+    ),
+  );
+  bodyParts.push(
+    wParagraph('MPS = total score ÷ (learners × items) × 100.', {
+      sizeHalfPt: 16,
+      color: '64748B',
+      align: 'center',
+      spaceAfter: 180,
+    }),
+  );
+  bodyParts.push(wSignatureBlock(subjectTeacher));
+
+  // ── PAGE 2+: ITEM ANALYSIS & LEAST MASTERED COMPETENCIES (Per Section / Overall) ─
+  const reportTargets = sections.length === 1 ? sections : overall ? [overall] : sections;
+
+  reportTargets.forEach((sec) => {
+    const gradeSecLabel =
+      sections.length > 1 && sec.sectionName.startsWith('All Sections')
+        ? `${cleanGrade} (All Sections)`
+        : `${cleanGrade !== '—' ? `${cleanGrade} - ` : ''}${sec.sectionName}`;
+
+    // ITEM ANALYSIS PAGE
+    bodyParts.push(wPageBreak());
+    bodyParts.push(wBanner('ITEM ANALYSIS'));
+    bodyParts.push(wParagraph('', { spaceAfter: 100 }));
     bodyParts.push(
-      wParagraph(
-        `2. ITEM ANALYSIS (${iaSource.sectionName.toUpperCase()} • 27% Upper/Lower Group N = ${iaSource.items[0].groupSize27})`,
-        { bold: true, sizeHalfPt: 22, color: '15803D', spaceAfter: 80 },
+      wMetaGrid([
+        ['Learning area:', cleanSubject, 'Grade and section:', gradeSecLabel],
+        ['Term:', cleanTerm, 'Test:', quizName],
+        ['Subject teacher:', cleanTeacher, 'Total Items:', String(questionCount)],
+      ]),
+    );
+    bodyParts.push(wParagraph('', { spaceAfter: 100 }));
+
+    bodyParts.push(
+      wTable(
+        ['No. of learners who took the test', String(sec.studentCount), 'Mastery level (%)', '75'],
+        [],
+        [3800, 1746, 2600, 1600],
+        { headerFill: '16365D' },
       ),
     );
+    bodyParts.push(wParagraph('', { spaceAfter: 80 }));
 
-    const iaRows = iaSource.items.map((it) => [
+    const iaRows = sec.items.map((it) => [
       String(it.question),
-      it.correctOption,
-      String(it.upperCorrect),
-      String(it.lowerCorrect),
-      `${it.difficultyIndex.toFixed(2)} (${it.difficultyInterpretation})`,
-      `${it.discriminationIndex.toFixed(2)} (${it.discriminationInterpretation})`,
-      it.recommendation,
-    ]);
-    bodyParts.push(
-      wTable(
-        ['Item', 'Key', 'Upper', 'Lower', 'Difficulty Index', 'Discrim. Index', 'Evaluation / Recommendation'],
-        iaRows,
-        [750, 650, 850, 850, 1950, 2250, 2446],
-      ),
-    );
-    bodyParts.push(wParagraph('', { spaceAfter: 180 }));
-  }
-
-  sections.forEach((sec, idx) => {
-    bodyParts.push(
-      wParagraph(
-        `SECTION ${idx + 1}: ${sec.sectionName.toUpperCase()} — MPS: ${sec.mps.toFixed(2)}% (${sec.mpsDescriptive}, N = ${sec.studentCount})`,
-        { bold: true, sizeHalfPt: 22, color: '14532D', spaceAfter: 80 },
-      ),
-    );
-
-    bodyParts.push(
-      wParagraph('Auto-Detected Least Mastered Skills / Items (LMS)', {
-        bold: true,
-        sizeHalfPt: 20,
-        color: 'B91C1C',
-        spaceAfter: 60,
-      }),
-    );
-
-    const lmsRows = sec.leastMasteredItems.map((it, rIdx) => [
-      String(rIdx + 1),
-      `Item #${it.question} (Key: ${it.correctOption})`,
-      `${it.correctCount} / ${it.totalCount}`,
+      it.learningCompetency,
+      String(it.correctCount),
       `${it.masteryPercent.toFixed(1)}%`,
-      `${it.difficultyIndex.toFixed(2)} (${it.difficultyInterpretation})`,
-      it.recommendation,
+      it.remark,
     ]);
     bodyParts.push(
       wTable(
-        ['Rank', 'Item / Skill', 'Correct', '% Mastery', 'Difficulty', 'Evaluation'],
-        lmsRows,
-        [750, 2100, 1300, 1300, 1950, 2346],
+        [
+          'Item No.',
+          'Learning Competency',
+          'No. of Learners with Correct Answer',
+          '% Correct',
+          'Remarks',
+        ],
+        iaRows,
+        [850, 4646, 1750, 1050, 1450],
+        { headerFill: '16365D', centerCols: [0, 2, 3, 4], fontSizeHalfPt: 16 },
       ),
+    );
+
+    // LEAST MASTERED COMPETENCIES PAGE (Intervention Plan)
+    bodyParts.push(wPageBreak());
+    bodyParts.push(wBanner('LEAST MASTERED COMPETENCIES', 'Intervention Plan'));
+    bodyParts.push(wParagraph('', { spaceAfter: 100 }));
+    bodyParts.push(
+      wMetaGrid([
+        ['Learning area:', cleanSubject, 'Grade and section:', gradeSecLabel],
+        ['Term:', cleanTerm, 'Test:', quizName],
+        ['Subject teacher:', cleanTeacher, 'School year:', cleanSy],
+      ]),
     );
     bodyParts.push(wParagraph('', { spaceAfter: 120 }));
 
-    bodyParts.push(
-      wParagraph(`Student Scores — ${sec.sectionName}`, {
-        bold: true,
-        sizeHalfPt: 20,
-        color: '0F172A',
-        spaceAfter: 60,
-      }),
-    );
-
-    const stuRows = sec.results.map((r, sIdx) => [
-      String(sIdx + 1),
-      r.lrn || r.scanmoId || '—',
-      r.fullName,
-      `${r.score} / ${r.total}`,
-      `${r.percentage}%`,
+    const lmsPlanRows = buildLeastMasteredInterventionRows(sec.items, 75).map((row) => [
+      row.learningCompetency,
+      `${row.percentCorrect.toFixed(1)}%`,
+      row.possibleReason,
+      row.intervention,
+      row.date,
+      row.remarks,
     ]);
+
     bodyParts.push(
       wTable(
-        ['#', 'LRN / ID', 'Student Name', 'Score', '%'],
-        stuRows,
-        [700, 2100, 4246, 1500, 1200],
+        [
+          'Learning Competency',
+          '% Correct',
+          'Possible Reason',
+          'Intervention or Remediation',
+          'Date',
+          'Remarks',
+        ],
+        lmsPlanRows,
+        [2150, 850, 2000, 2446, 1150, 1150],
+        { headerFill: '16365D', centerCols: [1, 4, 5], fontSizeHalfPt: 16 },
       ),
     );
-    bodyParts.push(wParagraph('', { spaceAfter: 200 }));
+    bodyParts.push(
+      wParagraph(
+        'List the competencies below the mastery level (<75%), with their % correct. Remarks: improved, needs more time or referred.',
+        { sizeHalfPt: 16, color: '64748B', align: 'center', spaceAfter: 180 },
+      ),
+    );
+    bodyParts.push(wSignatureBlock(subjectTeacher));
   });
 
   const mediaFiles: Array<{ name: string; content: string | Uint8Array }> = [];

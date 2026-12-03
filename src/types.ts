@@ -141,6 +141,32 @@ export interface SheetMetadata {
   sections?: TestSection[];
 }
 
+export interface CompetencyEntry {
+  id: string;
+  code?: string;
+  competency: string;
+  keywords: string[];
+  term: string;
+  sourceFile: string;
+}
+
+export interface CurriculumLawBank {
+  id: string;
+  term: string;
+  subject?: string;
+  fileName: string;
+  uploadedAt: string;
+  competencies: CompetencyEntry[];
+}
+
+export interface MappedItemCompetency {
+  competency: string;
+  code?: string;
+  questionText?: string;
+  sourceFile?: string;
+  confidence?: number;
+}
+
 /** A single quiz stored in the system (like a ZipGrade quiz). */
 export interface Quiz {
   id: string;
@@ -151,6 +177,13 @@ export interface Quiz {
   sections?: TestSection[];
   department?: string;
   gradeLevel?: string;
+  term?: string;
+  schoolYear?: string;
+  schoolName?: string;
+  subjectTeacher?: string;
+  lawFileName?: string;
+  assessmentFileName?: string;
+  itemCompetencies?: Record<number, MappedItemCompetency>;
   answerKey: AnswerKey;
   createdAt: string;
   subtitle: string;

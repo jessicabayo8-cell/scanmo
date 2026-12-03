@@ -421,6 +421,18 @@ export function App() {
     void pushSync({ quizzes: next });
   };
 
+  const handleUpdateQuizMeta = (quizId: string, patch: Partial<Quiz>) => {
+    const next = quizzes.map((q) => (q.id === quizId ? { ...q, ...patch } : q));
+    setQuizzes(next);
+    if (selectedQuiz?.id === quizId) {
+      setSelectedQuiz((prev) => (prev ? { ...prev, ...patch } : prev));
+    }
+    if (docxModalQuiz?.id === quizId) {
+      setDocxModalQuiz((prev) => (prev ? { ...prev, ...patch } : prev));
+    }
+    void pushSync({ quizzes: next });
+  };
+
   const handleUpdateIncludeOptionE = (quizId: string, includeOptionE: boolean) => {
     const next = quizzes.map((q) => (q.id === quizId ? { ...q, includeOptionE } : q));
     setQuizzes(next);
@@ -817,6 +829,7 @@ export function App() {
             onBack={() => setSelectedQuiz(null)}
             onUpdateAnswerKey={handleUpdateAnswerKey}
             onUpdateIncludeOptionE={handleUpdateIncludeOptionE}
+            onUpdateQuiz={handleUpdateQuizMeta}
             onSaveResult={handleSaveResult}
             onReplaceResult={handleReplaceResult}
             onUpsertStudent={handleUpsertStudent}
@@ -911,6 +924,7 @@ export function App() {
 
       {docxModalQuiz && (
         <DocxReportModal
+          quiz={docxModalQuiz}
           quizName={docxModalQuiz.name}
           subject={docxModalQuiz.subject}
           gradeLevel={docxModalQuiz.gradeLevel}
@@ -919,6 +933,7 @@ export function App() {
           results={results.filter((r) => r.testTitle === docxModalQuiz.name)}
           initialSection="ALL"
           teacherId={currentUser.id}
+          onSaveQuizCurriculum={handleUpdateQuizMeta}
           onClose={() => setDocxModalQuiz(null)}
         />
       )}

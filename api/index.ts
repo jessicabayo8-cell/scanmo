@@ -41,6 +41,7 @@ interface UserWorkspaceData {
   ecrSheetUrl?: string;
   ecrScriptUrl?: string;
   docxHeaderFooter?: unknown;
+  curriculumBanks?: unknown[];
   lockedSessions?: Array<{
     id: string;
     quizId: string;
@@ -444,6 +445,7 @@ export default async function handler(
         ecrSheetUrl: ws.ecrSheetUrl ?? '',
         ecrScriptUrl: ws.ecrScriptUrl ?? '',
         docxHeaderFooter: ws.docxHeaderFooter ?? null,
+        curriculumBanks: ws.curriculumBanks ?? [],
         lockedSessions: ws.lockedSessions ?? [],
       });
       return;
@@ -463,6 +465,7 @@ export default async function handler(
       if (body.ecrSheetUrl !== undefined) ws.ecrSheetUrl = body.ecrSheetUrl;
       if (body.ecrScriptUrl !== undefined) ws.ecrScriptUrl = body.ecrScriptUrl;
       if (body.docxHeaderFooter !== undefined) ws.docxHeaderFooter = body.docxHeaderFooter;
+      if (body.curriculumBanks !== undefined) ws.curriculumBanks = body.curriculumBanks;
       if (userId) {
         db.userData[userId] = ws;
       } else {
