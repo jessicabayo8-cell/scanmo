@@ -81,6 +81,9 @@ export function AnswerSheetGenerator({
 
     const exportH = Math.round((exportW * layout.sheetHeight) / SHEET_WIDTH);
     const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    clone.removeAttribute('style');
+    clone.removeAttribute('class');
+    clone.removeAttribute('aria-hidden');
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     clone.setAttribute('width', String(exportW));
     clone.setAttribute('height', String(exportH));
@@ -159,7 +162,7 @@ export function AnswerSheetGenerator({
     ctx.stroke();
     ctx.restore();
 
-    return a4Canvas.toDataURL('image/jpeg', 0.94);
+    return a4Canvas.toDataURL('image/jpeg', 0.96);
   };
 
   /**
@@ -175,23 +178,27 @@ export function AnswerSheetGenerator({
 
     const pages: string[] = [];
     const total = sectionStudents.length;
-    for (let start = 0; start < total; start += 4) {
-      const chunk = sectionStudents.slice(start, start + 4);
-      const quads: Array<HTMLCanvasElement | null> = [];
-      for (let j = 0; j < chunk.length; j++) {
-        setBatchProgress(`${start + j + 1} / ${total}`);
-        setBatchStudent(chunk[j]);
-        await new Promise<void>((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-        });
-        const c = await rasterizeSvgElToCanvas(batchSvgRef.current, 1500);
-        quads.push(c);
+    try {
+      for (let start = 0; start < total; start += 4) {
+        const chunk = sectionStudents.slice(start, start + 4);
+        const quads: Array<HTMLCanvasElement | null> = [];
+        for (let j = 0; j < chunk.length; j++) {
+          setBatchProgress(`${start + j + 1} / ${total}`);
+          setBatchStudent(chunk[j]);
+          await new Promise<void>((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          });
+          const c = await rasterizeSvgElToCanvas(batchSvgRef.current, 1800);
+          quads.push(c);
+        }
+        const pageUrl = drawFourUpPageCanvas(quads);
+        if (pageUrl) pages.push(pageUrl);
       }
-      const pageUrl = drawFourUpPageCanvas(quads);
-      if (pageUrl) pages.push(pageUrl);
+      return pages;
+    } finally {
+      setBatchStudent(null);
+      setBatchProgress(null);
     }
-    setBatchProgress(null);
-    return pages;
   };
 
   const handlePrint = async () => {
@@ -206,6 +213,20 @@ export function AnswerSheetGenerator({
       await new Promise<void>((resolve) => {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       });
+      const printImgs = Array.from(
+        document.querySelectorAll<HTMLImageElement>('.print-4up-img'),
+      );
+      await Promise.all(
+        printImgs.map((img) => {
+          if (img.complete && img.naturalWidth > 0) {
+            return typeof img.decode === 'function' ? img.decode().catch(() => {}) : Promise.resolve();
+          }
+          return new Promise<void>((res) => {
+            img.onload = () => res();
+            img.onerror = () => res();
+          });
+        }),
+      );
       window.print();
     } finally {
       setDownloadingFmt(null);
@@ -1360,7 +1381,7 @@ export function AnswerSheetGenerator({
           top: 0,
           width: 1000,
           height: layout.sheetHeight,
-          visibility: 'hidden',
+          opacity: 0,
           pointerEvents: 'none',
         }}
         aria-hidden="true"
