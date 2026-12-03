@@ -25,6 +25,7 @@ import {
   LicenseDuration,
 } from '../config/accounts';
 import { PublicUser } from './LoginPage';
+import { EcrSectionLink } from '../types';
 
 const ADMIN_MESSENGER_URL = 'https://messenger.com/t/ramdy0922';
 const ADMIN_EMAIL = 'teachertechsolution@gmail.com';
@@ -34,7 +35,13 @@ interface MyAccountProps {
   licenseExpired?: boolean;
   ecrSheetUrl?: string;
   ecrScriptUrl?: string;
-  onSaveEcrLinks?: (links: { ecrSheetUrl: string; ecrScriptUrl: string }) => void;
+  ecrSectionLinks?: Record<string, EcrSectionLink>;
+  sections?: string[];
+  onSaveEcrLinks?: (links: {
+    ecrSheetUrl: string;
+    ecrScriptUrl: string;
+    ecrSectionLinks?: Record<string, EcrSectionLink>;
+  }) => void;
   onUserUpdated?: (user: PublicUser) => void;
   onLogout: () => void;
 }
@@ -95,6 +102,8 @@ export function MyAccount({
   licenseExpired = false,
   ecrSheetUrl: syncedSheetUrl = '',
   ecrScriptUrl: syncedScriptUrl = '',
+  ecrSectionLinks: syncedSectionLinks = {},
+  sections = [],
   onSaveEcrLinks,
   onUserUpdated,
   onLogout,
@@ -113,6 +122,19 @@ export function MyAccount({
 
   const ecrSheetKey = `keypop.ecrSheetUrl.${currentUser.id}`;
   const ecrScriptKey = `keypop.ecrUrl.${currentUser.id}`;
+  const ecrSectionLinksKey = `keypop.ecrSectionLinks.${currentUser.id}`;
+
+  const [ecrSectionLinks, setEcrSectionLinks] = useState<Record<string, EcrSectionLink>>(() => {
+    if (Object.keys(syncedSectionLinks).length > 0) return syncedSectionLinks;
+    try {
+      const raw = localStorage.getItem(ecrSectionLinksKey);
+      return raw ? (JSON.parse(raw) as Record<string, EcrSectionLink>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [selectedEcrSection, setSelectedEcrSection] = useState<string>('__default__');
+
   const [ecrSheetUrl, setEcrSheetUrl] = useState<string>(() => {
     if (syncedSheetUrl) return syncedSheetUrl;
     try {
@@ -131,32 +153,108 @@ export function MyAccount({
   });
   const [ecrSavedToast, setEcrSavedToast] = useState(false);
 
+  const sectionOptions = Array.from(
+    new Set([...sections, ...Object.keys(ecrSectionLinks)]),
+  )
+    .filter(Boolean)
+    .sort();
+
+  const handleSelectEcrSection = (sec: string) => {
+    setSelectedEcrSection(sec);
+    if (sec === '__default__') {
+      setEcrSheetUrl(syncedSheetUrl || (localStorage.getItem(ecrSheetKey) ?? ''));
+      setEcrScriptUrl(syncedScriptUrl || (localStorage.getItem(ecrScriptKey) ?? ''));
+    } else {
+      const entry = ecrSectionLinks[sec];
+      setEcrSheetUrl(entry?.sheetUrl ?? '');
+      setEcrScriptUrl(entry?.scriptUrl ?? '');
+    }
+  };
+
   // Keep inputs synced when cloud /api/sync hydrates from another device
   useEffect(() => {
-    if (syncedSheetUrl !== undefined && syncedSheetUrl !== '') {
+    if (selectedEcrSection === '__default__' && syncedSheetUrl !== undefined && syncedSheetUrl !== '') {
       setEcrSheetUrl(syncedSheetUrl);
     }
-  }, [syncedSheetUrl]);
+  }, [syncedSheetUrl, selectedEcrSection]);
 
   useEffect(() => {
-    if (syncedScriptUrl !== undefined && syncedScriptUrl !== '') {
+    if (selectedEcrSection === '__default__' && syncedScriptUrl !== undefined && syncedScriptUrl !== '') {
       setEcrScriptUrl(syncedScriptUrl);
     }
-  }, [syncedScriptUrl]);
+  }, [syncedScriptUrl, selectedEcrSection]);
+
+  useEffect(() => {
+    if (Object.keys(syncedSectionLinks).length > 0) {
+      setEcrSectionLinks(syncedSectionLinks);
+      if (selectedEcrSection !== '__default__') {
+        const entry = syncedSectionLinks[selectedEcrSection];
+        if (entry) {
+          setEcrSheetUrl(entry.sheetUrl ?? '');
+          setEcrScriptUrl(entry.scriptUrl ?? '');
+        }
+      }
+    }
+  }, [syncedSectionLinks, selectedEcrSection]);
 
   const handleSaveEcrLinks = (e: FormEvent) => {
     e.preventDefault();
     const cleanSheet = ecrSheetUrl.trim();
     const cleanScript = ecrScriptUrl.trim();
+
+    if (selectedEcrSection === '__default__') {
+      try {
+        localStorage.setItem(ecrSheetKey, cleanSheet);
+        localStorage.setItem(ecrScriptKey, cleanScript);
+      } catch {
+        // ignore
+      }
+      onSaveEcrLinks?.({
+        ecrSheetUrl: cleanSheet,
+        ecrScriptUrl: cleanScript,
+        ecrSectionLinks,
+      });
+    } else {
+      const nextMap = { ...ecrSectionLinks };
+      if (!cleanSheet && !cleanScript) {
+        delete nextMap[selectedEcrSection];
+      } else {
+        nextMap[selectedEcrSection] = { sheetUrl: cleanSheet, scriptUrl: cleanScript };
+      }
+      setEcrSectionLinks(nextMap);
+      try {
+        localStorage.setItem(ecrSectionLinksKey, JSON.stringify(nextMap));
+      } catch {
+        // ignore
+      }
+      onSaveEcrLinks?.({
+        ecrSheetUrl: syncedSheetUrl || (localStorage.getItem(ecrSheetKey) ?? ''),
+        ecrScriptUrl: syncedScriptUrl || (localStorage.getItem(ecrScriptKey) ?? ''),
+        ecrSectionLinks: nextMap,
+      });
+    }
+    setEcrSavedToast(true);
+    window.setTimeout(() => setEcrSavedToast(false), 3000);
+  };
+
+  const handleRemoveSectionLink = (sec: string) => {
+    const nextMap = { ...ecrSectionLinks };
+    delete nextMap[sec];
+    setEcrSectionLinks(nextMap);
+    if (selectedEcrSection === sec) {
+      setEcrSheetUrl('');
+      setEcrScriptUrl('');
+    }
     try {
-      localStorage.setItem(ecrSheetKey, cleanSheet);
-      localStorage.setItem(ecrScriptKey, cleanScript);
+      localStorage.setItem(ecrSectionLinksKey, JSON.stringify(nextMap));
     } catch {
       // ignore
     }
-    onSaveEcrLinks?.({ ecrSheetUrl: cleanSheet, ecrScriptUrl: cleanScript });
-    setEcrSavedToast(true);
-    window.setTimeout(() => setEcrSavedToast(false), 3000);
+    onSaveEcrLinks?.({
+      ecrSheetUrl: syncedSheetUrl || (localStorage.getItem(ecrSheetKey) ?? ''),
+      ecrScriptUrl: syncedScriptUrl || (localStorage.getItem(ecrScriptKey) ?? ''),
+      ecrSectionLinks: nextMap,
+    });
   };
   const [redeemPopup, setRedeemPopup] = useState<{
     code: string;
@@ -611,21 +709,45 @@ export function MyAccount({
               <FileSpreadsheet size={16} style={{ verticalAlign: 'middle', marginRight: 6, color: '#15803d' }} />
               eCR Google Sheet Link
             </span>
-            {ecrSheetUrl.trim() || ecrScriptUrl.trim() ? (
-              <span className="badge badge-blue">Linked</span>
+            {ecrSheetUrl.trim() ||
+            ecrScriptUrl.trim() ||
+            Object.keys(ecrSectionLinks).length > 0 ? (
+              <span className="badge badge-blue">
+                {Object.keys(ecrSectionLinks).length > 0
+                  ? `${Object.keys(ecrSectionLinks).length} Section(s) Linked`
+                  : 'Linked'}
+              </span>
             ) : (
               <span className="badge badge-amber">Not Linked</span>
             )}
           </h2>
           <p style={{ margin: '0 0 0.85rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-            Save your personal eCR Google Sheet link once here so you can push <strong>ST 1</strong>,{' '}
-            <strong>ST 2</strong>, <strong>Term Exam</strong>, and <strong>Long Quiz</strong> scores
-            in 1 click from any quiz.
+            Choose a <strong>Section</strong> below and paste its unique eCR Google Sheet link (or
+            use Default for all sections). Syncs automatically across Website &amp; Mobile.
           </p>
 
           <form onSubmit={handleSaveEcrLinks}>
             <div className="field">
-              <label htmlFor="acct-ecr-sheet">Google Sheet Link (For Google Sign-In Sync)</label>
+              <label htmlFor="acct-ecr-section">Target Section</label>
+              <select
+                id="acct-ecr-section"
+                className="input"
+                value={selectedEcrSection}
+                onChange={(e) => handleSelectEcrSection(e.target.value)}
+              >
+                <option value="__default__">Default / Fallback (All Sections)</option>
+                {sectionOptions.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec} {ecrSectionLinks[sec]?.sheetUrl || ecrSectionLinks[sec]?.scriptUrl ? '✓ Linked' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="acct-ecr-sheet">
+                Google Sheet Link {selectedEcrSection !== '__default__' ? `(${selectedEcrSection})` : '(Default)'}
+              </label>
               <input
                 id="acct-ecr-sheet"
                 className="input"
@@ -666,7 +788,11 @@ export function MyAccount({
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               <button type="submit" className="btn btn-primary">
                 <Save size={15} />
-                <span>Save eCR Link</span>
+                <span>
+                  {selectedEcrSection === '__default__'
+                    ? 'Save Default eCR Link'
+                    : `Save Link for ${selectedEcrSection}`}
+                </span>
               </button>
               {ecrSheetUrl.trim().startsWith('https://') && (
                 <a
@@ -681,6 +807,64 @@ export function MyAccount({
               )}
             </div>
           </form>
+
+          {Object.keys(ecrSectionLinks).length > 0 && (
+            <div style={{ marginTop: '0.9rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.45rem' }}>
+                Linked Sections ({Object.keys(ecrSectionLinks).length}):
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                {Object.entries(ecrSectionLinks).map(([sec, link]) => (
+                  <div
+                    key={sec}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      background: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      color: '#14532d',
+                      borderRadius: 8,
+                      padding: '0.25rem 0.5rem',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSelectEcrSection(sec)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        color: 'inherit',
+                        font: 'inherit',
+                        cursor: 'pointer',
+                      }}
+                      title={link.sheetUrl || link.scriptUrl || ''}
+                    >
+                      {sec} ✓
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSectionLink(sec)}
+                      aria-label={`Remove ${sec} eCR link`}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        color: '#b91c1c',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

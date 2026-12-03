@@ -40,6 +40,7 @@ interface UserWorkspaceData {
   quizzes: unknown[];
   ecrSheetUrl?: string;
   ecrScriptUrl?: string;
+  ecrSectionLinks?: Record<string, { sheetUrl?: string; scriptUrl?: string }>;
   docxHeaderFooter?: unknown;
   curriculumBanks?: unknown[];
   lockedSessions?: Array<{
@@ -475,6 +476,7 @@ export default async function handler(
         quizzes: ws.quizzes,
         ecrSheetUrl: ws.ecrSheetUrl ?? '',
         ecrScriptUrl: ws.ecrScriptUrl ?? '',
+        ecrSectionLinks: ws.ecrSectionLinks ?? {},
         docxHeaderFooter: ws.docxHeaderFooter ?? null,
         curriculumBanks: ws.curriculumBanks ?? [],
         lockedSessions: ws.lockedSessions ?? [],
@@ -495,6 +497,7 @@ export default async function handler(
       if (body.quizzes !== undefined) ws.quizzes = body.quizzes;
       if (body.ecrSheetUrl !== undefined) ws.ecrSheetUrl = body.ecrSheetUrl;
       if (body.ecrScriptUrl !== undefined) ws.ecrScriptUrl = body.ecrScriptUrl;
+      if (body.ecrSectionLinks !== undefined) ws.ecrSectionLinks = body.ecrSectionLinks;
       if (body.docxHeaderFooter !== undefined) ws.docxHeaderFooter = body.docxHeaderFooter;
       if (body.curriculumBanks !== undefined) ws.curriculumBanks = body.curriculumBanks;
       if (userId) {

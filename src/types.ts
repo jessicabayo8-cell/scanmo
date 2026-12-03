@@ -189,6 +189,11 @@ export interface Quiz {
   subtitle: string;
 }
 
+export interface EcrSectionLink {
+  sheetUrl?: string;
+  scriptUrl?: string;
+}
+
 export interface LockedStudentSession {
   id: string;
   quizId: string;

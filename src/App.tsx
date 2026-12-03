@@ -18,6 +18,7 @@ import { mergeStudentRecords, SAMPLE_STUDENT_ROSTER, StudentRoster } from './com
 import { createEmptyAnswerKey } from './components/AnswerKeyEditor';
 import {
   AnswerKey,
+  EcrSectionLink,
   LockedStudentSession,
   NavTab,
   Quiz,
@@ -69,6 +70,7 @@ export function App() {
   const [results, setResults] = useState<SavedScanResult[]>([]);
   const [ecrSheetUrl, setEcrSheetUrl] = useState<string>('');
   const [ecrScriptUrl, setEcrScriptUrl] = useState<string>('');
+  const [ecrSectionLinks, setEcrSectionLinks] = useState<Record<string, EcrSectionLink>>({});
   const [lockedSessions, setLockedSessions] = useState<LockedStudentSession[]>([]);
   const [showUnlockModal, setShowUnlockModal] = useState(false);
   const [lockSearch, setLockSearch] = useState('');
@@ -206,6 +208,7 @@ export function App() {
       setQuizzes([]);
       setEcrSheetUrl('');
       setEcrScriptUrl('');
+      setEcrSectionLinks({});
       setPendingCount(0);
       return;
     }
@@ -219,6 +222,7 @@ export function App() {
       setQuizzes(cached.quizzes ?? []);
       setEcrSheetUrl(cached.ecrSheetUrl ?? '');
       setEcrScriptUrl(cached.ecrScriptUrl ?? '');
+      setEcrSectionLinks(cached.ecrSectionLinks ?? {});
       hydratedRef.current = true;
     }
     setPendingCount(loadPendingQueue(currentUser.id).length);
@@ -240,6 +244,7 @@ export function App() {
           quizzes?: Quiz[];
           ecrSheetUrl?: string;
           ecrScriptUrl?: string;
+          ecrSectionLinks?: Record<string, EcrSectionLink>;
           docxHeaderFooter?: unknown;
           lockedSessions?: LockedStudentSession[];
         };
@@ -252,6 +257,7 @@ export function App() {
         if (loadPendingQueue(currentUser.id).length === 0) {
           const nextSheetUrl = data.ecrSheetUrl ?? '';
           const nextScriptUrl = data.ecrScriptUrl ?? '';
+          const nextSectionLinks = data.ecrSectionLinks ?? {};
           setStudents(data.students);
           setResults(data.results);
           setSheetMeta(data.sheetMeta);
@@ -259,9 +265,14 @@ export function App() {
           setQuizzes(data.quizzes ?? []);
           setEcrSheetUrl(nextSheetUrl);
           setEcrScriptUrl(nextScriptUrl);
+          setEcrSectionLinks(nextSectionLinks);
           try {
             localStorage.setItem(`keypop.ecrSheetUrl.${currentUser.id}`, nextSheetUrl);
             localStorage.setItem(`keypop.ecrUrl.${currentUser.id}`, nextScriptUrl);
+            localStorage.setItem(
+              `keypop.ecrSectionLinks.${currentUser.id}`,
+              JSON.stringify(nextSectionLinks),
+            );
             if (data.docxHeaderFooter) {
               localStorage.setItem(
                 `keypop.docxHeaderFooter.${currentUser.id}`,
@@ -279,6 +290,7 @@ export function App() {
             quizzes: data.quizzes ?? [],
             ecrSheetUrl: nextSheetUrl,
             ecrScriptUrl: nextScriptUrl,
+            ecrSectionLinks: nextSectionLinks,
           });
         }
         hydratedRef.current = true;
@@ -904,16 +916,35 @@ export function App() {
             licenseExpired={isLicenseExpired}
             ecrSheetUrl={ecrSheetUrl}
             ecrScriptUrl={ecrScriptUrl}
+            ecrSectionLinks={ecrSectionLinks}
+            sections={Array.from(
+              new Set(
+                students
+                  .map((s) => (s.quizClass || s.section || '').trim())
+                  .filter(Boolean),
+              ),
+            ).sort()}
             onSaveEcrLinks={(next) => {
               setEcrSheetUrl(next.ecrSheetUrl);
               setEcrScriptUrl(next.ecrScriptUrl);
+              if (next.ecrSectionLinks) setEcrSectionLinks(next.ecrSectionLinks);
               try {
                 localStorage.setItem(`keypop.ecrSheetUrl.${currentUser.id}`, next.ecrSheetUrl);
                 localStorage.setItem(`keypop.ecrUrl.${currentUser.id}`, next.ecrScriptUrl);
+                if (next.ecrSectionLinks) {
+                  localStorage.setItem(
+                    `keypop.ecrSectionLinks.${currentUser.id}`,
+                    JSON.stringify(next.ecrSectionLinks),
+                  );
+                }
               } catch {
                 // ignore
               }
-              void pushSync({ ecrSheetUrl: next.ecrSheetUrl, ecrScriptUrl: next.ecrScriptUrl });
+              void pushSync({
+                ecrSheetUrl: next.ecrSheetUrl,
+                ecrScriptUrl: next.ecrScriptUrl,
+                ...(next.ecrSectionLinks ? { ecrSectionLinks: next.ecrSectionLinks } : {}),
+              });
             }}
             onUserUpdated={(updated) => setCurrentUser(updated)}
             onLogout={() => setCurrentUser(null)}

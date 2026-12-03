@@ -1,4 +1,4 @@
-import { AnswerKey, Quiz, SavedScanResult, SheetMetadata, StudentRecord } from '../types';
+import { AnswerKey, EcrSectionLink, Quiz, SavedScanResult, SheetMetadata, StudentRecord } from '../types';
 
 export interface WorkspaceSnapshot {
   students: StudentRecord[];
@@ -8,6 +8,7 @@ export interface WorkspaceSnapshot {
   quizzes: Quiz[];
   ecrSheetUrl?: string;
   ecrScriptUrl?: string;
+  ecrSectionLinks?: Record<string, EcrSectionLink>;
 }
 
 export type PendingSyncItem =
