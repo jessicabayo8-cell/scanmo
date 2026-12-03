@@ -136,6 +136,7 @@ export interface SheetMetadata {
   testTitle: string;
   subtitle: string;
   subject?: string;
+  gradeSection?: string;
   questionCount: QuestionCount;
   includeOptionE?: boolean;
   sections?: TestSection[];

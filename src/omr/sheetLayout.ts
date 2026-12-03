@@ -358,30 +358,30 @@ export function getSheetLayout(
   //     Col 1 (x=384..636): Top = Q11-20, Bottom = Q21-30
   //     Col 2 (x=654..906): Top = Q31-40, Bottom = Q41-50
 
-  // ID grid: title at y=198, boxes at y=208..234 (height 26), 20px gap -> digit 0 cy=268 (top=256)
-  const idColXs = [178, 214, 250, 286, 322] as const;
-  const idBubbleRadius = 12;
-  const idGrid = buildIdGrid(idColXs, 268, 42, idBubbleRadius); // digits 0..9 end at y=646 (bottom=658)
+  // ID grid: title at y=196, boxes at y=206..234 (height 28), larger 14.5px bubbles
+  const idColXs = [168, 208, 248, 288, 328] as const;
+  const idBubbleRadius = 14.5;
+  const idGrid = buildIdGrid(idColXs, 268, 43, idBubbleRadius); // digits 0..9 end at y=655 (bottom=669.5)
 
-  const bubbleRadius = includeOptionE ? 13.5 : 15.5;
-  const topRowStepY = 42;
-  const botRowStepY = 46;
+  const bubbleRadius = includeOptionE ? 16 : 17.5;
+  const topRowStepY = 43;
+  const botRowStepY = 47;
 
   const topHeaderY = 232;
   const topFirstY = 268; // matches ID digit 0..9
 
-  const botHeaderY = 738;
-  const botFirstY = 776; // Q10/30/50 at 776 + 9*46 = 1190 (bottom 1205.5)
+  const botHeaderY = 732;
+  const botFirstY = 770; // Q10/30/50 at 770 + 9*47 = 1193 (bottom 1210.5)
 
   const colStarts = [114, 384, 654] as const;
 
   const makeBubbleXs = (colX: number): number[] => {
     if (includeOptionE) {
-      const gap = 42;
-      return [colX + 56, colX + 56 + gap, colX + 56 + gap * 2, colX + 56 + gap * 3, colX + 56 + gap * 4];
+      const gap = 45;
+      return [colX + 54, colX + 54 + gap, colX + 54 + gap * 2, colX + 54 + gap * 3, colX + 54 + gap * 4];
     }
-    const gap = 48;
-    return [colX + 62, colX + 62 + gap, colX + 62 + gap * 2, colX + 62 + gap * 3];
+    const gap = 52;
+    return [colX + 60, colX + 60 + gap, colX + 60 + gap * 2, colX + 60 + gap * 3];
   };
 
   const col0Xs = makeBubbleXs(colStarts[0]);
@@ -499,20 +499,20 @@ export function getSheetLayout(
     options,
     bubbleRadius,
     rowHeight: botRowStepY,
-    labelFontSize: 21,
-    headerFontSize: 22,
+    labelFontSize: 23,
+    headerFontSize: 26,
     columns,
     rows,
     idPlacement: 'grid-top-left',
     idColXs,
     idGrid,
     idBubbleRadius,
-    idTitleY: 200,
-    idBoxY: 210,
+    idTitleY: 196,
+    idBoxY: 206,
     idBoxHeight: 28,
-    idCenterX: 250,
-    idLabelX: 148,
-    idLabelFontSize: 17,
+    idCenterX: 248,
+    idLabelX: 142,
+    idLabelFontSize: 19,
   };
 }
 

@@ -909,7 +909,11 @@ export function App() {
 
         {/* ── ANSWER SHEETS TAB ── */}
         {effectiveTab === 'sheets' && (
-          <AnswerSheetGenerator metadata={sheetMeta} onChangeMetadata={handleChangeSheetMeta} />
+          <AnswerSheetGenerator
+            metadata={sheetMeta}
+            availableSections={availableSections}
+            onChangeMetadata={handleChangeSheetMeta}
+          />
         )}
 
         {/* ── MOBILE REPORTS TAB ── */}

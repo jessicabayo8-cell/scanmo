@@ -24,6 +24,7 @@ import {
 
 interface AnswerSheetGeneratorProps {
   metadata: SheetMetadata;
+  availableSections?: string[];
   onChangeMetadata: (next: SheetMetadata) => void;
 }
 
@@ -42,6 +43,7 @@ function FiducialMarkerSvg({ cx, cy }: { cx: number; cy: number }) {
 
 export function AnswerSheetGenerator({
   metadata,
+  availableSections = [],
   onChangeMetadata,
 }: AnswerSheetGeneratorProps) {
   const includeE = Boolean(metadata.includeOptionE);
@@ -55,7 +57,7 @@ export function AnswerSheetGenerator({
 
   /** Composes 4 answer sheets (2x2) onto a 300 DPI A4 canvas (2480x3508px) with cut guides */
   const composeFourUpA4DataUrl = async (): Promise<string | null> => {
-    const sheetCanvas = await rasterizeSheetCanvas(1800);
+    const sheetCanvas = await rasterizeSheetCanvas(2200);
     if (!sheetCanvas) return null;
 
     const a4W = 2480; // 210mm @ 300 DPI
@@ -100,7 +102,7 @@ export function AnswerSheetGenerator({
     ctx.stroke();
     ctx.restore();
 
-    return a4Canvas.toDataURL('image/jpeg', 0.94);
+    return a4Canvas.toDataURL('image/jpeg', 0.96);
   };
 
   const handlePrint = async () => {
@@ -180,8 +182,11 @@ export function AnswerSheetGenerator({
       const safeTitle = (metadata.testTitle || 'keypop-sheet')
         .trim()
         .replace(/[^a-zA-Z0-9._-]+/g, '-');
+      const secPart = metadata.gradeSection?.trim()
+        ? `-${metadata.gradeSection.trim().replace(/[^a-zA-Z0-9._-]+/g, '-')}`
+        : '';
       link.href = outUrl;
-      link.download = `${safeTitle}-${metadata.questionCount}Q-${includeE ? 'AE' : 'AD'}-HD.${format === 'jpeg' ? 'jpg' : 'png'}`;
+      link.download = `${safeTitle}${secPart}-${metadata.questionCount}Q-${includeE ? 'AE' : 'AD'}-HD.${format === 'jpeg' ? 'jpg' : 'png'}`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -207,8 +212,11 @@ export function AnswerSheetGenerator({
       const safeTitle = (metadata.testTitle || 'keypop-sheet')
         .trim()
         .replace(/[^a-zA-Z0-9._-]+/g, '-');
+      const secPart = metadata.gradeSection?.trim()
+        ? `-${metadata.gradeSection.trim().replace(/[^a-zA-Z0-9._-]+/g, '-')}`
+        : '';
       link.href = outUrl;
-      link.download = `${safeTitle}-${metadata.questionCount}Q-4up-A4.pdf`;
+      link.download = `${safeTitle}${secPart}-${metadata.questionCount}Q-4up-A4.pdf`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -318,13 +326,18 @@ export function AnswerSheetGenerator({
         <line x1={subjRightX} y1={divY} x2={subjRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
         <line x1={examRightX} y1={divY} x2={examRightX} y2={hy + hh} stroke="#1e293b" strokeWidth={1.6} />
 
-        {/* Row 1: Name: | Grade: */}
+        {/* Row 1: Name: | Grade & Section: */}
         <text x={hx + 14} y={hy + 22} fill="#0f172a" fontSize={14} fontWeight={800} fontFamily="Arial, sans-serif">
           Name:
         </text>
-        <text x={nameRightX + 12} y={hy + 22} fill="#0f172a" fontSize={14} fontWeight={800} fontFamily="Arial, sans-serif">
-          Grade:
+        <text x={nameRightX + 12} y={hy + 22} fill="#0f172a" fontSize={13.5} fontWeight={800} fontFamily="Arial, sans-serif">
+          Grade &amp; Section:
         </text>
+        {metadata.gradeSection && (
+          <text x={nameRightX + 12} y={hy + 47} fill="#0f172a" fontSize={15} fontWeight={700} fontFamily="Arial, sans-serif">
+            {metadata.gradeSection}
+          </text>
+        )}
 
         {/* Row 2: Subject: | Exam: | Score: */}
         <text x={hx + 14} y={divY + 21} fill="#0f172a" fontSize={13.5} fontWeight={800} fontFamily="Arial, sans-serif">
@@ -384,9 +397,14 @@ export function AnswerSheetGenerator({
         <text x={hx + 14} y={hy + 22} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
           Name:
         </text>
-        <text x={nameRightX + 12} y={hy + 22} fill="#0f172a" fontSize={15} fontWeight={800} fontFamily="Arial, sans-serif">
-          Grade:
+        <text x={nameRightX + 12} y={hy + 22} fill="#0f172a" fontSize={14} fontWeight={800} fontFamily="Arial, sans-serif">
+          Grade &amp; Section:
         </text>
+        {metadata.gradeSection && (
+          <text x={nameRightX + 12} y={hy + 45} fill="#0f172a" fontSize={15.5} fontWeight={700} fontFamily="Arial, sans-serif">
+            {metadata.gradeSection}
+          </text>
+        )}
 
         <text x={hx + 14} y={divY + 21} fill="#0f172a" fontSize={14.5} fontWeight={800} fontFamily="Arial, sans-serif">
           Subject:
@@ -957,6 +975,39 @@ export function AnswerSheetGenerator({
               value={metadata.subject ?? ''}
               placeholder="e.g. Values Education"
               onChange={(e) => onChangeMetadata({ ...metadata, subject: e.target.value })}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="sheet-grade-sec">Grade &amp; Section (Dedicated Sheet)</label>
+            {availableSections.length > 0 && (
+              <select
+                id="sheet-grade-sec"
+                className="input"
+                style={{ marginBottom: '0.45rem' }}
+                value={
+                  availableSections.includes(metadata.gradeSection ?? '')
+                    ? metadata.gradeSection
+                    : ''
+                }
+                onChange={(e) =>
+                  onChangeMetadata({ ...metadata, gradeSection: e.target.value })
+                }
+              >
+                <option value="">Blank (Write-in on paper)</option>
+                {availableSections.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec}
+                  </option>
+                ))}
+              </select>
+            )}
+            <input
+              className="input"
+              type="text"
+              value={metadata.gradeSection ?? ''}
+              placeholder="e.g. 9-Diplomacy (or leave blank)"
+              onChange={(e) => onChangeMetadata({ ...metadata, gradeSection: e.target.value })}
             />
           </div>
 
