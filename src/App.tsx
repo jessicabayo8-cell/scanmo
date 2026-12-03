@@ -14,7 +14,7 @@ import { MyAccount } from './components/MyAccount';
 import { NewQuizModal, QuizList } from './components/QuizList';
 import { QuizMenu } from './components/QuizMenu';
 import { StudentOnlineSheet } from './components/StudentOnlineSheet';
-import { SAMPLE_STUDENT_ROSTER, StudentRoster } from './components/StudentRoster';
+import { mergeStudentRecords, SAMPLE_STUDENT_ROSTER, StudentRoster } from './components/StudentRoster';
 import { createEmptyAnswerKey } from './components/AnswerKeyEditor';
 import {
   AnswerKey,
@@ -529,22 +529,24 @@ export function App() {
     void pushSync({ students: next });
   };
 
+  const handleMergeStudents = (incoming: StudentRecord[]) => {
+    setStudents((prev) => {
+      const next = mergeStudentRecords(prev, incoming);
+      void pushSync({ students: next });
+      return next;
+    });
+  };
+
   const handleUpsertStudent = (student: StudentRecord) => {
     setStudents((prev) => {
-      const norm = student.scanmoId.trim().toUpperCase();
-      const idx = prev.findIndex((s) => s.scanmoId.trim().toUpperCase() === norm);
-      const next = idx >= 0 ? prev.map((s, i) => (i === idx ? student : s)) : [student, ...prev];
+      const next = mergeStudentRecords(prev, [student]);
       void pushSync({ students: next });
       return next;
     });
   };
 
   const handleLoadSampleRoster = () => {
-    const byId = new Map<string, StudentRecord>();
-    for (const s of students) byId.set(s.scanmoId.toUpperCase(), s);
-    for (const s of SAMPLE_STUDENT_ROSTER) byId.set(s.scanmoId.toUpperCase(), s);
-    const next = Array.from(byId.values()).sort((a, b) => a.scanmoId.localeCompare(b.scanmoId));
-    handleChangeStudents(next);
+    handleMergeStudents([...SAMPLE_STUDENT_ROSTER]);
   };
 
   const handleUnlockStudent = async (opts: { sessionId?: string; unlockAllQuizId?: string }) => {
@@ -869,7 +871,11 @@ export function App() {
 
         {/* ── STUDENTS TAB ── */}
         {effectiveTab === 'students' && (
-          <StudentRoster students={students} onChangeStudents={handleChangeStudents} />
+          <StudentRoster
+            students={students}
+            onChangeStudents={handleChangeStudents}
+            onMergeStudents={handleMergeStudents}
+          />
         )}
 
         {/* ── ANSWER SHEETS TAB ── */}

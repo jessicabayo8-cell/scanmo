@@ -111,7 +111,7 @@ export function ClassesView({
           </button>
           <button type="button" className="btn btn-secondary" onClick={onGoToStudents}>
             <Upload size={16} />
-            <span>Import CSV</span>
+            <span>Import XLSX / CSV / DOCX</span>
           </button>
           <button type="button" className="btn btn-primary" onClick={onOpenCameraScan}>
             <span>Scan Paper to Class</span>

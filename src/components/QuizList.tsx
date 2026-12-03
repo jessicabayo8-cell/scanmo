@@ -239,7 +239,6 @@ interface NewQuizModalProps {
 const QC_OPTIONS: QuestionCount[] = [20, 25, 50];
 
 export function NewQuizModal({ currentUser, onClose, onCreate }: NewQuizModalProps) {
-  const isAdmin = currentUser.role === 'developer';
   const [name, setName] = useState('');
   const [qCount, setQCount] = useState<QuestionCount>(25);
   const [includeOptionE, setIncludeOptionE] = useState(false);
@@ -257,9 +256,7 @@ export function NewQuizModal({ currentUser, onClose, onCreate }: NewQuizModalPro
       setError('Please enter a quiz name.');
       return;
     }
-    const finalDept = isAdmin ? department : currentUser.department || department;
-    const finalGrade = isAdmin ? gradeLevel : currentUser.gradeLevel || gradeLevel;
-    onCreate(trimmed, qCount, includeOptionE, finalDept, finalGrade);
+    onCreate(trimmed, qCount, includeOptionE, department, gradeLevel);
   };
 
   return (
@@ -325,55 +322,38 @@ export function NewQuizModal({ currentUser, onClose, onCreate }: NewQuizModalPro
           </div>
         </div>
 
-        {isAdmin ? (
-          <div className="two-col-grid">
-            <div className="field">
-              <label htmlFor="new-quiz-dept">Department</label>
-              <select
-                id="new-quiz-dept"
-                className="input"
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-              >
-                {DEPARTMENT_OPTIONS.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="new-quiz-grade">Grade Level</label>
-              <select
-                id="new-quiz-grade"
-                className="input"
-                value={gradeLevel}
-                onChange={(e) => setGradeLevel(e.target.value)}
-              >
-                {GRADE_LEVEL_OPTIONS.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
-            </div>
+        <div className="two-col-grid">
+          <div className="field">
+            <label htmlFor="new-quiz-dept">Department</label>
+            <select
+              id="new-quiz-dept"
+              className="input"
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+            >
+              {DEPARTMENT_OPTIONS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
           </div>
-        ) : (
-          <div
-            style={{
-              background: 'var(--bg-subtle)',
-              border: '1px solid var(--border)',
-              borderRadius: '8px',
-              padding: '0.55rem 0.75rem',
-              fontSize: '0.82rem',
-              color: 'var(--text-secondary)',
-              marginBottom: '0.75rem',
-            }}
-          >
-            Visible to: <strong>{currentUser.department || 'Unassigned'}</strong> •{' '}
-            <strong>{currentUser.gradeLevel || 'Unassigned'}</strong>
+          <div className="field">
+            <label htmlFor="new-quiz-grade">Grade Level</label>
+            <select
+              id="new-quiz-grade"
+              className="input"
+              value={gradeLevel}
+              onChange={(e) => setGradeLevel(e.target.value)}
+            >
+              {GRADE_LEVEL_OPTIONS.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
           </div>
-        )}
+        </div>
 
         <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.5rem' }}>
           <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={onClose}>

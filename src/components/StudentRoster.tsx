@@ -9,7 +9,9 @@ import {
   Users,
 } from 'lucide-react';
 import { ChangeEvent, FormEvent, useMemo, useRef, useState } from 'react';
+import * as XLSX from 'xlsx';
 import { StudentRecord } from '../types';
+import { extractRosterRowsFromDocx } from '../utils/documentParser';
 
 export const SAMPLE_STUDENT_ROSTER: readonly StudentRecord[] = [
   {
@@ -140,23 +142,103 @@ function inferGradeFromSection(sectionOrClass: string): string {
   return 'Unassigned';
 }
 
-function parseStudentsCsv(text: string): { records: StudentRecord[]; skipped: number } {
-  const lines = text
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
+function inferFallbackSectionFromFilename(filename: string): string {
+  const base = filename.replace(/\.(xlsx|xls|csv|tsv|docx|txt)$/i, '').trim();
+  if (!base || /^(students|roster|template|list|classlist|keypop.*)$/i.test(base)) {
+    return '';
+  }
+  return base;
+}
 
-  if (lines.length === 0) return { records: [], skipped: 0 };
+/**
+ * Merges incoming students into existing roster WITHOUT EVER overwriting students
+ * from other classes or with different names (assigns a fresh 5-digit ScanMO ID on collision).
+ */
+export function mergeStudentRecords(
+  existing: StudentRecord[],
+  incoming: StudentRecord[],
+): StudentRecord[] {
+  const byIdentity = new Map<string, StudentRecord>();
+  const usedIds = new Set<string>();
+  let maxAutoId = 90000;
 
-  const delimiter = lines[0].includes('\t') && !lines[0].includes(',') ? '\t' : ',';
-  const firstRow = parseDelimitedLine(lines[0], delimiter);
+  const trackId = (idStr: string) => {
+    const norm = idStr.trim().toUpperCase();
+    if (norm) usedIds.add(norm);
+    const num = Number(norm);
+    if (Number.isInteger(num) && num >= maxAutoId && num < 99999) {
+      maxAutoId = num;
+    }
+  };
+
+  const identityKey = (s: StudentRecord): string => {
+    const lrn = s.lrn.trim();
+    if (lrn && lrn !== '—' && lrn.length >= 6) {
+      return `lrn:${lrn.toLowerCase()}`;
+    }
+    return `${(s.quizClass || s.section || 'unassigned').trim().toLowerCase()}::${s.fullName.trim().toLowerCase()}`;
+  };
+
+  for (const s of existing) {
+    byIdentity.set(identityKey(s), s);
+    trackId(s.scanmoId);
+  }
+
+  const nextFreeId = (): string => {
+    do {
+      maxAutoId += 1;
+    } while (usedIds.has(String(maxAutoId).padStart(5, '0')));
+    const id = String(maxAutoId).padStart(5, '0');
+    usedIds.add(id);
+    return id;
+  };
+
+  for (const raw of incoming) {
+    const key = identityKey(raw);
+    const existingMatch = byIdentity.get(key);
+    if (existingMatch) {
+      // Update same student in place, preserving their existing scanmoId if incoming has none
+      const merged: StudentRecord = {
+        ...existingMatch,
+        ...raw,
+        id: existingMatch.id,
+        scanmoId: raw.scanmoId || existingMatch.scanmoId,
+      };
+      byIdentity.set(key, merged);
+      trackId(merged.scanmoId);
+      continue;
+    }
+
+    const candidateId = raw.scanmoId.trim().toUpperCase();
+    const safeScanmoId = !candidateId || usedIds.has(candidateId) ? nextFreeId() : raw.scanmoId.trim();
+    trackId(safeScanmoId);
+    byIdentity.set(key, {
+      ...raw,
+      scanmoId: safeScanmoId,
+    });
+  }
+
+  return Array.from(byIdentity.values()).sort((a, b) => a.scanmoId.localeCompare(b.scanmoId));
+}
+
+function parseRowsToStudents(
+  rows: string[][],
+  fallbackSection = '',
+): { records: StudentRecord[]; skipped: number } {
+  const cleanRows = rows
+    .map((r) => r.map((c) => String(c ?? '').trim()))
+    .filter((r) => r.some((c) => c.length > 0));
+
+  if (cleanRows.length === 0) return { records: [], skipped: 0 };
+
+  const firstRow = cleanRows[0];
   const normHeaders = firstRow.map(normalizeHeader);
 
   const hasHeader = normHeaders.some(
     (h) =>
       h.includes('studentid') ||
       h.includes('scanmo') ||
+      h.includes('keypop') ||
       h === 'id' ||
       h === 'lrn' ||
       h.includes('name') ||
@@ -165,35 +247,49 @@ function parseStudentsCsv(text: string): { records: StudentRecord[]; skipped: nu
   );
 
   let idxId = normHeaders.findIndex(
-    (h) => h === 'scanmoid' || h === 'studentid' || h === 'id',
+    (h) => h === 'scanmoid' || h === 'keypopid' || h === 'studentid' || h === 'id',
   );
   let idxLrn = normHeaders.findIndex(
     (h) => h.includes('lrn') || h === 'customid' || h.includes('reference'),
   );
   let idxFirst = normHeaders.findIndex((h) => h === 'firstname');
   let idxLast = normHeaders.findIndex((h) => h === 'lastname');
-  let idxFull = normHeaders.findIndex((h) => h === 'fullname' || h === 'name' || h === 'studentname');
+  let idxFull = normHeaders.findIndex(
+    (h) => h === 'fullname' || h === 'name' || h === 'studentname' || h === 'learnername',
+  );
   let idxGrade = normHeaders.findIndex((h) => h === 'grade' || h === 'gradelevel');
   let idxSection = normHeaders.findIndex(
     (h) => h === 'section' || h === 'quizclass' || h === 'class',
   );
 
   if (!hasHeader) {
-    idxId = 0;
-    idxLrn = 1;
-    idxFull = 2;
-    idxSection = 3;
-  } else {
-    if (idxId === -1) idxId = 0;
+    if (firstRow.length === 1) {
+      idxId = -1;
+      idxFull = 0;
+    } else if (firstRow.length === 2) {
+      idxId = -1;
+      idxFull = 0;
+      idxSection = 1;
+    } else if (firstRow.length === 3) {
+      idxLrn = /^\d{8,}$/.test(firstRow[0]) ? 0 : -1;
+      idxId = /^\d{4,5}$/.test(firstRow[0]) ? 0 : -1;
+      idxFull = idxId === 0 || idxLrn === 0 ? 1 : 0;
+      idxSection = idxId === 0 || idxLrn === 0 ? 2 : 1;
+    } else {
+      idxId = 0;
+      idxLrn = 1;
+      idxFull = 2;
+      idxSection = 3;
+    }
   }
 
   const startRow = hasHeader ? 1 : 0;
   const records: StudentRecord[] = [];
   let skipped = 0;
 
-  for (let i = startRow; i < lines.length; i++) {
-    const cols = parseDelimitedLine(lines[i], delimiter);
-    const rawId = (cols[idxId] ?? '').trim();
+  for (let i = startRow; i < cleanRows.length; i++) {
+    const cols = cleanRows[i];
+    const rawId = idxId >= 0 ? (cols[idxId] ?? '').trim() : '';
     const lrn = idxLrn >= 0 ? (cols[idxLrn] ?? '').trim() : '';
 
     let firstName = idxFirst >= 0 ? (cols[idxFirst] ?? '').trim() : '';
@@ -208,7 +304,7 @@ function parseStudentsCsv(text: string): { records: StudentRecord[]; skipped: nu
       lastName = split.lastName;
     }
 
-    const rawSection = idxSection >= 0 ? (cols[idxSection] ?? '').trim() : '';
+    const rawSection = (idxSection >= 0 ? (cols[idxSection] ?? '').trim() : '') || fallbackSection;
     const rawGrade = idxGrade >= 0 ? (cols[idxGrade] ?? '').trim() : '';
 
     if (!rawId && !fullName) {
@@ -216,7 +312,11 @@ function parseStudentsCsv(text: string): { records: StudentRecord[]; skipped: nu
       continue;
     }
 
-    const scanmoId = /^\d{1,5}$/.test(rawId) ? rawId.padStart(5, '0') : rawId;
+    const scanmoId = rawId
+      ? /^\d{1,5}$/.test(rawId)
+        ? rawId.padStart(5, '0')
+        : rawId
+      : '';
     const gradeLevel = rawGrade || inferGradeFromSection(rawSection);
     const section = rawSection || 'Unassigned';
     const quizClass =
@@ -226,7 +326,7 @@ function parseStudentsCsv(text: string): { records: StudentRecord[]; skipped: nu
 
     records.push({
       id: `stu-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
-      scanmoId: scanmoId || String(90000 + i),
+      scanmoId,
       lrn,
       firstName: firstName || fullName,
       lastName,
@@ -240,6 +340,23 @@ function parseStudentsCsv(text: string): { records: StudentRecord[]; skipped: nu
   return { records, skipped };
 }
 
+function parseStudentsCsv(
+  text: string,
+  fallbackSection = '',
+): { records: StudentRecord[]; skipped: number } {
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  if (lines.length === 0) return { records: [], skipped: 0 };
+
+  const delimiter = lines[0].includes('\t') && !lines[0].includes(',') ? '\t' : ',';
+  const rows = lines.map((line) => parseDelimitedLine(line, delimiter));
+  return parseRowsToStudents(rows, fallbackSection);
+}
+
 function escapeCsvCell(value: string): string {
   if (/[",\r\n]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`;
@@ -250,9 +367,14 @@ function escapeCsvCell(value: string): string {
 interface StudentRosterProps {
   students: StudentRecord[];
   onChangeStudents: (next: StudentRecord[]) => void;
+  onMergeStudents?: (incoming: StudentRecord[]) => void;
 }
 
-export function StudentRoster({ students, onChangeStudents }: StudentRosterProps) {
+export function StudentRoster({
+  students,
+  onChangeStudents,
+  onMergeStudents,
+}: StudentRosterProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
   const [importMessage, setImportMessage] = useState<string | null>(null);
@@ -290,34 +412,77 @@ export function StudentRoster({ students, onChangeStudents }: StudentRosterProps
   }, [students, searchQuery, classFilter]);
 
   const mergeIncomingStudents = (incoming: StudentRecord[]) => {
-    const byId = new Map<string, StudentRecord>();
-    for (const s of students) {
-      byId.set(s.scanmoId.toUpperCase(), s);
+    if (onMergeStudents) {
+      onMergeStudents(incoming);
+      return;
     }
-    for (const s of incoming) {
-      byId.set(s.scanmoId.toUpperCase(), s);
-    }
-    onChangeStudents(Array.from(byId.values()).sort((a, b) => a.scanmoId.localeCompare(b.scanmoId)));
+    onChangeStudents(mergeStudentRecords(students, incoming));
   };
 
-  const handleCsvUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const text = typeof reader.result === 'string' ? reader.result : '';
-      const { records, skipped } = parseStudentsCsv(text);
-      if (records.length === 0) {
-        setImportMessage('No valid student rows found in that CSV file.');
-        return;
-      }
-      mergeIncomingStudents(records);
-      setImportMessage(
-        `Imported ${records.length} student(s)${skipped > 0 ? ` (${skipped} blank row(s) skipped)` : ''}.`,
-      );
-    };
-    reader.readAsText(file);
+  const handleBulkRosterUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
     e.target.value = '';
+    if (files.length === 0) return;
+
+    const allRecords: StudentRecord[] = [];
+    let totalSkipped = 0;
+    const failedFiles: string[] = [];
+
+    for (const file of files) {
+      const lower = file.name.toLowerCase();
+      const fileFallbackSec = inferFallbackSectionFromFilename(file.name);
+      try {
+        if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array' });
+          for (const sheetName of wb.SheetNames) {
+            const ws = wb.Sheets[sheetName];
+            if (!ws) continue;
+            const rawRows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+            const stringRows = rawRows.map((r) =>
+              Array.isArray(r) ? r.map((cell) => String(cell ?? '').trim()) : [],
+            );
+            const sheetFallback =
+              wb.SheetNames.length > 1 || !/^(sheet\d+|table\d+)$/i.test(sheetName)
+                ? sheetName.trim()
+                : fileFallbackSec;
+            const { records, skipped } = parseRowsToStudents(stringRows, sheetFallback);
+            allRecords.push(...records);
+            totalSkipped += skipped;
+          }
+        } else if (lower.endsWith('.docx')) {
+          const { rows, inferredSection } = await extractRosterRowsFromDocx(file);
+          const { records, skipped } = parseRowsToStudents(
+            rows,
+            inferredSection || fileFallbackSec,
+          );
+          allRecords.push(...records);
+          totalSkipped += skipped;
+        } else {
+          const text = await file.text();
+          const { records, skipped } = parseStudentsCsv(text, fileFallbackSec);
+          allRecords.push(...records);
+          totalSkipped += skipped;
+        }
+      } catch {
+        failedFiles.push(file.name);
+      }
+    }
+
+    if (allRecords.length === 0) {
+      setImportMessage(
+        failedFiles.length > 0
+          ? `Could not read valid student rows from: ${failedFiles.join(', ')}.`
+          : 'No valid student rows found in the uploaded file(s).',
+      );
+      return;
+    }
+
+    mergeIncomingStudents(allRecords);
+    const classesAdded = new Set(allRecords.map((r) => r.quizClass)).size;
+    setImportMessage(
+      `Added/updated ${allRecords.length} student(s) across ${classesAdded} class(es) — all previous classes preserved!${totalSkipped > 0 ? ` (${totalSkipped} blank row(s) skipped)` : ''}${failedFiles.length > 0 ? ` • Failed: ${failedFiles.join(', ')}` : ''}`,
+    );
   };
 
   const handleDownloadTemplate = () => {
@@ -428,14 +593,15 @@ export function StudentRoster({ students, onChangeStudents }: StudentRosterProps
             onClick={() => fileInputRef.current?.click()}
           >
             <Upload size={15} />
-            <span>Upload CSV</span>
+            <span>Upload XLSX / CSV / DOCX</span>
           </button>
           <input
             ref={fileInputRef}
             type="file"
-            accept=".csv,.tsv,.txt,text/csv"
+            multiple
+            accept=".xlsx,.xls,.csv,.tsv,.docx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             style={{ display: 'none' }}
-            onChange={handleCsvUpload}
+            onChange={(e) => void handleBulkRosterUpload(e)}
           />
         </div>
       </div>

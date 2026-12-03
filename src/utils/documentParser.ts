@@ -132,6 +132,90 @@ export async function extractTextFromDocx(file: File): Promise<string> {
   return lines.join('\n');
 }
 
+/**
+ * Extracts table rows (<w:tbl> -> <w:tr> -> <w:tc>) from a .docx file for bulk student/class import,
+ * falling back to non-empty paragraphs split as single-column or delimited rows.
+ */
+export async function extractRosterRowsFromDocx(
+  file: File,
+): Promise<{ rows: string[][]; inferredSection: string }> {
+  const buffer = await file.arrayBuffer();
+  const xml = await readZipEntryText(buffer, 'word/document.xml');
+  if (!xml) {
+    throw new Error('Could not find word/document.xml inside this .docx file.');
+  }
+
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const tables = Array.from(doc.getElementsByTagName('w:tbl'));
+  const rows: string[][] = [];
+
+  for (const tbl of tables) {
+    const trs = Array.from(tbl.getElementsByTagName('w:tr'));
+    for (const tr of trs) {
+      const tcs = Array.from(tr.getElementsByTagName('w:tc'));
+      const cells = tcs.map((tc) => {
+        const ps = Array.from(tc.getElementsByTagName('w:p'));
+        return ps
+          .map((p) =>
+            Array.from(p.getElementsByTagName('w:t'))
+              .map((t) => t.textContent ?? '')
+              .join(''),
+          )
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      });
+      if (cells.some((c) => c.length > 0)) {
+        rows.push(cells);
+      }
+    }
+  }
+
+  // Extract paragraphs to infer section/grade header or fallback list rows
+  const allParagraphs = Array.from(doc.getElementsByTagName('w:p'))
+    .map((p) =>
+      Array.from(p.getElementsByTagName('w:t'))
+        .map((t) => t.textContent ?? '')
+        .join('')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .filter(Boolean);
+
+  let inferredSection = '';
+  for (const line of allParagraphs.slice(0, 12)) {
+    const secMatch = line.match(/(?:grade\s*(?:&|and)?\s*section|section|class)\s*[:\-–]\s*(.+)$/i);
+    if (secMatch && secMatch[1].trim().length <= 40) {
+      inferredSection = secMatch[1].trim();
+      break;
+    }
+  }
+  if (!inferredSection) {
+    inferredSection = file.name.replace(/\.(docx|xlsx|xls|csv)$/i, '').trim();
+  }
+
+  if (rows.length === 0) {
+    for (const line of allParagraphs) {
+      if (/^(?:grade|section|class|school|teacher|list\s+of)\b/i.test(line) && line.includes(':')) {
+        continue;
+      }
+      if (line.includes('\t')) {
+        rows.push(line.split('\t').map((c) => c.trim()));
+      } else if (line.includes('|')) {
+        rows.push(line.split('|').map((c) => c.trim()));
+      } else {
+        // e.g. "1. ABAD, CHRYZANDER REI - 109482150098" or "1. Juan Dela Cruz"
+        const numbered = line.replace(/^\d+[.)]\s*/, '').trim();
+        if (numbered.length >= 3) {
+          rows.push([numbered]);
+        }
+      }
+    }
+  }
+
+  return { rows, inferredSection };
+}
+
 export async function extractTextFromPdf(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
