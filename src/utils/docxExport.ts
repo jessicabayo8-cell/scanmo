@@ -1,9 +1,17 @@
 import { SectionMpsLmsReport } from './mpsLmsReport';
 
+export interface DocxImageAsset {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
 export interface DocxHeaderFooterConfig {
   headerLine1: string;
   headerLine2: string;
   footerText: string;
+  headerImage?: DocxImageAsset | null;
+  footerImage?: DocxImageAsset | null;
 }
 
 function escapeXml(s: string): string {
@@ -15,15 +23,62 @@ function escapeXml(s: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function wParagraph(text: string, opts?: { bold?: boolean; sizeHalfPt?: number; color?: string; align?: 'left' | 'center' | 'right'; spaceAfter?: number }): string {
+function wParagraph(
+  text: string,
+  opts?: {
+    bold?: boolean;
+    sizeHalfPt?: number;
+    color?: string;
+    align?: 'left' | 'center' | 'right';
+    spaceAfter?: number;
+  },
+): string {
   const alignXml = opts?.align ? `<w:jc w:val="${opts.align}"/>` : '';
-  const spacingXml = opts?.spaceAfter !== undefined ? `<w:spacing w:after="${opts.spaceAfter}"/>` : '<w:spacing w:after="100"/>';
+  const spacingXml =
+    opts?.spaceAfter !== undefined
+      ? `<w:spacing w:after="${opts.spaceAfter}"/>`
+      : '<w:spacing w:after="100"/>';
   const rPr = [
     opts?.bold ? '<w:b/>' : '',
-    opts?.sizeHalfPt ? `<w:sz w:val="${opts.sizeHalfPt}"/><w:szCs w:val="${opts.sizeHalfPt}"/>` : '<w:sz w:val="20"/><w:szCs w:val="20"/>',
+    opts?.sizeHalfPt
+      ? `<w:sz w:val="${opts.sizeHalfPt}"/><w:szCs w:val="${opts.sizeHalfPt}"/>`
+      : '<w:sz w:val="20"/><w:szCs w:val="20"/>',
     opts?.color ? `<w:color w:val="${opts.color}"/>` : '',
   ].join('');
   return `<w:p><w:pPr>${alignXml}${spacingXml}</w:pPr><w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
+}
+
+function dataUrlToBytes(dataUrl: string): { ext: 'png' | 'jpg'; bytes: Uint8Array } | null {
+  const match = dataUrl.match(/^data:image\/(png|jpeg|jpg);base64,(.+)$/i);
+  if (!match) return null;
+  const ext = match[1].toLowerCase() === 'png' ? 'png' : 'jpg';
+  const bin = atob(match[2]);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return { ext, bytes };
+}
+
+function wDrawingParagraph(
+  rId: string,
+  docPrId: number,
+  name: string,
+  imgW: number,
+  imgH: number,
+): string {
+  // Full A4 printable width (~6.77 in = 6187440 EMU), max height ~1.35 in (1234440 EMU)
+  const maxW = 6187440;
+  const maxH = 1234440;
+  const aspect = imgH / Math.max(1, imgW);
+  let cx = maxW;
+  let cy = Math.round(cx * aspect);
+  if (cy > maxH) {
+    cy = maxH;
+    cx = Math.round(cy / Math.max(0.01, aspect));
+  }
+
+  return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="40"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${docPrId}" name="${escapeXml(name)}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${docPrId}" name="${escapeXml(name)}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rId}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
 }
 
 function wTable(headers: string[], rows: string[][], colWidthsTwips?: number[]): string {
@@ -87,7 +142,7 @@ function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-function buildZipBlob(files: Array<{ name: string; content: string }>): Blob {
+function buildZipBlob(files: Array<{ name: string; content: string | Uint8Array }>): Blob {
   const enc = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -95,15 +150,15 @@ function buildZipBlob(files: Array<{ name: string; content: string }>): Blob {
 
   for (const f of files) {
     const nameBytes = enc.encode(f.name);
-    const dataBytes = enc.encode(f.content);
+    const dataBytes = typeof f.content === 'string' ? enc.encode(f.content) : f.content;
     const crc = crc32(dataBytes);
 
     const lh = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(lh.buffer);
     lv.setUint32(0, 0x04034b50, true);
     lv.setUint16(4, 20, true);
-    lv.setUint16(6, 0x0800, true); // UTF-8
-    lv.setUint16(8, 0, true); // STORE
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
     lv.setUint16(10, 0, true);
     lv.setUint16(12, 0, true);
     lv.setUint32(14, crc, true);
@@ -172,7 +227,6 @@ export function buildMpsLmsDocxBlob(params: {
 
   const bodyParts: string[] = [];
 
-  // Title Block
   bodyParts.push(
     wParagraph('ASSESSMENT REPORT: MPS & LEAST MASTERED SKILLS (LMS)', {
       bold: true,
@@ -189,15 +243,12 @@ export function buildMpsLmsDocxBlob(params: {
     ),
   );
   bodyParts.push(
-    wParagraph(`Generated via KeyPop on ${new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })}`, {
-      sizeHalfPt: 18,
-      color: '64748B',
-      align: 'center',
-      spaceAfter: 200,
-    }),
+    wParagraph(
+      `Generated via KeyPop on ${new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' })}`,
+      { sizeHalfPt: 18, color: '64748B', align: 'center', spaceAfter: 200 },
+    ),
   );
 
-  // Summary Table Across Sections
   if (sections.length > 0) {
     bodyParts.push(
       wParagraph('1. MEAN PERCENTAGE SCORE (MPS) SUMMARY BY SECTION', {
@@ -239,7 +290,6 @@ export function buildMpsLmsDocxBlob(params: {
     bodyParts.push(wParagraph('', { spaceAfter: 160 }));
   }
 
-  // Per-Section Detailed Breakdown (MPS + Auto-Detected LMS + Student Scores)
   sections.forEach((sec, idx) => {
     bodyParts.push(
       wParagraph(
@@ -300,12 +350,52 @@ export function buildMpsLmsDocxBlob(params: {
     bodyParts.push(wParagraph('', { spaceAfter: 200 }));
   });
 
-  // A4 Portrait (11906 x 16838 twips) + Header/Footer references
+  const mediaFiles: Array<{ name: string; content: string | Uint8Array }> = [];
+
+  // Optional Header Image
+  const hdrDecoded = headerFooter.headerImage
+    ? dataUrlToBytes(headerFooter.headerImage.dataUrl)
+    : null;
+  const hdrRelXml = hdrDecoded
+    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rIdImg1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/header_img.${hdrDecoded.ext}"/>
+</Relationships>`
+    : '';
+  if (hdrDecoded) {
+    mediaFiles.push({
+      name: `word/media/header_img.${hdrDecoded.ext}`,
+      content: hdrDecoded.bytes,
+    });
+    mediaFiles.push({ name: 'word/_rels/header1.xml.rels', content: hdrRelXml });
+  }
+
+  // Optional Footer Image
+  const ftrDecoded = headerFooter.footerImage
+    ? dataUrlToBytes(headerFooter.footerImage.dataUrl)
+    : null;
+  const ftrRelXml = ftrDecoded
+    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rIdImg2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/footer_img.${ftrDecoded.ext}"/>
+</Relationships>`
+    : '';
+  if (ftrDecoded) {
+    mediaFiles.push({
+      name: `word/media/footer_img.${ftrDecoded.ext}`,
+      content: ftrDecoded.bytes,
+    });
+    mediaFiles.push({ name: 'word/_rels/footer1.xml.rels', content: ftrRelXml });
+  }
+
+  const topMargin = hdrDecoded ? 1800 : 1152;
+  const botMargin = ftrDecoded ? 1700 : 1152;
+
   const sectPr = `<w:sectPr>
     <w:headerReference w:type="default" r:id="rId1"/>
     <w:footerReference w:type="default" r:id="rId2"/>
     <w:pgSz w:w="11906" w:h="16838"/>
-    <w:pgMar w:top="1152" w:right="1080" w:bottom="1152" w:left="1080" w:header="540" w:footer="540" w:gutter="0"/>
+    <w:pgMar w:top="${topMargin}" w:right="1080" w:bottom="${botMargin}" w:left="1080" w:header="432" w:footer="432" w:gutter="0"/>
   </w:sectPr>`;
 
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -313,22 +403,47 @@ export function buildMpsLmsDocxBlob(params: {
   <w:body>${bodyParts.join('')}${sectPr}</w:body>
 </w:document>`;
 
+  const hdrDrawing =
+    hdrDecoded && headerFooter.headerImage
+      ? wDrawingParagraph(
+          'rIdImg1',
+          1,
+          'HeaderBanner',
+          headerFooter.headerImage.width,
+          headerFooter.headerImage.height,
+        )
+      : '';
   const headerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  ${hdrDrawing}
   ${headerFooter.headerLine1 ? wParagraph(headerFooter.headerLine1, { bold: true, sizeHalfPt: 18, color: '14532D', align: 'center', spaceAfter: 20 }) : ''}
   ${headerFooter.headerLine2 ? wParagraph(headerFooter.headerLine2, { sizeHalfPt: 16, color: '475569', align: 'center', spaceAfter: 40 }) : ''}
-  ${!headerFooter.headerLine1 && !headerFooter.headerLine2 ? wParagraph('', { spaceAfter: 0 }) : ''}
+  ${!hdrDrawing && !headerFooter.headerLine1 && !headerFooter.headerLine2 ? wParagraph('', { spaceAfter: 0 }) : ''}
 </w:hdr>`;
 
+  const ftrDrawing =
+    ftrDecoded && headerFooter.footerImage
+      ? wDrawingParagraph(
+          'rIdImg2',
+          2,
+          'FooterBanner',
+          headerFooter.footerImage.width,
+          headerFooter.footerImage.height,
+        )
+      : '';
   const footerXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-  ${wParagraph(headerFooter.footerText || 'KeyPop Assessment Report • A4', { sizeHalfPt: 16, color: '64748B', align: 'center', spaceAfter: 0 })}
+  ${ftrDrawing}
+  ${headerFooter.footerText ? wParagraph(headerFooter.footerText, { sizeHalfPt: 16, color: '64748B', align: 'center', spaceAfter: 0 }) : !ftrDrawing ? wParagraph('KeyPop Assessment Report • A4', { sizeHalfPt: 16, color: '64748B', align: 'center', spaceAfter: 0 }) : ''}
 </w:ftr>`;
 
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="png" ContentType="image/png"/>
+  <Default Extension="jpg" ContentType="image/jpeg"/>
+  <Default Extension="jpeg" ContentType="image/jpeg"/>
   <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
   <Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>
   <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
@@ -352,5 +467,6 @@ export function buildMpsLmsDocxBlob(params: {
     { name: 'word/header1.xml', content: headerXml },
     { name: 'word/footer1.xml', content: footerXml },
     { name: 'word/document.xml', content: documentXml },
+    ...mediaFiles,
   ]);
 }

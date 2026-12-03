@@ -1,7 +1,7 @@
-import { Download, FileText, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Download, FileText, Image as ImageIcon, Trash2, X } from 'lucide-react';
+import { ChangeEvent, useMemo, useRef, useState } from 'react';
 import { AnswerKey, QuestionCount, SavedScanResult } from '../types';
-import { buildMpsLmsDocxBlob } from '../utils/docxExport';
+import { buildMpsLmsDocxBlob, DocxImageAsset } from '../utils/docxExport';
 import { buildAllSectionsMpsLms } from '../utils/mpsLmsReport';
 
 interface DocxReportModalProps {
@@ -14,6 +14,42 @@ interface DocxReportModalProps {
   initialSection?: string;
   teacherId?: string;
   onClose: () => void;
+}
+
+async function readBannerImageFile(file: File): Promise<DocxImageAsset> {
+  const rawUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Invalid image file.'));
+    el.src = rawUrl;
+  });
+
+  const maxW = 1400;
+  const scale = img.width > maxW ? maxW / img.width : 1;
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { dataUrl: rawUrl, width: img.width, height: img.height };
+
+  const isPng = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
+  if (!isPng) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+  }
+  ctx.drawImage(img, 0, 0, w, h);
+  const dataUrl = isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.92);
+  return { dataUrl, width: w, height: h };
 }
 
 export function DocxReportModal({
@@ -31,18 +67,37 @@ export function DocxReportModal({
   const savedCfg = (() => {
     try {
       const raw = localStorage.getItem(headerKey);
-      return raw ? (JSON.parse(raw) as { headerLine1?: string; headerLine2?: string; footerText?: string }) : {};
+      return raw
+        ? (JSON.parse(raw) as {
+            headerLine1?: string;
+            headerLine2?: string;
+            footerText?: string;
+            headerImage?: DocxImageAsset | null;
+            footerImage?: DocxImageAsset | null;
+          })
+        : {};
     } catch {
       return {};
     }
   })();
 
   const [selectedSection, setSelectedSection] = useState<string>(initialSection);
-  const [headerLine1, setHeaderLine1] = useState<string>(savedCfg.headerLine1 ?? 'Department of Education');
+  const [headerLine1, setHeaderLine1] = useState<string>(
+    savedCfg.headerLine1 ?? 'Department of Education',
+  );
   const [headerLine2, setHeaderLine2] = useState<string>(savedCfg.headerLine2 ?? '');
   const [footerText, setFooterText] = useState<string>(
     savedCfg.footerText ?? 'Prepared via KeyPop • Assessment & Item Analysis Report',
   );
+  const [headerImage, setHeaderImage] = useState<DocxImageAsset | null>(
+    savedCfg.headerImage ?? null,
+  );
+  const [footerImage, setFooterImage] = useState<DocxImageAsset | null>(
+    savedCfg.footerImage ?? null,
+  );
+
+  const hdrInputRef = useRef<HTMLInputElement | null>(null);
+  const ftrInputRef = useRef<HTMLInputElement | null>(null);
 
   const { overall, sections } = useMemo(
     () => buildAllSectionsMpsLms(results, questionCount, answerKey),
@@ -59,7 +114,10 @@ export function DocxReportModal({
       ? overall
       : sections.find((s) => s.sectionName === selectedSection) ?? overall;
 
-  const handleDownloadDocx = () => {
+  const persistConfig = (
+    nextHdrImg: DocxImageAsset | null,
+    nextFtrImg: DocxImageAsset | null,
+  ) => {
     try {
       localStorage.setItem(
         headerKey,
@@ -67,11 +125,38 @@ export function DocxReportModal({
           headerLine1: headerLine1.trim(),
           headerLine2: headerLine2.trim(),
           footerText: footerText.trim(),
+          headerImage: nextHdrImg,
+          footerImage: nextFtrImg,
         }),
       );
     } catch {
-      // ignore
+      // ignore storage quota
     }
+  };
+
+  const handleImageUpload = async (
+    e: ChangeEvent<HTMLInputElement>,
+    target: 'header' | 'footer',
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const asset = await readBannerImageFile(file);
+      if (target === 'header') {
+        setHeaderImage(asset);
+        persistConfig(asset, footerImage);
+      } else {
+        setFooterImage(asset);
+        persistConfig(headerImage, asset);
+      }
+    } catch {
+      // ignore invalid file
+    }
+  };
+
+  const handleDownloadDocx = () => {
+    persistConfig(headerImage, footerImage);
 
     const blob = buildMpsLmsDocxBlob({
       quizName,
@@ -84,6 +169,8 @@ export function DocxReportModal({
         headerLine1: headerLine1.trim(),
         headerLine2: headerLine2.trim(),
         footerText: footerText.trim(),
+        headerImage,
+        footerImage,
       },
     });
 
@@ -199,13 +286,103 @@ export function DocxReportModal({
           )}
         </div>
 
-        {/* Custom Header & Footer for A4 DOCX */}
+        {/* Custom Header & Footer Images + Text for A4 DOCX */}
         <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.85rem', marginBottom: '0.9rem' }}>
-          <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.55rem' }}>
+          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.6rem' }}>
             Document Header &amp; Footer (A4 Size)
           </div>
+
+          {/* Header & Footer Image Uploaders */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.65rem', marginBottom: '0.75rem' }}>
+            <div style={{ border: '1px dashed var(--border-strong)', borderRadius: 10, padding: '0.65rem', background: 'var(--bg-subtle)' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.4rem' }}>
+                Header Image (.png / .jpg / .jpeg)
+              </div>
+              {headerImage ? (
+                <div>
+                  <img
+                    src={headerImage.dataUrl}
+                    alt="Header Preview"
+                    style={{ width: '100%', maxHeight: 68, objectFit: 'contain', background: '#fff', borderRadius: 6, marginBottom: '0.4rem' }}
+                  />
+                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => hdrInputRef.current?.click()}>
+                      Change
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger-ghost btn-sm"
+                      onClick={() => {
+                        setHeaderImage(null);
+                        persistConfig(null, footerImage);
+                      }}
+                    >
+                      <Trash2 size={13} />
+                      <span>Remove</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" className="btn btn-soft btn-sm" onClick={() => hdrInputRef.current?.click()}>
+                  <ImageIcon size={14} />
+                  <span>Upload Header Image</span>
+                </button>
+              )}
+              <input
+                ref={hdrInputRef}
+                type="file"
+                accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleImageUpload(e, 'header')}
+              />
+            </div>
+
+            <div style={{ border: '1px dashed var(--border-strong)', borderRadius: 10, padding: '0.65rem', background: 'var(--bg-subtle)' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.4rem' }}>
+                Footer Image (.png / .jpg / .jpeg)
+              </div>
+              {footerImage ? (
+                <div>
+                  <img
+                    src={footerImage.dataUrl}
+                    alt="Footer Preview"
+                    style={{ width: '100%', maxHeight: 68, objectFit: 'contain', background: '#fff', borderRadius: 6, marginBottom: '0.4rem' }}
+                  />
+                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => ftrInputRef.current?.click()}>
+                      Change
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger-ghost btn-sm"
+                      onClick={() => {
+                        setFooterImage(null);
+                        persistConfig(headerImage, null);
+                      }}
+                    >
+                      <Trash2 size={13} />
+                      <span>Remove</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" className="btn btn-soft btn-sm" onClick={() => ftrInputRef.current?.click()}>
+                  <ImageIcon size={14} />
+                  <span>Upload Footer Image</span>
+                </button>
+              )}
+              <input
+                ref={ftrInputRef}
+                type="file"
+                accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleImageUpload(e, 'footer')}
+              />
+            </div>
+          </div>
+
           <div className="field">
-            <label htmlFor="docx-h1">Header Line 1 (School / Office)</label>
+            <label htmlFor="docx-h1">Header Line 1 (Optional Text)</label>
             <input
               id="docx-h1"
               className="input"
@@ -216,7 +393,7 @@ export function DocxReportModal({
             />
           </div>
           <div className="field">
-            <label htmlFor="docx-h2">Header Line 2 (Subject / SY / Teacher)</label>
+            <label htmlFor="docx-h2">Header Line 2 (Optional Text)</label>
             <input
               id="docx-h2"
               className="input"
@@ -227,7 +404,7 @@ export function DocxReportModal({
             />
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="docx-ft">Footer Text</label>
+            <label htmlFor="docx-ft">Footer Text (Optional Text)</label>
             <input
               id="docx-ft"
               className="input"
