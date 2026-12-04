@@ -265,6 +265,33 @@ export function App() {
 
         // Only overwrite local state if queue is empty (all offline work safely synced)
         if (loadPendingQueue(currentUser.id).length === 0) {
+          const cached = loadCachedWorkspace(currentUser.id);
+          const cloudIsEmpty =
+            data.students.length === 0 &&
+            data.results.length === 0 &&
+            (data.quizzes?.length ?? 0) === 0;
+          const localHasData =
+            Boolean(cached) &&
+            (cached!.students.length > 0 ||
+              cached!.results.length > 0 ||
+              (cached!.quizzes?.length ?? 0) > 0);
+
+          if (cloudIsEmpty && localHasData && cached) {
+            // Auto-recover teacher's cached students, quizzes, and results into the new cloud DB
+            void fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                students: cached.students,
+                results: cached.results,
+                sheetMeta: cached.sheetMeta,
+                answerKey: cached.answerKey,
+                quizzes: cached.quizzes ?? [],
+              }),
+            }).catch(() => {});
+            return;
+          }
+
           const nextSheetUrl = data.ecrSheetUrl ?? '';
           const nextScriptUrl = data.ecrScriptUrl ?? '';
           const nextSectionLinks = data.ecrSectionLinks ?? {};
