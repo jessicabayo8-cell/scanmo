@@ -40,13 +40,6 @@ import {
   saveAllCapturedSheetsLocal,
   saveCapturedSheetLocal,
 } from './utils/localSheetDb';
-import {
-  DriveWorkspacePayload,
-  getDriveAutoSyncEnabled,
-  getGoogleClientId,
-  isDriveConnectedInSession,
-  syncWorkspaceToGoogleDrive,
-} from './utils/googleDriveDb';
 
 const STORAGE_KEY_USER = 'scanmo.currentUser.v3';
 
@@ -520,25 +513,6 @@ export function App() {
   const handleSaveResult = (result: SavedScanResult) => {
     setResults((prev) => [result, ...prev]);
     void saveCapturedSheetLocal(currentUser.id, result);
-    if (isDriveConnectedInSession() && getDriveAutoSyncEnabled(currentUser.id)) {
-      const clientId = getGoogleClientId();
-      if (clientId) {
-        void syncWorkspaceToGoogleDrive(clientId, {
-          version: 1,
-          updatedAt: new Date().toISOString(),
-          userId: currentUser.id,
-          userEmail: currentUser.email,
-          students,
-          results: [result, ...results],
-          sheetMeta,
-          answerKey,
-          quizzes,
-          ecrSheetUrl,
-          ecrScriptUrl,
-          ecrSectionLinks,
-        });
-      }
-    }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const next = enqueuePendingItem(currentUser.id, {
         id: `res-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1080,7 +1054,7 @@ export function App() {
               ecrScriptUrl,
               ecrSectionLinks,
             }}
-            onRestoreWorkspace={(restored: DriveWorkspacePayload) => {
+            onRestoreWorkspace={(restored) => {
               setStudents(restored.students ?? []);
               setResults(restored.results ?? []);
               if (restored.sheetMeta) setSheetMeta(restored.sheetMeta);

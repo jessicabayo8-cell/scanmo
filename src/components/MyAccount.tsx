@@ -1,7 +1,6 @@
 import {
   AlertCircle,
   CheckCircle2,
-  Cloud,
   Copy,
   Download,
   Edit2,
@@ -22,7 +21,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEPARTMENT_OPTIONS,
   GRADE_LEVEL_OPTIONS,
@@ -30,19 +29,30 @@ import {
   LicenseDuration,
 } from '../config/accounts';
 import { PublicUser } from './LoginPage';
-import { EcrSectionLink } from '../types';
 import {
-  DriveWorkspacePayload,
-  getDriveAutoSyncEnabled,
-  getDriveLastSyncAt,
-  getGoogleClientId,
-  isDriveConnectedInSession,
-  restoreWorkspaceFromGoogleDrive,
-  saveGoogleClientId,
-  setDriveAutoSyncEnabled,
-  syncWorkspaceToGoogleDrive,
-} from '../utils/googleDriveDb';
+  AnswerKey,
+  EcrSectionLink,
+  Quiz,
+  SavedScanResult,
+  SheetMetadata,
+  StudentRecord,
+} from '../types';
 import { exportLocalSheetsToFolder, getLocalSheetStorageStats } from '../utils/localSheetDb';
+
+export interface WorkspaceBackupPayload {
+  version: 1;
+  updatedAt: string;
+  userId: string;
+  userEmail: string;
+  students: StudentRecord[];
+  results: SavedScanResult[];
+  sheetMeta: SheetMetadata;
+  answerKey: AnswerKey;
+  quizzes: Quiz[];
+  ecrSheetUrl?: string;
+  ecrScriptUrl?: string;
+  ecrSectionLinks?: Record<string, EcrSectionLink>;
+}
 
 const ADMIN_MESSENGER_URL = 'https://messenger.com/t/ramdy0922';
 const ADMIN_EMAIL = 'teachertechsolution@gmail.com';
@@ -61,8 +71,8 @@ interface MyAccountProps {
   }) => void;
   onUserUpdated?: (user: PublicUser) => void;
   onLogout: () => void;
-  workspaceData?: DriveWorkspacePayload;
-  onRestoreWorkspace?: (payload: DriveWorkspacePayload) => void;
+  workspaceData?: WorkspaceBackupPayload;
+  onRestoreWorkspace?: (payload: WorkspaceBackupPayload) => void;
 }
 
 function formatLicenseDuration(duration?: LicenseDuration): string {
@@ -174,17 +184,10 @@ export function MyAccount({
   });
   const [ecrSavedToast, setEcrSavedToast] = useState(false);
 
-  // Google Drive Database & IndexedDB Local Storage state
-  const [googleClientId, setGoogleClientId] = useState<string>(() => getGoogleClientId());
-  const [driveConnected, setDriveConnected] = useState<boolean>(() => isDriveConnectedInSession());
-  const [driveAutoSync, setDriveAutoSync] = useState<boolean>(() =>
-    getDriveAutoSyncEnabled(currentUser.id),
-  );
-  const [driveLastSync, setDriveLastSync] = useState<string>(() =>
-    getDriveLastSyncAt(currentUser.id),
-  );
-  const [driveBusy, setDriveBusy] = useState<'backup' | 'restore' | 'local' | null>(null);
-  const [driveStatusMsg, setDriveStatusMsg] = useState<{
+  // Device Local Storage & 1-click Backup/Restore state
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [localBusy, setLocalBusy] = useState<'folder' | 'export' | 'import' | null>(null);
+  const [localStatusMsg, setLocalStatusMsg] = useState<{
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
@@ -202,110 +205,95 @@ export function MyAccount({
     void refreshLocalStats();
   }, [refreshLocalStats, workspaceData?.results?.length]);
 
-  const handleDriveBackup = async () => {
-    if (!workspaceData) return;
-    if (!googleClientId.trim()) {
-      setDriveStatusMsg({
-        type: 'err',
-        text: 'Please enter your Google OAuth Client ID first (free from Google Cloud Console).',
-      });
-      return;
-    }
-    saveGoogleClientId(googleClientId);
-    setDriveBusy('backup');
-    setDriveStatusMsg(null);
-    try {
-      const res = await syncWorkspaceToGoogleDrive(googleClientId, workspaceData, {
-        forcePrompt: !driveConnected,
-        includeImages: true,
-      });
-      setDriveConnected(true);
-      setDriveAutoSync(true);
-      setDriveLastSync(res.syncedAt);
-      setDriveStatusMsg({
-        type: 'ok',
-        text: `Saved workspace database + ${res.uploadedSheets} new scanned sheet(s) to Google Drive folder "${res.folderName}".`,
-      });
-    } catch (err) {
-      setDriveStatusMsg({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Google Drive backup failed.',
-      });
-    } finally {
-      setDriveBusy(null);
-    }
-  };
-
-  const handleDriveRestore = async () => {
-    if (!onRestoreWorkspace) return;
-    if (!googleClientId.trim()) {
-      setDriveStatusMsg({
-        type: 'err',
-        text: 'Please enter your Google OAuth Client ID first.',
-      });
-      return;
-    }
-    saveGoogleClientId(googleClientId);
-    setDriveBusy('restore');
-    setDriveStatusMsg(null);
-    try {
-      const restored = await restoreWorkspaceFromGoogleDrive(googleClientId, !driveConnected);
-      setDriveConnected(true);
-      if (!restored) {
-        setDriveStatusMsg({
-          type: 'err',
-          text: 'No "KeyPop Data/keypop-workspace.json" backup found in this Google Drive yet.',
-        });
-        return;
-      }
-      onRestoreWorkspace(restored);
-      setDriveStatusMsg({
-        type: 'ok',
-        text: `Restored ${restored.students?.length ?? 0} students, ${restored.quizzes?.length ?? 0} quizzes, and ${restored.results?.length ?? 0} scanned results from Google Drive!`,
-      });
-    } catch (err) {
-      setDriveStatusMsg({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Google Drive restore failed.',
-      });
-    } finally {
-      setDriveBusy(null);
-    }
-  };
-
   const handleSaveLocalFolder = async () => {
-    setDriveBusy('local');
-    setDriveStatusMsg(null);
+    setLocalBusy('folder');
+    setLocalStatusMsg(null);
     try {
       const res = await exportLocalSheetsToFolder(
         currentUser.id,
         workspaceData?.results ?? [],
       );
       if (res.savedCount === 0) {
-        setDriveStatusMsg({
+        setLocalStatusMsg({
           type: 'err',
           text: 'No captured answer sheet images found yet. Scan a paper first!',
         });
       } else if (res.mode === 'folder') {
-        setDriveStatusMsg({
+        setLocalStatusMsg({
           type: 'ok',
           text: `Saved ${res.savedCount} scanned answer sheet(s) into "KeyPop Scanned Sheets" folder on your device!`,
         });
       } else {
-        setDriveStatusMsg({
+        setLocalStatusMsg({
           type: 'ok',
           text: `Downloaded backup file with ${res.savedCount} scanned answer sheet(s).`,
         });
       }
     } catch (err) {
       if ((err as { name?: string })?.name !== 'AbortError') {
-        setDriveStatusMsg({
+        setLocalStatusMsg({
           type: 'err',
           text: err instanceof Error ? err.message : 'Could not save sheets locally.',
         });
       }
     } finally {
-      setDriveBusy(null);
+      setLocalBusy(null);
+    }
+  };
+
+  const handleExportFullBackup = () => {
+    if (!workspaceData) return;
+    setLocalBusy('export');
+    setLocalStatusMsg(null);
+    try {
+      const json = JSON.stringify(
+        { ...workspaceData, updatedAt: new Date().toISOString() },
+        null,
+        2,
+      );
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `KeyPop-Backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setLocalStatusMsg({
+        type: 'ok',
+        text: `Downloaded full local backup (${workspaceData.students.length} students, ${workspaceData.quizzes.length} quizzes, ${workspaceData.results.length} scans).`,
+      });
+    } catch {
+      setLocalStatusMsg({ type: 'err', text: 'Could not export backup file.' });
+    } finally {
+      setLocalBusy(null);
+    }
+  };
+
+  const handleImportFullBackup = async (file: File) => {
+    if (!onRestoreWorkspace) return;
+    setLocalBusy('import');
+    setLocalStatusMsg(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as WorkspaceBackupPayload;
+      if (!parsed || !Array.isArray(parsed.students) || !Array.isArray(parsed.results)) {
+        throw new Error('Invalid KeyPop backup file.');
+      }
+      onRestoreWorkspace(parsed);
+      setLocalStatusMsg({
+        type: 'ok',
+        text: `Restored ${parsed.students.length} students, ${parsed.quizzes?.length ?? 0} quizzes, and ${parsed.results.length} scanned sheets!`,
+      });
+    } catch (err) {
+      setLocalStatusMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Could not read backup file.',
+      });
+    } finally {
+      setLocalBusy(null);
+      if (backupFileInputRef.current) backupFileInputRef.current.value = '';
     }
   };
 
@@ -1024,7 +1012,7 @@ export function MyAccount({
         </div>
       </div>
 
-      {/* ── Google Drive Database & Local Sheet Storage Card ── */}
+      {/* ── Device Local Storage & Backup Card ── */}
       <div className="card" style={{ marginTop: '1rem' }}>
         <div
           style={{
@@ -1037,18 +1025,16 @@ export function MyAccount({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Cloud size={20} style={{ color: '#15803d' }} />
+            <HardDrive size={20} style={{ color: '#15803d' }} />
             <h2 className="card-title" style={{ margin: 0 }}>
-              Google Drive Database &amp; Local Sheet Storage
+              Device Local Storage &amp; Backup
             </h2>
           </div>
-          <span className={`badge ${driveConnected ? 'badge-blue' : 'badge-neutral'}`}>
-            {driveConnected ? 'Drive Connected' : 'Local + Cloud Ready'}
-          </span>
+          <span className="badge badge-blue">Auto-Saved Locally</span>
         </div>
 
         <p style={{ margin: '0 0 0.9rem', fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-          Save all scanned answer sheet photos locally in <strong>IndexedDB</strong> (unlimited browser storage), export them straight into an auto-created <strong>KeyPop Scanned Sheets</strong> folder on your device, or use your own <strong>Google Drive</strong> (15 GB free) as your personal database.
+          All your scanned answer sheets and captured photos are automatically saved locally on this device using <strong>IndexedDB</strong> (zero setup needed). You can also export them into an auto-created <strong>KeyPop Scanned Sheets</strong> folder or download a full backup file anytime.
         </p>
 
         {/* Local Storage Stats + Save to Folder */}
@@ -1067,121 +1053,89 @@ export function MyAccount({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <HardDrive size={19} style={{ color: '#15803d', flexShrink: 0 }} />
+            <FolderOpen size={19} style={{ color: '#15803d', flexShrink: 0 }} />
             <div>
               <strong style={{ display: 'block', fontSize: '0.9rem' }}>
-                Device Local Storage ({localStats.count} sheet{localStats.count === 1 ? '' : 's'} &bull; {localStats.approxMb} MB)
+                Saved on This Device ({localStats.count} sheet{localStats.count === 1 ? '' : 's'} &bull; {localStats.approxMb} MB)
               </strong>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                Captured sheet photos are automatically saved locally on this device
+                Works offline &amp; stays on your phone/PC
               </span>
             </div>
           </div>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={driveBusy !== null}
+            className="btn btn-primary btn-sm"
+            disabled={localBusy !== null}
             onClick={() => void handleSaveLocalFolder()}
           >
             <FolderOpen size={15} />
-            <span>{driveBusy === 'local' ? 'Saving…' : 'Save to Device Folder'}</span>
+            <span>{localBusy === 'folder' ? 'Saving…' : 'Save Sheets to Folder'}</span>
           </button>
         </div>
 
-        {/* Google Drive Sync Controls */}
+        {/* 1-Click Full Backup Export / Restore */}
         <div
           style={{
             background: '#f0fdf4',
             border: '1px solid #bbf7d0',
             borderRadius: 12,
-            padding: '0.95rem 1rem',
+            padding: '0.9rem 1rem',
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.75rem',
+            gap: '0.65rem',
           }}
         >
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="drive-client-id" style={{ fontSize: '0.8rem' }}>
-              Google OAuth Client ID (for Drive Sync)
-            </label>
-            <input
-              id="drive-client-id"
-              className="input"
-              type="text"
-              placeholder="e.g. 123456789-xxxx.apps.googleusercontent.com"
-              value={googleClientId}
-              onChange={(e) => {
-                setGoogleClientId(e.target.value);
-                saveGoogleClientId(e.target.value);
-              }}
-            />
+          <div style={{ fontSize: '0.84rem', color: '#166534', fontWeight: 700 }}>
+            Full Workspace Backup (Students, Quizzes, Keys, Scores &amp; Sheets)
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', fontWeight: 600, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={driveAutoSync}
-                onChange={(e) => {
-                  setDriveAutoSync(e.target.checked);
-                  setDriveAutoSyncEnabled(currentUser.id, e.target.checked);
-                }}
-                style={{ width: 16, height: 16, accentColor: '#15803d' }}
-              />
-              <span>Auto-backup to Google Drive after every scan (when connected)</span>
-            </label>
-            {driveLastSync && (
-              <span style={{ fontSize: '0.76rem', color: '#166534' }}>
-                Last Drive backup: {new Date(driveLastSync).toLocaleString()}
-              </span>
-            )}
-          </div>
-
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="btn btn-primary btn-sm"
-              disabled={driveBusy !== null}
-              onClick={() => void handleDriveBackup()}
+              className="btn btn-secondary btn-sm"
+              disabled={localBusy !== null}
+              onClick={handleExportFullBackup}
             >
-              <Upload size={15} />
-              <span>
-                {driveBusy === 'backup'
-                  ? 'Backing up to Drive…'
-                  : 'Backup All to Google Drive'}
-              </span>
+              <Download size={15} />
+              <span>{localBusy === 'export' ? 'Exporting…' : 'Download Backup (.json)'}</span>
             </button>
             <button
               type="button"
               className="btn btn-outline btn-sm"
-              disabled={driveBusy !== null}
-              onClick={() => void handleDriveRestore()}
+              disabled={localBusy !== null}
+              onClick={() => backupFileInputRef.current?.click()}
             >
-              <Download size={15} />
-              <span>
-                {driveBusy === 'restore'
-                  ? 'Restoring from Drive…'
-                  : 'Restore from Google Drive'}
-              </span>
+              <Upload size={15} />
+              <span>{localBusy === 'import' ? 'Restoring…' : 'Restore Backup (.json)'}</span>
             </button>
+            <input
+              ref={backupFileInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleImportFullBackup(file);
+              }}
+            />
           </div>
 
-          {driveStatusMsg && (
+          {localStatusMsg && (
             <div
               className="alert-box"
               style={{
                 margin: 0,
-                background: driveStatusMsg.type === 'ok' ? '#dcfce7' : '#fee2e2',
-                color: driveStatusMsg.type === 'ok' ? '#166534' : '#991b1b',
-                border: `1px solid ${driveStatusMsg.type === 'ok' ? '#86efac' : '#fca5a5'}`,
+                background: localStatusMsg.type === 'ok' ? '#dcfce7' : '#fee2e2',
+                color: localStatusMsg.type === 'ok' ? '#166534' : '#991b1b',
+                border: `1px solid ${localStatusMsg.type === 'ok' ? '#86efac' : '#fca5a5'}`,
               }}
             >
-              {driveStatusMsg.type === 'ok' ? (
+              {localStatusMsg.type === 'ok' ? (
                 <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
               ) : (
                 <AlertCircle size={16} style={{ flexShrink: 0 }} />
               )}
-              <span>{driveStatusMsg.text}</span>
+              <span>{localStatusMsg.text}</span>
             </div>
           )}
         </div>
