@@ -1,8 +1,9 @@
-import { SavedScanResult } from '../types';
+import { SavedScanResult, StudentRecord } from '../types';
 
 const DB_NAME = 'KeyPopLocalSheetsDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'sheets';
+const DIR_STORE_NAME = 'dirHandles';
 
 export interface LocalSheetEntry {
   resultId: string;
@@ -13,6 +14,13 @@ export interface LocalSheetEntry {
   quizClass: string;
   imageDataUrl: string;
   savedAt: string;
+}
+
+interface DirHandleRecord {
+  userId: string;
+  folderName: string;
+  handle: FileSystemDirectoryHandle;
+  connectedAt: string;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -28,10 +36,36 @@ function openDb(): Promise<IDBDatabase> {
         const store = db.createObjectStore(STORE_NAME, { keyPath: 'resultId' });
         store.createIndex('by_user', 'userId', { unique: false });
       }
+      if (!db.objectStoreNames.contains(DIR_STORE_NAME)) {
+        db.createObjectStore(DIR_STORE_NAME, { keyPath: 'userId' });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB.'));
   });
+}
+
+/**
+ * Requests persistent browser storage so IndexedDB data (scanned sheets & offline data)
+ * is protected from automatic eviction by the browser.
+ */
+export async function requestPersistentStoragePermission(): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      const already = await navigator.storage.persisted?.();
+      if (already) return true;
+      return await navigator.storage.persist();
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+export function isDeviceFolderApiSupported(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as unknown as { showDirectoryPicker?: unknown };
+  return typeof win.showDirectoryPicker === 'function';
 }
 
 export async function saveCapturedSheetLocal(
@@ -179,9 +213,183 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type: mime });
 }
 
+// ── Connected Device Folder (File System Access API) ─────────────────────────
+
+async function getStoredFolderRecord(userId: string): Promise<DirHandleRecord | null> {
+  if (!userId) return null;
+  try {
+    const db = await openDb();
+    const rec = await new Promise<DirHandleRecord | null>((resolve, reject) => {
+      const tx = db.transaction(DIR_STORE_NAME, 'readonly');
+      const req = tx.objectStore(DIR_STORE_NAME).get(userId);
+      req.onsuccess = () => resolve((req.result as DirHandleRecord | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return rec;
+  } catch {
+    return null;
+  }
+}
+
+export async function getConnectedDeviceFolderInfo(
+  userId: string,
+): Promise<{ connected: boolean; folderName: string }> {
+  const rec = await getStoredFolderRecord(userId);
+  if (!rec) return { connected: false, folderName: '' };
+  return { connected: true, folderName: rec.folderName };
+}
+
+export async function disconnectDeviceFolder(userId: string): Promise<void> {
+  if (!userId) return;
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(DIR_STORE_NAME, 'readwrite');
+      tx.objectStore(DIR_STORE_NAME).delete(userId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // ignore
+  }
+}
+
+async function ensureKeyPopSubfolders(rootHandle: FileSystemDirectoryHandle) {
+  const keypopDir = await rootHandle.getDirectoryHandle('KeyPop', { create: true });
+  const studentsDir = await keypopDir.getDirectoryHandle('Students', { create: true });
+  const sheetsDir = await keypopDir.getDirectoryHandle('Scanned Sheets', { create: true });
+  const backupsDir = await keypopDir.getDirectoryHandle('Backups', { create: true });
+  return { keypopDir, studentsDir, sheetsDir, backupsDir };
+}
+
+async function getAuthorizedFolders(userId: string, requestIfNeeded: boolean) {
+  const rec = await getStoredFolderRecord(userId);
+  if (!rec) return null;
+  const h = rec.handle as FileSystemDirectoryHandle & {
+    queryPermission?: (opts: { mode: 'readwrite' }) => Promise<'granted' | 'denied' | 'prompt'>;
+    requestPermission?: (opts: { mode: 'readwrite' }) => Promise<'granted' | 'denied' | 'prompt'>;
+  };
+  let perm = typeof h.queryPermission === 'function' ? await h.queryPermission({ mode: 'readwrite' }) : 'granted';
+  if (perm !== 'granted' && requestIfNeeded && typeof h.requestPermission === 'function') {
+    perm = await h.requestPermission({ mode: 'readwrite' });
+  }
+  if (perm !== 'granted') return null;
+  return ensureKeyPopSubfolders(rec.handle);
+}
+
+/**
+ * Prompts the user ONCE to pick a device folder, automatically creates:
+ *   KeyPop/Students/
+ *   KeyPop/Scanned Sheets/
+ *   KeyPop/Backups/
+ * and saves the handle in IndexedDB for automatic saving on every future scan/upload.
+ */
+export async function connectDeviceFolder(
+  userId: string,
+): Promise<{ folderName: string }> {
+  const win = window as unknown as {
+    showDirectoryPicker?: (opts?: { mode?: 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
+  };
+  if (typeof win.showDirectoryPicker !== 'function') {
+    throw new Error(
+      'Automatic device folder access is supported on Desktop Chrome/Edge and compatible Android browsers. On iOS/Safari, scanned sheets are automatically saved in IndexedDB local storage.',
+    );
+  }
+  const handle = await win.showDirectoryPicker({ mode: 'readwrite' });
+  await ensureKeyPopSubfolders(handle);
+
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(DIR_STORE_NAME, 'readwrite');
+    tx.objectStore(DIR_STORE_NAME).put({
+      userId,
+      folderName: handle.name || 'Selected Folder',
+      handle,
+      connectedAt: new Date().toISOString(),
+    } satisfies DirHandleRecord);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+  void requestPersistentStoragePermission();
+  return { folderName: handle.name || 'Selected Folder' };
+}
+
+/**
+ * Automatically writes a newly scanned answer sheet photo into
+ * <Connected Folder>/KeyPop/Scanned Sheets/<Section>/<Quiz>_<Student>_<ID>.jpg
+ */
+export async function autoSaveCapturedSheetToConnectedFolder(
+  userId: string,
+  result: SavedScanResult,
+): Promise<boolean> {
+  if (!userId || !result.capturedImageUrl || !isDeviceFolderApiSupported()) return false;
+  try {
+    const dirs = await getAuthorizedFolders(userId, false);
+    if (!dirs) return false;
+    const secName = sanitizeFilePart(result.quizClass || result.section || 'Unassigned') || 'Unassigned';
+    const sectionDir = await dirs.sheetsDir.getDirectoryHandle(secName, { create: true });
+    const ext = result.capturedImageUrl.startsWith('data:image/png') ? 'png' : 'jpg';
+    const fileName = `${sanitizeFilePart(result.testTitle)}_${sanitizeFilePart(result.fullName || result.scanmoId)}_${sanitizeFilePart(result.scanmoId || result.id.slice(-6))}.${ext}`;
+    const fh = await sectionDir.getFileHandle(fileName, { create: true });
+    const writable = await fh.createWritable();
+    await writable.write(dataUrlToBlob(result.capturedImageUrl));
+    await writable.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Automatically writes the current students list into
+ * <Connected Folder>/KeyPop/Students/students-roster.json
+ */
+export async function autoSaveStudentsToConnectedFolder(
+  userId: string,
+  students: StudentRecord[],
+): Promise<boolean> {
+  if (!userId || !isDeviceFolderApiSupported()) return false;
+  try {
+    const dirs = await getAuthorizedFolders(userId, false);
+    if (!dirs) return false;
+    const fh = await dirs.studentsDir.getFileHandle('students-roster.json', { create: true });
+    const writable = await fh.createWritable();
+    await writable.write(new Blob([JSON.stringify(students, null, 2)], { type: 'application/json' }));
+    await writable.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Automatically writes a workspace backup JSON into
+ * <Connected Folder>/KeyPop/Backups/keypop-workspace.json
+ */
+export async function autoSaveBackupToConnectedFolder(
+  userId: string,
+  payload: unknown,
+): Promise<boolean> {
+  if (!userId || !isDeviceFolderApiSupported()) return false;
+  try {
+    const dirs = await getAuthorizedFolders(userId, false);
+    if (!dirs) return false;
+    const fh = await dirs.backupsDir.getFileHandle('keypop-workspace.json', { create: true });
+    const writable = await fh.createWritable();
+    await writable.write(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+    await writable.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Saves all locally stored scanned answer sheets into a user-chosen device folder
- * (automatically creating a "KeyPop Scanned Sheets" subfolder via File System Access API),
+ * (using the connected folder if available, or prompting once via showDirectoryPicker),
  * or falls back to downloading a JSON archive on browsers without directory picker support.
  */
 export async function exportLocalSheetsToFolder(
@@ -215,19 +423,26 @@ export async function exportLocalSheetsToFolder(
   };
 
   if (typeof win.showDirectoryPicker === 'function') {
-    const rootDir = await win.showDirectoryPicker({ mode: 'readwrite' });
-    const appDir = await rootDir.getDirectoryHandle('KeyPop Scanned Sheets', { create: true });
-    let savedCount = 0;
-    for (const item of all) {
-      const ext = item.imageDataUrl.startsWith('data:image/png') ? 'png' : 'jpg';
-      const fileName = `${sanitizeFilePart(item.testTitle)}_${sanitizeFilePart(item.quizClass)}_${sanitizeFilePart(item.studentName)}_${sanitizeFilePart(item.scanmoId)}.${ext}`;
-      const fileHandle = await appDir.getFileHandle(fileName, { create: true });
-      const writable = await fileHandle.createWritable();
-      await writable.write(dataUrlToBlob(item.imageDataUrl));
-      await writable.close();
-      savedCount += 1;
+    let dirs = await getAuthorizedFolders(userId, true);
+    if (!dirs) {
+      await connectDeviceFolder(userId);
+      dirs = await getAuthorizedFolders(userId, true);
     }
-    return { savedCount, mode: 'folder' };
+    if (dirs) {
+      let savedCount = 0;
+      for (const item of all) {
+        const secName = sanitizeFilePart(item.quizClass || 'Unassigned') || 'Unassigned';
+        const sectionDir = await dirs.sheetsDir.getDirectoryHandle(secName, { create: true });
+        const ext = item.imageDataUrl.startsWith('data:image/png') ? 'png' : 'jpg';
+        const fileName = `${sanitizeFilePart(item.testTitle)}_${sanitizeFilePart(item.studentName)}_${sanitizeFilePart(item.scanmoId)}.${ext}`;
+        const fileHandle = await sectionDir.getFileHandle(fileName, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(dataUrlToBlob(item.imageDataUrl));
+        await writable.close();
+        savedCount += 1;
+      }
+      return { savedCount, mode: 'folder' };
+    }
   }
 
   // Fallback: download a single JSON backup containing all scanned sheets + images

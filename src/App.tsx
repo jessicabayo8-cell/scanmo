@@ -35,8 +35,12 @@ import {
   saveCachedWorkspace,
 } from './utils/offlineSync';
 import {
+  autoSaveBackupToConnectedFolder,
+  autoSaveCapturedSheetToConnectedFolder,
+  autoSaveStudentsToConnectedFolder,
   deleteCapturedSheetLocal,
   hydrateCapturedSheetsLocal,
+  requestPersistentStoragePermission,
   saveAllCapturedSheetsLocal,
   saveCapturedSheetLocal,
 } from './utils/localSheetDb';
@@ -356,6 +360,17 @@ export function App() {
     }>,
   ) => {
     if (!currentUser) return;
+    void autoSaveBackupToConnectedFolder(currentUser.id, {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      userId: currentUser.id,
+      userEmail: currentUser.email,
+      students: patch.students ?? students,
+      results: patch.results ?? results,
+      sheetMeta: patch.sheetMeta ?? sheetMeta,
+      answerKey: patch.answerKey ?? answerKey,
+      quizzes: patch.quizzes ?? quizzes,
+    });
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const next = enqueuePendingItem(currentUser.id, {
         id: `sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -513,6 +528,8 @@ export function App() {
   const handleSaveResult = (result: SavedScanResult) => {
     setResults((prev) => [result, ...prev]);
     void saveCapturedSheetLocal(currentUser.id, result);
+    void autoSaveCapturedSheetToConnectedFolder(currentUser.id, result);
+    void requestPersistentStoragePermission();
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const next = enqueuePendingItem(currentUser.id, {
         id: `res-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -553,6 +570,7 @@ export function App() {
     const next = [newResult, ...results.filter((item) => item.id !== oldId)];
     setResults(next);
     void saveCapturedSheetLocal(currentUser.id, newResult);
+    void autoSaveCapturedSheetToConnectedFolder(currentUser.id, newResult);
     void pushSync({ results: next });
   };
 
@@ -565,12 +583,14 @@ export function App() {
   // ── Students ───────────────────────────────────────────────────────
   const handleChangeStudents = (next: StudentRecord[]) => {
     setStudents(next);
+    void autoSaveStudentsToConnectedFolder(currentUser.id, next);
     void pushSync({ students: next });
   };
 
   const handleMergeStudents = (incoming: StudentRecord[]) => {
     setStudents((prev) => {
       const next = mergeStudentRecords(prev, incoming);
+      void autoSaveStudentsToConnectedFolder(currentUser.id, next);
       void pushSync({ students: next });
       return next;
     });

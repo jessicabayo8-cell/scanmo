@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { neon } from '@neondatabase/serverless';
 import { Redis } from '@upstash/redis';
 
 type LicenseDuration = 'trial' | '1m' | '3m' | '1y' | 'lifetime';
@@ -298,7 +299,62 @@ async function readJsonBody<T>(req: IncomingMessage & { body?: unknown }): Promi
   return text ? (JSON.parse(text) as T) : ({} as T);
 }
 
-function createRedisClient(): Redis | null {
+interface KvStore {
+  get: <T>(key: string) => Promise<T | null>;
+  set: (key: string, value: unknown) => Promise<void>;
+  del: (key: string) => Promise<void>;
+}
+
+let neonTableInit: Promise<void> | null = null;
+
+function createKvStore(): KvStore | null {
+  const pgUrl =
+    process.env.KEYPOP_DATABASE_URL ??
+    process.env.DATABASE_URL ??
+    process.env.POSTGRES_URL ??
+    process.env.POSTGRES_URL_NON_POOLING;
+
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    const ensureTable = async () => {
+      if (!neonTableInit) {
+        neonTableInit = sql`
+          CREATE TABLE IF NOT EXISTS keypop_kv (
+            k TEXT PRIMARY KEY,
+            v JSONB NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `.then(() => undefined);
+      }
+      await neonTableInit;
+    };
+
+    return {
+      async get<T>(key: string): Promise<T | null> {
+        await ensureTable();
+        const rows = (await sql`SELECT v FROM keypop_kv WHERE k = ${key} LIMIT 1`) as Array<{
+          v: T;
+        }>;
+        return rows.length > 0 ? rows[0].v : null;
+      },
+      async set(key: string, value: unknown): Promise<void> {
+        await ensureTable();
+        const jsonStr = JSON.stringify(value ?? {});
+        await sql`
+          INSERT INTO keypop_kv (k, v, updated_at)
+          VALUES (${key}, ${jsonStr}::jsonb, NOW())
+          ON CONFLICT (k) DO UPDATE
+            SET v = EXCLUDED.v,
+                updated_at = NOW()
+        `;
+      },
+      async del(key: string): Promise<void> {
+        await ensureTable();
+        await sql`DELETE FROM keypop_kv WHERE k = ${key}`;
+      },
+    };
+  }
+
   const url =
     process.env.KEYPOP_REDIS_URL ??
     process.env.UPSTASH_REDIS_REST_URL ??
@@ -308,7 +364,16 @@ function createRedisClient(): Redis | null {
     process.env.UPSTASH_REDIS_REST_TOKEN ??
     process.env.KV_REST_API_TOKEN;
   if (!url || !token) return null;
-  return new Redis({ url, token });
+  const r = new Redis({ url, token });
+  return {
+    get: <T>(key: string) => r.get<T>(key),
+    set: async (key: string, value: unknown) => {
+      await r.set(key, value);
+    },
+    del: async (key: string) => {
+      await r.del(key);
+    },
+  };
 }
 
 function resolveApiPath(req: IncomingMessage): string {
@@ -342,11 +407,11 @@ export default async function handler(
   res: ServerResponse,
 ) {
   try {
-    const redis = createRedisClient();
+    const redis = createKvStore();
     if (!redis) {
       sendJson(res, 500, {
         error:
-          'Database not configured. Connect Upstash Redis in Vercel Storage (sets UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN), then Redeploy.',
+          'Database not configured. Connect Neon Postgres (DATABASE_URL / POSTGRES_URL) or Upstash Redis in Vercel Storage, then Redeploy.',
       });
       return;
     }

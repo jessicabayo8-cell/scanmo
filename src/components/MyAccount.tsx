@@ -37,7 +37,18 @@ import {
   SheetMetadata,
   StudentRecord,
 } from '../types';
-import { exportLocalSheetsToFolder, getLocalSheetStorageStats } from '../utils/localSheetDb';
+import {
+  autoSaveBackupToConnectedFolder,
+  autoSaveCapturedSheetToConnectedFolder,
+  autoSaveStudentsToConnectedFolder,
+  connectDeviceFolder,
+  disconnectDeviceFolder,
+  exportLocalSheetsToFolder,
+  getConnectedDeviceFolderInfo,
+  getLocalSheetStorageStats,
+  isDeviceFolderApiSupported,
+  requestPersistentStoragePermission,
+} from '../utils/localSheetDb';
 
 export interface WorkspaceBackupPayload {
   version: 1;
@@ -195,11 +206,60 @@ export function MyAccount({
     count: 0,
     approxMb: '0.00',
   });
+  const [connectedFolder, setConnectedFolder] = useState<{ connected: boolean; folderName: string }>({
+    connected: false,
+    folderName: '',
+  });
+  const folderApiSupported = isDeviceFolderApiSupported();
 
   const refreshLocalStats = useCallback(async () => {
-    const stats = await getLocalSheetStorageStats(currentUser.id);
+    const [stats, folderInfo] = await Promise.all([
+      getLocalSheetStorageStats(currentUser.id),
+      getConnectedDeviceFolderInfo(currentUser.id),
+    ]);
     setLocalStats(stats);
+    setConnectedFolder(folderInfo);
   }, [currentUser.id]);
+
+  const handleConnectFolder = async () => {
+    setLocalBusy('folder');
+    setLocalStatusMsg(null);
+    try {
+      const info = await connectDeviceFolder(currentUser.id);
+      setConnectedFolder({ connected: true, folderName: info.folderName });
+      if (workspaceData) {
+        void autoSaveStudentsToConnectedFolder(currentUser.id, workspaceData.students);
+        void autoSaveBackupToConnectedFolder(currentUser.id, workspaceData);
+        for (const r of workspaceData.results) {
+          if (r.capturedImageUrl) {
+            void autoSaveCapturedSheetToConnectedFolder(currentUser.id, r);
+          }
+        }
+      }
+      setLocalStatusMsg({
+        type: 'ok',
+        text: `Connected "${info.folderName}"! Created KeyPop/Students, KeyPop/Scanned Sheets, and KeyPop/Backups — new scans & students will auto-save here.`,
+      });
+    } catch (err) {
+      if ((err as { name?: string })?.name !== 'AbortError') {
+        setLocalStatusMsg({
+          type: 'err',
+          text: err instanceof Error ? err.message : 'Could not connect device folder.',
+        });
+      }
+    } finally {
+      setLocalBusy(null);
+    }
+  };
+
+  const handleDisconnectFolder = async () => {
+    await disconnectDeviceFolder(currentUser.id);
+    setConnectedFolder({ connected: false, folderName: '' });
+    setLocalStatusMsg({
+      type: 'ok',
+      text: 'Disconnected device folder. Scanned sheets still auto-save in IndexedDB.',
+    });
+  };
 
   useEffect(() => {
     void refreshLocalStats();
@@ -1059,19 +1119,47 @@ export function MyAccount({
                 Saved on This Device ({localStats.count} sheet{localStats.count === 1 ? '' : 's'} &bull; {localStats.approxMb} MB)
               </strong>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                Works offline &amp; stays on your phone/PC
+                {connectedFolder.connected
+                  ? `Auto-saving to "${connectedFolder.folderName}/KeyPop/" (Students, Scanned Sheets, Backups)`
+                  : 'Works offline & stays on your phone/PC (IndexedDB)'}
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled={localBusy !== null}
-            onClick={() => void handleSaveLocalFolder()}
-          >
-            <FolderOpen size={15} />
-            <span>{localBusy === 'folder' ? 'Saving…' : 'Save Sheets to Folder'}</span>
-          </button>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {folderApiSupported && !connectedFolder.connected && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={localBusy !== null}
+                onClick={() => void handleConnectFolder()}
+              >
+                <FolderOpen size={15} />
+                <span>{localBusy === 'folder' ? 'Connecting…' : 'Connect Device Folder'}</span>
+              </button>
+            )}
+            {folderApiSupported && connectedFolder.connected && (
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                disabled={localBusy !== null}
+                onClick={() => void handleDisconnectFolder()}
+              >
+                <span>Disconnect Folder</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={localBusy !== null}
+              onClick={() => {
+                void requestPersistentStoragePermission();
+                void handleSaveLocalFolder();
+              }}
+            >
+              <FolderOpen size={15} />
+              <span>{localBusy === 'folder' ? 'Saving…' : 'Save Sheets to Folder'}</span>
+            </button>
+          </div>
         </div>
 
         {/* 1-Click Full Backup Export / Restore */}
