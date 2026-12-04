@@ -23,6 +23,7 @@ export interface ItemMasteryStat {
 export interface LeastMasteredPlanRow {
   learningCompetency: string;
   itemNumbers: number[];
+  questionSamples: Array<{ question: number; text: string }>;
   percentCorrect: number;
   possibleReason: string;
   intervention: string;
@@ -299,6 +300,13 @@ export function buildLeastMasteredInterventionRows(
     .map(([comp, list]) => {
       const avgPct = list.reduce((acc, x) => acc + x.masteryPercent, 0) / list.length;
       const itemNumbers = list.map((x) => x.question).sort((a, b) => a - b);
+      const questionSamples = list
+        .filter((x) => Boolean(x.questionText?.trim()))
+        .sort((a, b) => a.question - b.question)
+        .map((x) => ({
+          question: x.question,
+          text: (x.questionText ?? '').trim(),
+        }));
       const smart = buildSmartReasonAndIntervention(comp, avgPct, itemNumbers);
       const displayComp =
         comp.startsWith('Item #') || itemNumbers.length === 0
@@ -308,6 +316,7 @@ export function buildLeastMasteredInterventionRows(
       return {
         learningCompetency: displayComp,
         itemNumbers,
+        questionSamples,
         percentCorrect: avgPct,
         possibleReason: smart.possibleReason,
         intervention: smart.intervention,

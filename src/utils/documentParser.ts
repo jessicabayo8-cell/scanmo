@@ -40,11 +40,11 @@ async function inflateRawBytes(compressed: Uint8Array): Promise<Uint8Array> {
   }
   const copy = new Uint8Array(compressed.byteLength);
   copy.set(compressed);
-  const ds = new DecompressionStream('deflate-raw');
-  const writer = ds.writable.getWriter();
-  await writer.write(copy);
-  await writer.close();
-  const ab = await new Response(ds.readable).arrayBuffer();
+  // Pipe through Blob.stream() so reading & writing run concurrently (prevents >64KB stream deadlock)
+  const decompressedStream = new Blob([copy])
+    .stream()
+    .pipeThrough(new DecompressionStream('deflate-raw'));
+  const ab = await new Response(decompressedStream).arrayBuffer();
   return new Uint8Array(ab);
 }
 
@@ -218,8 +218,26 @@ export async function extractRosterRowsFromDocx(
 
 export async function extractTextFromPdf(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
-  const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
-  const pdf = await loadingTask.promise;
+  const data = new Uint8Array(buffer);
+  let pdf: Awaited<ReturnType<typeof pdfjsLib.getDocument>['promise']>;
+  try {
+    const loadingTask = pdfjsLib.getDocument({ data });
+    pdf = await Promise.race([
+      loadingTask.promise,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('PDF worker timeout')), 4000),
+      ),
+    ]);
+  } catch {
+    // Fallback without worker if worker URL fails or times out
+    const fallbackTask = pdfjsLib.getDocument({
+      data: new Uint8Array(buffer),
+      disableAutoFetch: true,
+      disableStream: true,
+      useWorkerFetch: false,
+    } as Parameters<typeof pdfjsLib.getDocument>[0]);
+    pdf = await fallbackTask.promise;
+  }
   const pageTexts: string[] = [];
 
   for (let p = 1; p <= pdf.numPages; p++) {

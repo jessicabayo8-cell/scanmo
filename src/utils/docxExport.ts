@@ -28,6 +28,7 @@ function wParagraph(
   opts?: {
     bold?: boolean;
     italic?: boolean;
+    keepNext?: boolean;
     sizeHalfPt?: number;
     color?: string;
     align?: 'left' | 'center' | 'right';
@@ -35,6 +36,7 @@ function wParagraph(
   },
 ): string {
   const alignXml = opts?.align ? `<w:jc w:val="${opts.align}"/>` : '';
+  const keepNextXml = opts?.keepNext ? '<w:keepNext/>' : '';
   const spacingXml =
     opts?.spaceAfter !== undefined
       ? `<w:spacing w:after="${opts.spaceAfter}"/>`
@@ -47,7 +49,7 @@ function wParagraph(
     `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`,
     `<w:color w:val="${opts?.color ?? '000000'}"/>`,
   ].join('');
-  return `<w:p><w:pPr>${alignXml}${spacingXml}</w:pPr><w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
+  return `<w:p><w:pPr>${keepNextXml}${alignXml}${spacingXml}</w:pPr><w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
 }
 
 function dataUrlToBytes(dataUrl: string): { ext: 'png' | 'jpg'; bytes: Uint8Array } | null {
@@ -118,7 +120,20 @@ function wTable(
       .map((val, idx) => {
         const w = widths[idx] ?? 1500;
         const align = isHeader || centerSet.has(idx) ? 'center' : 'left';
-        return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:vAlign w:val="center"/><w:tcMar><w:top w:w="75" w:type="dxa"/><w:bottom w:w="75" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tcMar></w:tcPr>${wParagraph(val, { bold: isHeader || isBoldRow, sizeHalfPt: bodySize, color: '000000', align, spaceAfter: 0 })}</w:tc>`;
+        const lines = String(val ?? '').split('\n');
+        const cellParas = lines
+          .map((line, lineIdx) =>
+            wParagraph(line, {
+              bold: isHeader || isBoldRow || (lines.length > 1 && lineIdx === 0),
+              italic: lines.length > 1 && lineIdx > 0,
+              sizeHalfPt: lineIdx > 0 ? Math.max(18, bodySize - 2) : bodySize,
+              color: '000000',
+              align,
+              spaceAfter: lineIdx < lines.length - 1 ? 30 : 0,
+            }),
+          )
+          .join('');
+        return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:vAlign w:val="center"/><w:tcMar><w:top w:w="75" w:type="dxa"/><w:bottom w:w="75" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tcMar></w:tcPr>${cellParas}</w:tc>`;
       })
       .join('');
     return `<w:tr>${trPr}${tds}</w:tr>`;
@@ -191,20 +206,20 @@ function wSignatureBlock(opts: {
   const pPos = opts.principalPosition?.trim() || 'Principal / School Head';
 
   const leftCell = [
-    wParagraph('Prepared by:', { bold: true, sizeHalfPt: 22, spaceAfter: 160 }),
-    wParagraph(tName, { bold: true, sizeHalfPt: 22, spaceAfter: 20 }),
-    wParagraph(tPos, { italic: true, sizeHalfPt: 20, spaceAfter: 60 }),
+    wParagraph('Prepared by:', { bold: true, keepNext: true, sizeHalfPt: 22, spaceAfter: 160 }),
+    wParagraph(tName, { bold: true, keepNext: true, sizeHalfPt: 22, spaceAfter: 20 }),
+    wParagraph(tPos, { italic: true, keepNext: true, sizeHalfPt: 20, spaceAfter: 60 }),
     wParagraph(`Date: ${todayStr}`, { sizeHalfPt: 20, spaceAfter: 0 }),
   ].join('');
 
   const rightCell = [
-    wParagraph('Noted by:', { bold: true, sizeHalfPt: 22, spaceAfter: 160 }),
-    wParagraph(pName, { bold: true, sizeHalfPt: 22, spaceAfter: 20 }),
-    wParagraph(pPos, { italic: true, sizeHalfPt: 20, spaceAfter: 60 }),
+    wParagraph('Noted by:', { bold: true, keepNext: true, sizeHalfPt: 22, spaceAfter: 160 }),
+    wParagraph(pName, { bold: true, keepNext: true, sizeHalfPt: 22, spaceAfter: 20 }),
+    wParagraph(pPos, { italic: true, keepNext: true, sizeHalfPt: 20, spaceAfter: 60 }),
     wParagraph('Date: ________________', { sizeHalfPt: 20, spaceAfter: 0 }),
   ].join('');
 
-  return `<w:tbl><w:tblPr><w:tblW w:w="${totalW}" w:type="dxa"/><w:tblBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="${colW}"/><w:gridCol w:w="${colW}"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/></w:tcPr>${leftCell}</w:tc><w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/></w:tcPr>${rightCell}</w:tc></w:tr></w:tbl>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="${totalW}" w:type="dxa"/><w:tblBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="${colW}"/><w:gridCol w:w="${colW}"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/></w:tcPr>${leftCell}</w:tc><w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/></w:tcPr>${rightCell}</w:tc></w:tr></w:tbl>`;
 }
 
 function wPageBreak(): string {
@@ -557,14 +572,29 @@ export function buildMpsLmsDocxBlob(params: {
     );
     bodyParts.push(wParagraph('', { spaceAfter: 100 }));
 
-    const lmsPlanRows = buildLeastMasteredInterventionRows(sec.items, 75).map((row) => [
-      row.learningCompetency,
-      `${row.percentCorrect.toFixed(1)}%`,
-      row.possibleReason,
-      row.intervention,
-      row.date,
-      row.remarks,
-    ]);
+    const lmsPlanRows = buildLeastMasteredInterventionRows(sec.items, 75).map((row) => {
+      const qSampleText =
+        row.questionSamples.length > 0
+          ? row.questionSamples
+              .slice(0, 2)
+              .map(
+                (qs) =>
+                  `Q#${qs.question}: "${qs.text.length > 130 ? `${qs.text.slice(0, 127)}...` : qs.text}"`,
+              )
+              .join('\n')
+          : '';
+      const compWithQuestion = qSampleText
+        ? `${row.learningCompetency}\n${qSampleText}`
+        : row.learningCompetency;
+      return [
+        compWithQuestion,
+        `${row.percentCorrect.toFixed(1)}%`,
+        row.possibleReason,
+        row.intervention,
+        row.date,
+        row.remarks,
+      ];
+    });
 
     bodyParts.push(
       wTable(

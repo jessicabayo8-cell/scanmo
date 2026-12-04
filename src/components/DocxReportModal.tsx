@@ -361,6 +361,14 @@ export function DocxReportModal({
     }
   };
 
+  const extractWithTimeout = (file: File) =>
+    Promise.race([
+      extractTextFromDocument(file),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('File reading timed out. Please try a .docx or smaller .pdf file.')), 15000),
+      ),
+    ]);
+
   const handleLawUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -369,7 +377,7 @@ export function DocxReportModal({
     setUploadError(null);
     setUploadStatus(null);
     try {
-      const text = await extractTextFromDocument(file);
+      const text = await extractWithTimeout(file);
       const competencies = extractCompetenciesFromLawText(text, term, file.name);
       if (competencies.length === 0) {
         throw new Error(
@@ -422,7 +430,7 @@ export function DocxReportModal({
     setUploadError(null);
     setUploadStatus(null);
     try {
-      const text = await extractTextFromDocument(file);
+      const text = await extractWithTimeout(file);
       const questions = extractQuestionsFromExamText(text, questionCount);
       if (questions.length === 0) {
         throw new Error(
