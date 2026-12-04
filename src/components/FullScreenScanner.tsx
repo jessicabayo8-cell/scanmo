@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { compressCapturedSheetUrl } from '../utils/imageDpi';
 import { detectFiducialCorners, detectFiducialCornersGuided } from '../omr/fiducialDetector';
 import { getCanonicalFiducials } from '../omr/sheetLayout';
 import {
@@ -279,6 +280,7 @@ export function FullScreenScanner({
         gradeLevel: string;
         section: string;
         quizClass: string;
+        capturedImageUrl?: string;
       },
     ): SavedScanResult => ({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -297,6 +299,7 @@ export function FullScreenScanner({
       percentage: analysis.percentage,
       timestamp: new Date().toISOString(),
       status: analysis.status,
+      capturedImageUrl: fields.capturedImageUrl,
       readouts: analysis.readouts.map((r) => ({
         question: r.question,
         selected: r.detected,
@@ -588,7 +591,7 @@ export function FullScreenScanner({
     resetToScanLoop();
   };
 
-  const handleSaveAndNext = () => {
+  const handleSaveAndNext = async () => {
     if (!activeResult) return;
 
     const {
@@ -609,6 +612,7 @@ export function FullScreenScanner({
       scanmoId.trim() || String(Math.floor(10000 + Math.random() * 89999));
     const cleanGrade = gradeLevel.trim() || 'Unassigned';
     const cleanSection = section.trim() || 'Unassigned';
+    const capturedImageUrl = await compressCapturedSheetUrl(analysis.annotatedRectifiedUrl);
 
     const newResult = buildSavedResult(analysis, {
       scanmoId: cleanId,
@@ -619,6 +623,7 @@ export function FullScreenScanner({
       gradeLevel: cleanGrade,
       section: cleanSection,
       quizClass: quizClass.trim() || cleanSection,
+      capturedImageUrl,
     });
 
     const newStudent: StudentRecord | undefined =

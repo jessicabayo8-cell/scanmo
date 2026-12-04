@@ -1,6 +1,7 @@
-import { Trash2, FileSpreadsheet } from 'lucide-react';
+import { Eye, FileSpreadsheet, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AnswerKey, QuestionCount, SavedScanResult } from '../types';
+import { GradedSheetModal } from './GradedSheetModal';
 import { QuizStatisticsCard } from './QuizStatisticsCard';
 
 interface ResultsTableProps {
@@ -35,6 +36,7 @@ export function ResultsTable({
   onGoToScanner,
 }: ResultsTableProps) {
   const [classFilter, setClassFilter] = useState('ALL');
+  const [viewingSheet, setViewingSheet] = useState<SavedScanResult | null>(null);
 
   const classes = useMemo(() => {
     const set = new Set<string>();
@@ -157,7 +159,17 @@ export function ResultsTable({
                           {r.status}
                         </span>
                       </td>
-                      <td style={{ textAlign: 'right' }}>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-soft btn-sm"
+                          style={{ marginRight: 4 }}
+                          title="View captured answer sheet & details"
+                          onClick={() => setViewingSheet(r)}
+                        >
+                          <Eye size={14} />
+                          <span>View Sheet</span>
+                        </button>
                         <button
                           type="button"
                           className="btn btn-danger-ghost"
@@ -175,6 +187,9 @@ export function ResultsTable({
           )}
         </div>
       </div>
+      {viewingSheet && (
+        <GradedSheetModal result={viewingSheet} onClose={() => setViewingSheet(null)} />
+      )}
     </div>
   );
 }

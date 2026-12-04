@@ -124,6 +124,7 @@ export interface SavedScanResult {
   percentage: number;
   timestamp: string;
   status: ScanStatus;
+  capturedImageUrl?: string;
   readouts: Array<{
     question: number;
     selected: AnswerOption | null;

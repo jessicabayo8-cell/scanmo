@@ -71,3 +71,37 @@ export async function embedDpiMetadata(
   const buf = await blob.arrayBuffer();
   return format === 'png' ? setPngDpi(buf, dpi) : setJpegDpi(buf, dpi);
 }
+
+/**
+ * Compresses an annotated scanned sheet data URL into a crisp lightweight JPEG (~45-65 KB)
+ * so it syncs quickly across mobile & website and renders in GradedSheetModal.
+ */
+export async function compressCapturedSheetUrl(
+  dataUrl: string | undefined,
+  maxWidth = 680,
+  quality = 0.72,
+): Promise<string | undefined> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/')) return undefined;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Invalid image'));
+      el.src = dataUrl;
+    });
+    const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', quality);
+  } catch {
+    return undefined;
+  }
+}

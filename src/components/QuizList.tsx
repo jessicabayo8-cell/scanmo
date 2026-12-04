@@ -214,13 +214,23 @@ export function QuizList({
                       </td>
                       <td style={{ maxWidth: 280 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                          <span>
-                            {classes.length > 0 ? (
-                              classes.join(', ')
-                            ) : (
-                              <span style={{ color: 'var(--text-muted)' }}>All Sections</span>
-                            )}
-                          </span>
+                          {quiz.assignedClasses && quiz.assignedClasses.length > 0 ? (
+                            <span
+                              className="badge"
+                              style={{
+                                background: '#dcfce7',
+                                color: '#14532d',
+                                border: '1px solid #86efac',
+                                fontWeight: 700,
+                              }}
+                            >
+                              Assigned: {quiz.assignedClasses.join(', ')}
+                            </span>
+                          ) : classes.length > 0 ? (
+                            <span>{classes.join(', ')}</span>
+                          ) : (
+                            <span style={{ color: 'var(--text-muted)' }}>All Sections</span>
+                          )}
                           {onUpdateQuiz && (
                             <button
                               type="button"
@@ -275,7 +285,19 @@ export function QuizList({
                           {[quiz.department, quiz.gradeLevel].filter(Boolean).join(' • ')}
                         </span>
                       )}
-                      {classes.length > 0 ? (
+                      {quiz.assignedClasses && quiz.assignedClasses.length > 0 ? (
+                        <span
+                          className="badge"
+                          style={{
+                            background: '#dcfce7',
+                            color: '#14532d',
+                            border: '1px solid #86efac',
+                            fontWeight: 700,
+                          }}
+                        >
+                          Assigned: {quiz.assignedClasses.join(', ')}
+                        </span>
+                      ) : classes.length > 0 ? (
                         <span className="quiz-card-classes">{classes.join(', ')}</span>
                       ) : (
                         <span className="quiz-card-classes quiz-card-no-classes">All Sections</span>

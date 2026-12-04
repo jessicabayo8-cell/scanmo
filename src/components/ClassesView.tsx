@@ -1,8 +1,9 @@
-import { Download, FileText, FolderOpen, GraduationCap, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
+import { Download, Eye, FileText, FolderOpen, GraduationCap, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AnswerKey, QuestionCount, SavedScanResult, StudentRecord } from '../types';
 import { computeQuizStatistics, exportZipGradeCsv } from '../utils/zipgradeExport';
 import { DocxReportModal } from './DocxReportModal';
+import { GradedSheetModal } from './GradedSheetModal';
 
 interface ClassesViewProps {
   students: StudentRecord[];
@@ -34,6 +35,7 @@ export function ClassesView({
     resultCount: number;
   } | null>(null);
   const [docxOpen, setDocxOpen] = useState(false);
+  const [viewingSheet, setViewingSheet] = useState<SavedScanResult | null>(null);
 
   const classGroups = useMemo(() => {
     const map = new Map<
@@ -403,6 +405,7 @@ export function ClassesView({
                         <th>Earned</th>
                         <th>Percent</th>
                         <th>Status</th>
+                        <th style={{ textAlign: 'right' }}>Sheet</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -428,6 +431,17 @@ export function ClassesView({
                             >
                               {r.status}
                             </span>
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <button
+                              type="button"
+                              className="btn btn-soft btn-sm"
+                              onClick={() => setViewingSheet(r)}
+                              title="View captured answer sheet & details"
+                            >
+                              <Eye size={13} />
+                              <span>View Sheet</span>
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -509,6 +523,9 @@ export function ClassesView({
           initialSection={activeGroup.quizClass}
           onClose={() => setDocxOpen(false)}
         />
+      )}
+      {viewingSheet && (
+        <GradedSheetModal result={viewingSheet} onClose={() => setViewingSheet(null)} />
       )}
     </section>
   );

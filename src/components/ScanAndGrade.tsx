@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { ChangeEvent, DragEvent, useEffect, useRef, useState } from 'react';
+import { compressCapturedSheetUrl } from '../utils/imageDpi';
 import { LiveCameraScanner } from './LiveCameraScanner';
 import {
   computeSummaryFromReadouts,
@@ -324,8 +325,9 @@ export function ScanAndGrade({
     return { x, y };
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!analysis) return;
+    const capturedImageUrl = await compressCapturedSheetUrl(analysis.annotatedRectifiedUrl);
     const result: SavedScanResult = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       scanmoId: scanmoId.trim() || '—',
@@ -343,6 +345,7 @@ export function ScanAndGrade({
       percentage: analysis.percentage,
       timestamp: new Date().toISOString(),
       status: analysis.status,
+      capturedImageUrl,
       readouts: analysis.readouts.map((r) => ({
         question: r.question,
         selected: r.detected,

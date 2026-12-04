@@ -157,17 +157,20 @@ export function QuizMenu({
       : 0;
   const stdDev = Math.sqrt(variance);
 
-  // Score distribution buckets (0-20, 21-40, 41-60, 61-80, 81-100)
+  // Score distribution buckets (0-20, 21-40, 41-60, 61-80, 81-100) — gap-free
   const distBuckets = [
-    { label: '0–20%', min: 0, max: 20, count: 0 },
-    { label: '21–40%', min: 20.01, max: 40, count: 0 },
-    { label: '41–60%', min: 40.01, max: 60, count: 0 },
-    { label: '61–80%', min: 60.01, max: 80, count: 0 },
-    { label: '81–100%', min: 80.01, max: 100, count: 0 },
+    { label: '0–20%', count: 0 },
+    { label: '21–40%', count: 0 },
+    { label: '41–60%', count: 0 },
+    { label: '61–80%', count: 0 },
+    { label: '81–100%', count: 0 },
   ];
   for (const p of pcts) {
-    const b = distBuckets.find((bucket) => p >= bucket.min && p <= bucket.max) ?? distBuckets[0];
-    b.count += 1;
+    if (p <= 20) distBuckets[0].count += 1;
+    else if (p <= 40) distBuckets[1].count += 1;
+    else if (p <= 60) distBuckets[2].count += 1;
+    else if (p <= 80) distBuckets[3].count += 1;
+    else distBuckets[4].count += 1;
   }
   const maxBucketCount = Math.max(1, ...distBuckets.map((b) => b.count));
 
