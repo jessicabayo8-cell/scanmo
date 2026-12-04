@@ -5235,9 +5235,9 @@ table.results-table {
 
   .kp-camera-fab {
     position: absolute;
-    top: -32px;
-    width: 68px;
-    height: 68px;
+    top: -41px;
+    width: 66px;
+    height: 66px;
     border-radius: 999px;
     background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
     color: #ffffff;
@@ -5246,9 +5246,12 @@ table.results-table {
     place-items: center;
     box-shadow: 0 8px 20px rgba(21, 128, 61, 0.4);
     cursor: pointer;
+    z-index: 1;
   }
 
   .kp-camera-label {
+    position: relative;
+    z-index: 2;
     font-size: 0.74rem;
     font-weight: 700;
     color: #15803d;
