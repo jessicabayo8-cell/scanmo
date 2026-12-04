@@ -130,23 +130,24 @@ export function AnswerSheetGenerator({
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, a4W, a4H);
 
-    const cellW = a4W / 2;
-    const cellH = a4H / 2;
-    const padX = 36;
-    const padY = 40;
-    const maxW = cellW - padX * 2;
-    const maxH = cellH - padY * 2;
+    // Symmetrical outer margin & center gutter on all 4 sides (top, bottom, left, right)
+    const outerPad = 68;
+    const gutter = 68;
+    const quadW = (a4W - outerPad * 2 - gutter) / 2;
+    const quadH = (a4H - outerPad * 2 - gutter) / 2;
 
     for (let idx = 0; idx < 4; idx++) {
       const sheetCanvas = quads[idx];
       if (!sheetCanvas) continue;
       const row = Math.floor(idx / 2);
       const col = idx % 2;
-      const scale = Math.min(maxW / sheetCanvas.width, maxH / sheetCanvas.height);
+      const qx = outerPad + col * (quadW + gutter);
+      const qy = outerPad + row * (quadH + gutter);
+      const scale = Math.min(quadW / sheetCanvas.width, quadH / sheetCanvas.height);
       const drawW = sheetCanvas.width * scale;
       const drawH = sheetCanvas.height * scale;
-      const x = col * cellW + (cellW - drawW) / 2;
-      const y = row * cellH + (cellH - drawH) / 2;
+      const x = qx + (quadW - drawW) / 2;
+      const y = qy + (quadH - drawH) / 2;
       ctx.drawImage(sheetCanvas, x, y, drawW, drawH);
     }
 
@@ -155,10 +156,10 @@ export function AnswerSheetGenerator({
     ctx.lineWidth = 2.5;
     ctx.setLineDash([18, 14]);
     ctx.beginPath();
-    ctx.moveTo(cellW, 24);
-    ctx.lineTo(cellW, a4H - 24);
-    ctx.moveTo(24, cellH);
-    ctx.lineTo(a4W - 24, cellH);
+    ctx.moveTo(a4W / 2, 24);
+    ctx.lineTo(a4W / 2, a4H - 24);
+    ctx.moveTo(24, a4H / 2);
+    ctx.lineTo(a4W - 24, a4H / 2);
     ctx.stroke();
     ctx.restore();
 
@@ -1403,12 +1404,13 @@ export function AnswerSheetGenerator({
       {print4UpUrls.length > 0 && (
         <div className="print-only-4up">
           {print4UpUrls.map((url, idx) => (
-            <img
-              key={`p4-${idx}`}
-              src={url}
-              alt={`4-Up A4 Answer Sheets Page ${idx + 1}`}
-              className="print-4up-img"
-            />
+            <div key={`p4-${idx}`} className="print-4up-page">
+              <img
+                src={url}
+                alt={`4-Up A4 Answer Sheets Page ${idx + 1}`}
+                className="print-4up-img"
+              />
+            </div>
           ))}
         </div>
       )}
