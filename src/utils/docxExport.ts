@@ -113,6 +113,7 @@ function wTable(
   const gridCols = widths.map((w) => `<w:gridCol w:w="${w}"/>`).join('');
 
   const makeRow = (cells: string[], isHeader: boolean, isBoldRow = false) => {
+    const trPr = `<w:trPr><w:cantSplit/>${isHeader ? '<w:tblHeader/>' : ''}</w:trPr>`;
     const tds = cells
       .map((val, idx) => {
         const w = widths[idx] ?? 1500;
@@ -120,7 +121,7 @@ function wTable(
         return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:vAlign w:val="center"/><w:tcMar><w:top w:w="75" w:type="dxa"/><w:bottom w:w="75" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tcMar></w:tcPr>${wParagraph(val, { bold: isHeader || isBoldRow, sizeHalfPt: bodySize, color: '000000', align, spaceAfter: 0 })}</w:tc>`;
       })
       .join('');
-    return `<w:tr>${tds}</w:tr>`;
+    return `<w:tr>${trPr}${tds}</w:tr>`;
   };
 
   const headRow = makeRow(headers, true, false);
@@ -303,6 +304,16 @@ function buildZipBlob(files: Array<{ name: string; content: string | Uint8Array 
   });
 }
 
+function inferGradeLevelFromSections(sections: SectionMpsLmsReport[]): string {
+  for (const s of sections) {
+    const fromResult = s.results.find((r) => r.gradeLevel && r.gradeLevel !== 'Unassigned')?.gradeLevel;
+    if (fromResult) return fromResult;
+    const m = s.sectionName.match(/^(?:Grade\s*)?(\d{1,2})\s*[-–]/i);
+    if (m) return `Grade ${m[1]}`;
+  }
+  return '';
+}
+
 export function buildMpsLmsDocxBlob(params: {
   quizName: string;
   subject?: string;
@@ -338,7 +349,7 @@ export function buildMpsLmsDocxBlob(params: {
 
   const bodyParts: string[] = [];
   const cleanSubject = subject?.trim() || '—';
-  const cleanGrade = gradeLevel?.trim() || '—';
+  const cleanGrade = gradeLevel?.trim() || inferGradeLevelFromSections(sections) || '—';
   const cleanTerm = term?.trim() || '—';
   const cleanSchool = schoolName?.trim() || headerFooter.headerLine2 || headerFooter.headerLine1 || '—';
   const cleanSy = schoolYear?.trim() || '2026–2027';
@@ -365,9 +376,7 @@ export function buildMpsLmsDocxBlob(params: {
         String(s.studentCount),
         String(questionCount),
         String(totalScore),
-        s.meanScore.toFixed(2),
-        s.stdDev.toFixed(2),
-        `${s.highestScore} / ${s.lowestScore}`,
+        `${s.meanScore.toFixed(2)} (${s.stdDev.toFixed(2)})`,
         `${s.passingCount} (${s.passingRate.toFixed(0)}%)`,
         `${s.mps.toFixed(2)}%`,
         s.mpsDescriptive,
@@ -385,9 +394,7 @@ export function buildMpsLmsDocxBlob(params: {
       String(totalLearners),
       String(questionCount),
       String(grandTotalScore),
-      agg.meanScore.toFixed(2),
-      agg.stdDev.toFixed(2),
-      `${agg.highestScore} / ${agg.lowestScore}`,
+      `${agg.meanScore.toFixed(2)} (${agg.stdDev.toFixed(2)})`,
       `${agg.passingCount} (${agg.passingRate.toFixed(0)}%)`,
       `${agg.mps.toFixed(2)}%`,
       agg.mpsDescriptive,
@@ -400,22 +407,20 @@ export function buildMpsLmsDocxBlob(params: {
           'N',
           'Items',
           'Total Score',
-          'Mean',
-          'SD',
-          'High / Low',
+          'Mean (SD)',
           'Pass >=75%',
           'MPS (%)',
           'Descriptive Equivalent',
         ],
         mpsRows,
-        [1350, 520, 620, 860, 740, 680, 900, 1020, 880, 2176],
-        { lastRowBold: true, centerCols: [1, 2, 3, 4, 5, 6, 7, 8], fontSizeHalfPt: 22 },
+        [1550, 560, 640, 960, 1280, 1100, 960, 2696],
+        { lastRowBold: true, centerCols: [1, 2, 3, 4, 5, 6], fontSizeHalfPt: 22 },
       ),
     );
     bodyParts.push(wParagraph('', { spaceAfter: 100 }));
   }
 
-  // DepEd 7-band Mastery Scale + MPS Reading Legend
+  // Structured DepEd 7-Band & MPS Legend
   bodyParts.push(
     wParagraph('LEGEND: HOW TO READ THE MEAN PERCENTAGE SCORE (MPS)', {
       bold: true,
@@ -441,12 +446,20 @@ export function buildMpsLmsDocxBlob(params: {
       { centerCols: [0, 1, 2, 3, 4, 5, 6], fontSizeHalfPt: 20 },
     ),
   );
+  bodyParts.push(wParagraph('', { spaceAfter: 60 }));
   bodyParts.push(
-    wParagraph(
-      '• Mean = Average score (Total Score ÷ No. of Learners).  • SD = Standard Deviation (score spread; lower SD means scores are closer to the mean).  • MPS = (Mean ÷ No. of Items) × 100 = [Total Score ÷ (N × Items)] × 100.  • Pass >=75% = Learners who scored at least 75% of total items.',
-      { sizeHalfPt: 20, spaceAfter: 160 },
+    wTable(
+      ['Indicator', 'Meaning & Formula'],
+      [
+        ['Mean (SD)', 'Average score (Total Score ÷ N) and Standard Deviation (spread of scores).'],
+        ['MPS (%)', '(Mean ÷ No. of Items) × 100 = [Total Score ÷ (N × Items)] × 100.'],
+        ['Pass >=75%', 'Count and percentage of learners who scored at least 75% of total items.'],
+      ],
+      [2200, 7546],
+      { fontSizeHalfPt: 20 },
     ),
   );
+  bodyParts.push(wParagraph('', { spaceAfter: 120 }));
   bodyParts.push(wSignatureBlock(sigOpts));
 
   // ── PAGE 2+: ITEM ANALYSIS & LEAST MASTERED COMPETENCIES (Per Section / Overall) ─
@@ -483,33 +496,27 @@ export function buildMpsLmsDocxBlob(params: {
 
     const iaRows = sec.items.map((it) => [
       String(it.question),
-      it.learningCompetency,
       it.correctOption,
-      String(it.upperCorrect),
-      String(it.lowerCorrect),
-      String(it.correctCount),
-      `${it.masteryPercent.toFixed(1)}%`,
+      it.learningCompetency,
+      `${it.correctCount} (${it.masteryPercent.toFixed(1)}%)`,
+      `${it.upperCorrect} / ${it.lowerCorrect}`,
       `${it.difficultyIndex.toFixed(2)} (${it.difficultyInterpretation})`,
-      `${it.discriminationIndex.toFixed(2)} (${it.discriminationInterpretation})`,
-      `${it.remark} / ${it.recommendation}`,
+      `${it.discriminationIndex.toFixed(2)} (${it.discriminationInterpretation}) • ${it.recommendation}`,
     ]);
     bodyParts.push(
       wTable(
         [
-          'No.',
-          'Learning Competency',
+          'Item',
           'Key',
-          'U27%',
-          'L27%',
-          'Correct',
-          '% Correct',
+          'Learning Competency',
+          'Correct (%)',
+          'U27 / L27',
           'Diff. (P)',
-          'Disc. (D)',
-          'Remarks & Evaluation',
+          'Disc. (D) & Evaluation',
         ],
         iaRows,
-        [480, 2450, 480, 620, 620, 740, 820, 1080, 1100, 1356],
-        { centerCols: [0, 2, 3, 4, 5, 6], fontSizeHalfPt: 20 },
+        [580, 560, 2850, 1180, 980, 1300, 2296],
+        { centerCols: [0, 1, 3, 4], fontSizeHalfPt: 20 },
       ),
     );
     bodyParts.push(wParagraph('', { spaceAfter: 80 }));
@@ -517,15 +524,24 @@ export function buildMpsLmsDocxBlob(params: {
       wParagraph('LEGEND: HOW TO READ THE ITEM ANALYSIS', {
         bold: true,
         sizeHalfPt: 22,
-        spaceAfter: 30,
+        spaceAfter: 40,
       }),
     );
     bodyParts.push(
-      wParagraph(
-        `• Upper 27% / Lower 27% (Kelley's Group N = ${sec.items[0]?.groupSize27 ?? 0}): Top 27% vs. bottom 27% scorers who got the item right.  • % Correct (Mastery): >=75% Mastered | 50–74.9% Nearly Mastered | <50% Least Mastered.  • Difficulty Index (P): 0.76–1.00 Easy | 0.26–0.75 Average | 0.00–0.25 Difficult.  • Discrimination Index (D): >=0.35 Very Good | 0.25–0.34 Good Item | 0.15–0.24 Marginal | <0.15 Poor.  • Evaluation: Accept (good D & moderate P), Revise (marginal or extreme P), Reject (poor D).`,
-        { sizeHalfPt: 20, spaceAfter: 120 },
+      wTable(
+        ['Indicator', 'Interpretation Guide'],
+        [
+          ['U27 / L27', `Correct counts in Kelley's Upper 27% vs. Lower 27% groups (N = ${sec.items[0]?.groupSize27 ?? 0} per group).`],
+          ['Correct (%)', 'Mastery level: >=75% Mastered | 50–74.9% Nearly Mastered | <50% Least Mastered.'],
+          ['Difficulty (P)', '0.76–1.00 Easy | 0.26–0.75 Average (Ideal) | 0.00–0.25 Difficult.'],
+          ['Discrim. (D)', '>=0.35 Very Good | 0.25–0.34 Good Item | 0.15–0.24 Marginal | <0.15 Poor Question.'],
+          ['Evaluation', 'Accept (good D & moderate P) | Revise (marginal or extreme P) | Reject (poor D).'],
+        ],
+        [2200, 7546],
+        { fontSizeHalfPt: 20 },
       ),
     );
+    bodyParts.push(wParagraph('', { spaceAfter: 120 }));
     bodyParts.push(wSignatureBlock(sigOpts));
 
     // LEAST MASTERED COMPETENCIES PAGE (Intervention Plan)
@@ -561,7 +577,7 @@ export function buildMpsLmsDocxBlob(params: {
           'Remarks',
         ],
         lmsPlanRows,
-        [2100, 880, 1980, 2486, 1150, 1150],
+        [2200, 900, 2000, 2446, 1050, 1150],
         { centerCols: [1, 4, 5], fontSizeHalfPt: 22 },
       ),
     );
@@ -570,15 +586,22 @@ export function buildMpsLmsDocxBlob(params: {
       wParagraph('LEGEND: HOW TO READ THE LEAST MASTERED COMPETENCIES (LMS)', {
         bold: true,
         sizeHalfPt: 22,
-        spaceAfter: 30,
+        spaceAfter: 40,
       }),
     );
     bodyParts.push(
-      wParagraph(
-        '• Criteria: Lists all competencies below the 75% DepEd mastery threshold, ranked from lowest % Correct.  • SMART Intervention: Specific, Measurable (>=75% target), Achievable, Relevant, and Time-bound remediation activity.  • Remarks: "Needs more time" (<35%), "Needs remediation" (35–54.9%), "For follow-up" (55–74.9%), or "Improved / Referred" after re-assessment.',
-        { sizeHalfPt: 20, spaceAfter: 140 },
+      wTable(
+        ['Indicator', 'Meaning & Action'],
+        [
+          ['% Correct (<75%)', 'Competencies below the 75% DepEd mastery threshold, ranked from lowest to highest.'],
+          ['Intervention', 'SMART action (Specific, Measurable >=75% target, Achievable, Relevant, Time-bound).'],
+          ['Remarks', 'Needs more time (Reteach <35%) | Needs remediation (35–54.9%) | For follow-up (55–74.9%).'],
+        ],
+        [2200, 7546],
+        { fontSizeHalfPt: 20 },
       ),
     );
+    bodyParts.push(wParagraph('', { spaceAfter: 120 }));
     bodyParts.push(wSignatureBlock(sigOpts));
   });
 

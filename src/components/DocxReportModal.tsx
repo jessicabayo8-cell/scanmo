@@ -153,6 +153,12 @@ export function DocxReportModal({
   const [learningArea, setLearningArea] = useState<string>(
     subject?.trim() || quiz?.department?.trim() || defaultDepartment?.trim() || '',
   );
+  const [gradeLevelText, setGradeLevelText] = useState<string>(
+    gradeLevel?.trim() ||
+      quiz?.gradeLevel?.trim() ||
+      results.find((r) => r.gradeLevel && r.gradeLevel !== 'Unassigned')?.gradeLevel ||
+      '',
+  );
   const [term, setTerm] = useState<string>(quiz?.term || TERM_OPTIONS[0]);
   const [schoolYear, setSchoolYear] = useState<string>(quiz?.schoolYear || '2026–2027');
   const [schoolName, setSchoolName] = useState<string>(
@@ -247,8 +253,15 @@ export function DocxReportModal({
   }, [teacherId, bankKey, quiz?.id]);
 
   const { overall, sections } = useMemo(
-    () => buildAllSectionsMpsLms(results, questionCount, answerKey, itemCompetencies),
-    [results, questionCount, answerKey, itemCompetencies],
+    () =>
+      buildAllSectionsMpsLms(
+        results,
+        questionCount,
+        answerKey,
+        itemCompetencies,
+        learningArea.trim() || subject || quiz?.department || defaultDepartment,
+      ),
+    [results, questionCount, answerKey, itemCompetencies, learningArea, subject, quiz?.department, defaultDepartment],
   );
 
   const exportSections =
@@ -462,6 +475,7 @@ export function DocxReportModal({
     persistConfig(headerImage, footerImage);
     persistQuizMeta({
       subject: learningArea.trim() || undefined,
+      gradeLevel: gradeLevelText.trim() || undefined,
       term,
       schoolYear,
       schoolName,
@@ -471,7 +485,7 @@ export function DocxReportModal({
     const blob = buildMpsLmsDocxBlob({
       quizName,
       subject: learningArea.trim() || subject || quiz?.department || defaultDepartment,
-      gradeLevel,
+      gradeLevel: gradeLevelText.trim() || gradeLevel,
       term,
       schoolName: schoolName.trim(),
       schoolYear: schoolYear.trim(),
@@ -564,6 +578,18 @@ export function DocxReportModal({
               onChange={(e) => setLearningArea(e.target.value)}
               onBlur={() => persistQuizMeta({ subject: learningArea.trim() || undefined })}
               placeholder="e.g., English, Mathematics, Science"
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="docx-grade">Grade Level</label>
+            <input
+              id="docx-grade"
+              className="input"
+              type="text"
+              value={gradeLevelText}
+              onChange={(e) => setGradeLevelText(e.target.value)}
+              onBlur={() => persistQuizMeta({ gradeLevel: gradeLevelText.trim() || undefined })}
+              placeholder="e.g., Grade 7, Grade 9"
             />
           </div>
           <div className="field" style={{ marginBottom: 0 }}>

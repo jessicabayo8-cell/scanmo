@@ -92,6 +92,7 @@ export function computeGroupMpsLms(
   questionCount: QuestionCount,
   answerKey: AnswerKey,
   itemCompetencies?: Record<number, MappedItemCompetency>,
+  subject?: string,
 ): SectionMpsLmsReport {
   const n = groupResults.length;
   const scores = groupResults.map((r) => r.score);
@@ -144,13 +145,24 @@ export function computeGroupMpsLms(
 
     const masteryPercent = n > 0 ? (correctCount / n) * 100 : 0;
     const remark = classifyMastery(masteryPercent);
+    const keyRecord = answerKey as unknown as Record<string, string | undefined>;
+    const readoutCorrect = groupResults
+      .map((r) => r.readouts.find((ro) => ro.question === q)?.correct)
+      .find((c): c is NonNullable<typeof c> => Boolean(c));
+    const resolvedKey =
+      (answerKey[q] ?? keyRecord[String(q)] ?? readoutCorrect ?? '').toString().trim() || '—';
+
     const mapped = itemCompetencies?.[q];
+    const cleanSubject = subject?.trim();
     const learningCompetency =
-      mapped?.competency?.trim() || `Item #${q} (Key: ${answerKey[q] ?? '—'})`;
+      mapped?.competency?.trim() ||
+      (cleanSubject
+        ? `${cleanSubject} Competency — Item #${q} (Key: ${resolvedKey})`
+        : `Assessment Competency — Item #${q} (Key: ${resolvedKey})`);
 
     items.push({
       question: q,
-      correctOption: answerKey[q] ?? '—',
+      correctOption: resolvedKey,
       learningCompetency,
       questionText: mapped?.questionText,
       correctCount,
@@ -201,6 +213,7 @@ export function buildAllSectionsMpsLms(
   questionCount: QuestionCount,
   answerKey: AnswerKey,
   itemCompetencies?: Record<number, MappedItemCompetency>,
+  subject?: string,
 ): { overall: SectionMpsLmsReport; sections: SectionMpsLmsReport[] } {
   const bySection = new Map<string, SavedScanResult[]>();
   for (const r of results) {
@@ -213,7 +226,7 @@ export function buildAllSectionsMpsLms(
   const sections = Array.from(bySection.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([secName, list]) =>
-      computeGroupMpsLms(secName, list, questionCount, answerKey, itemCompetencies),
+      computeGroupMpsLms(secName, list, questionCount, answerKey, itemCompetencies, subject),
     );
 
   const overall = computeGroupMpsLms(
@@ -222,6 +235,7 @@ export function buildAllSectionsMpsLms(
     questionCount,
     answerKey,
     itemCompetencies,
+    subject,
   );
   return { overall, sections };
 }
@@ -231,28 +245,29 @@ function buildSmartReasonAndIntervention(
   pct: number,
   itemNums: number[],
 ): { possibleReason: string; intervention: string; date: string; remarks: string } {
-  const shortComp = competency.length > 115 ? `${competency.slice(0, 112)}...` : competency;
+  const cleanComp = competency.replace(/\s*\(Key:\s*[A-E—]+\)\s*/gi, '').trim();
+  const shortComp = cleanComp.length > 110 ? `${cleanComp.slice(0, 107)}...` : cleanComp;
   const itemLabel = itemNums.length === 1 ? `Item #${itemNums[0]}` : `Items #${itemNums.join(', #')}`;
 
   if (pct < 35) {
     return {
-      possibleReason: `Low foundational mastery (${pct.toFixed(1)}% in ${itemLabel}) on "${shortComp}"; learners struggled with core concept recall and unfamiliar item phrasing.`,
-      intervention: `Conduct a 30-min explicit reteach with visual/graphic organizers and 5 guided practice items on "${shortComp}" within 3 school days; target >=75% score in post-check.`,
+      possibleReason: `Low mastery (${pct.toFixed(1)}% in ${itemLabel}) on "${shortComp}" due to weak foundational recall and difficulty applying the concept in test items.`,
+      intervention: `Conduct a 30-min explicit reteach on "${shortComp}" using graphic organizers and 5 guided practice items within 3 school days (Target: >=75% post-test).`,
       date: 'Within 3 school days',
-      remarks: 'Needs more time',
+      remarks: 'Needs more time (Reteach)',
     };
   }
   if (pct < 55) {
     return {
-      possibleReason: `Limited application skill (${pct.toFixed(1)}% in ${itemLabel}) on "${shortComp}"; learners recognize basic terms but miss contextual or analytical distractors.`,
-      intervention: `Facilitate a 20-min small-group error analysis and 5-item scaffolded drill on "${shortComp}" within 3 school days; re-assess to reach >=75% mastery.`,
+      possibleReason: `Partial understanding (${pct.toFixed(1)}% in ${itemLabel}) on "${shortComp}"; learners recognized basic terms but chose distractors in application questions.`,
+      intervention: `Facilitate a 20-min small-group error analysis and 5-item scaffolded drill on "${shortComp}" within 3 school days (Target: >=75% mastery).`,
       date: 'Within 3 school days',
       remarks: 'Needs remediation',
     };
   }
   return {
-    possibleReason: `Approaching mastery (${pct.toFixed(1)}% in ${itemLabel}) on "${shortComp}"; minor misconceptions persist in higher-order or multi-step items.`,
-    intervention: `Run a 15-min peer-assisted review and 3-item formative quick-check on "${shortComp}" within 2 school days to achieve >=75% mastery.`,
+    possibleReason: `Approaching mastery (${pct.toFixed(1)}% in ${itemLabel}) on "${shortComp}"; minor misconceptions remain on higher-order items.`,
+    intervention: `Run a 15-min peer-assisted review and 3-item formative quick-check on "${shortComp}" within 2 school days to reach >=75% mastery.`,
     date: 'Within 2 school days',
     remarks: 'For follow-up',
   };

@@ -853,6 +853,7 @@ export function App() {
             quiz={selectedQuiz}
             teacherId={currentUser.id}
             defaultDepartment={currentUser.department}
+            defaultGradeLevel={currentUser.gradeLevel}
             defaultTeacherName={currentUser.fullName}
             defaultSchoolName={currentUser.schoolName}
             results={results}

@@ -32,6 +32,7 @@ interface QuizMenuProps {
   quiz: Quiz;
   teacherId?: string;
   defaultDepartment?: string;
+  defaultGradeLevel?: string;
   defaultTeacherName?: string;
   defaultSchoolName?: string;
   results: SavedScanResult[];
@@ -71,6 +72,7 @@ export function QuizMenu({
   quiz,
   teacherId,
   defaultDepartment,
+  defaultGradeLevel,
   defaultTeacherName,
   defaultSchoolName,
   results,
@@ -384,7 +386,7 @@ export function QuizMenu({
             quiz={quiz}
             quizName={quiz.name}
             subject={quiz.subject || quiz.department || defaultDepartment}
-            gradeLevel={quiz.gradeLevel}
+            gradeLevel={quiz.gradeLevel || defaultGradeLevel}
             defaultDepartment={defaultDepartment}
             defaultTeacherName={defaultTeacherName}
             defaultSchoolName={defaultSchoolName}
@@ -1023,8 +1025,11 @@ export function QuizMenu({
         <DocxReportModal
           quiz={quiz}
           quizName={quiz.name}
-          subject={quiz.subject}
-          gradeLevel={quiz.gradeLevel}
+          subject={quiz.subject || quiz.department || defaultDepartment}
+          gradeLevel={quiz.gradeLevel || defaultGradeLevel}
+          defaultDepartment={defaultDepartment}
+          defaultTeacherName={defaultTeacherName}
+          defaultSchoolName={defaultSchoolName}
           questionCount={quiz.questionCount}
           answerKey={quiz.answerKey}
           results={quizResults}
