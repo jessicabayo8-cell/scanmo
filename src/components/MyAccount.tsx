@@ -1,10 +1,14 @@
 import {
   AlertCircle,
   CheckCircle2,
+  Cloud,
   Copy,
+  Download,
   Edit2,
   ExternalLink,
   FileSpreadsheet,
+  FolderOpen,
+  HardDrive,
   KeyRound,
   LogOut,
   Mail,
@@ -14,6 +18,7 @@ import {
   Shield,
   Sparkles,
   Trash2,
+  Upload,
   User,
   X,
 } from 'lucide-react';
@@ -26,6 +31,18 @@ import {
 } from '../config/accounts';
 import { PublicUser } from './LoginPage';
 import { EcrSectionLink } from '../types';
+import {
+  DriveWorkspacePayload,
+  getDriveAutoSyncEnabled,
+  getDriveLastSyncAt,
+  getGoogleClientId,
+  isDriveConnectedInSession,
+  restoreWorkspaceFromGoogleDrive,
+  saveGoogleClientId,
+  setDriveAutoSyncEnabled,
+  syncWorkspaceToGoogleDrive,
+} from '../utils/googleDriveDb';
+import { exportLocalSheetsToFolder, getLocalSheetStorageStats } from '../utils/localSheetDb';
 
 const ADMIN_MESSENGER_URL = 'https://messenger.com/t/ramdy0922';
 const ADMIN_EMAIL = 'teachertechsolution@gmail.com';
@@ -44,6 +61,8 @@ interface MyAccountProps {
   }) => void;
   onUserUpdated?: (user: PublicUser) => void;
   onLogout: () => void;
+  workspaceData?: DriveWorkspacePayload;
+  onRestoreWorkspace?: (payload: DriveWorkspacePayload) => void;
 }
 
 function formatLicenseDuration(duration?: LicenseDuration): string {
@@ -107,6 +126,8 @@ export function MyAccount({
   onSaveEcrLinks,
   onUserUpdated,
   onLogout,
+  workspaceData,
+  onRestoreWorkspace,
 }: MyAccountProps) {
   const [accounts, setAccounts] = useState<PublicUser[]>([]);
   const [licenses, setLicenses] = useState<LicenseCodeRecord[]>([]);
@@ -152,6 +173,141 @@ export function MyAccount({
     }
   });
   const [ecrSavedToast, setEcrSavedToast] = useState(false);
+
+  // Google Drive Database & IndexedDB Local Storage state
+  const [googleClientId, setGoogleClientId] = useState<string>(() => getGoogleClientId());
+  const [driveConnected, setDriveConnected] = useState<boolean>(() => isDriveConnectedInSession());
+  const [driveAutoSync, setDriveAutoSync] = useState<boolean>(() =>
+    getDriveAutoSyncEnabled(currentUser.id),
+  );
+  const [driveLastSync, setDriveLastSync] = useState<string>(() =>
+    getDriveLastSyncAt(currentUser.id),
+  );
+  const [driveBusy, setDriveBusy] = useState<'backup' | 'restore' | 'local' | null>(null);
+  const [driveStatusMsg, setDriveStatusMsg] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [localStats, setLocalStats] = useState<{ count: number; approxMb: string }>({
+    count: 0,
+    approxMb: '0.00',
+  });
+
+  const refreshLocalStats = useCallback(async () => {
+    const stats = await getLocalSheetStorageStats(currentUser.id);
+    setLocalStats(stats);
+  }, [currentUser.id]);
+
+  useEffect(() => {
+    void refreshLocalStats();
+  }, [refreshLocalStats, workspaceData?.results?.length]);
+
+  const handleDriveBackup = async () => {
+    if (!workspaceData) return;
+    if (!googleClientId.trim()) {
+      setDriveStatusMsg({
+        type: 'err',
+        text: 'Please enter your Google OAuth Client ID first (free from Google Cloud Console).',
+      });
+      return;
+    }
+    saveGoogleClientId(googleClientId);
+    setDriveBusy('backup');
+    setDriveStatusMsg(null);
+    try {
+      const res = await syncWorkspaceToGoogleDrive(googleClientId, workspaceData, {
+        forcePrompt: !driveConnected,
+        includeImages: true,
+      });
+      setDriveConnected(true);
+      setDriveAutoSync(true);
+      setDriveLastSync(res.syncedAt);
+      setDriveStatusMsg({
+        type: 'ok',
+        text: `Saved workspace database + ${res.uploadedSheets} new scanned sheet(s) to Google Drive folder "${res.folderName}".`,
+      });
+    } catch (err) {
+      setDriveStatusMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Google Drive backup failed.',
+      });
+    } finally {
+      setDriveBusy(null);
+    }
+  };
+
+  const handleDriveRestore = async () => {
+    if (!onRestoreWorkspace) return;
+    if (!googleClientId.trim()) {
+      setDriveStatusMsg({
+        type: 'err',
+        text: 'Please enter your Google OAuth Client ID first.',
+      });
+      return;
+    }
+    saveGoogleClientId(googleClientId);
+    setDriveBusy('restore');
+    setDriveStatusMsg(null);
+    try {
+      const restored = await restoreWorkspaceFromGoogleDrive(googleClientId, !driveConnected);
+      setDriveConnected(true);
+      if (!restored) {
+        setDriveStatusMsg({
+          type: 'err',
+          text: 'No "KeyPop Data/keypop-workspace.json" backup found in this Google Drive yet.',
+        });
+        return;
+      }
+      onRestoreWorkspace(restored);
+      setDriveStatusMsg({
+        type: 'ok',
+        text: `Restored ${restored.students?.length ?? 0} students, ${restored.quizzes?.length ?? 0} quizzes, and ${restored.results?.length ?? 0} scanned results from Google Drive!`,
+      });
+    } catch (err) {
+      setDriveStatusMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Google Drive restore failed.',
+      });
+    } finally {
+      setDriveBusy(null);
+    }
+  };
+
+  const handleSaveLocalFolder = async () => {
+    setDriveBusy('local');
+    setDriveStatusMsg(null);
+    try {
+      const res = await exportLocalSheetsToFolder(
+        currentUser.id,
+        workspaceData?.results ?? [],
+      );
+      if (res.savedCount === 0) {
+        setDriveStatusMsg({
+          type: 'err',
+          text: 'No captured answer sheet images found yet. Scan a paper first!',
+        });
+      } else if (res.mode === 'folder') {
+        setDriveStatusMsg({
+          type: 'ok',
+          text: `Saved ${res.savedCount} scanned answer sheet(s) into "KeyPop Scanned Sheets" folder on your device!`,
+        });
+      } else {
+        setDriveStatusMsg({
+          type: 'ok',
+          text: `Downloaded backup file with ${res.savedCount} scanned answer sheet(s).`,
+        });
+      }
+    } catch (err) {
+      if ((err as { name?: string })?.name !== 'AbortError') {
+        setDriveStatusMsg({
+          type: 'err',
+          text: err instanceof Error ? err.message : 'Could not save sheets locally.',
+        });
+      }
+    } finally {
+      setDriveBusy(null);
+    }
+  };
 
   const sectionOptions = Array.from(
     new Set([...sections, ...Object.keys(ecrSectionLinks)]),
@@ -863,6 +1019,169 @@ export function MyAccount({
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── Google Drive Database & Local Sheet Storage Card ── */}
+      <div className="card" style={{ marginTop: '1rem' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            flexWrap: 'wrap',
+            marginBottom: '0.65rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Cloud size={20} style={{ color: '#15803d' }} />
+            <h2 className="card-title" style={{ margin: 0 }}>
+              Google Drive Database &amp; Local Sheet Storage
+            </h2>
+          </div>
+          <span className={`badge ${driveConnected ? 'badge-blue' : 'badge-neutral'}`}>
+            {driveConnected ? 'Drive Connected' : 'Local + Cloud Ready'}
+          </span>
+        </div>
+
+        <p style={{ margin: '0 0 0.9rem', fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+          Save all scanned answer sheet photos locally in <strong>IndexedDB</strong> (unlimited browser storage), export them straight into an auto-created <strong>KeyPop Scanned Sheets</strong> folder on your device, or use your own <strong>Google Drive</strong> (15 GB free) as your personal database.
+        </p>
+
+        {/* Local Storage Stats + Save to Folder */}
+        <div
+          style={{
+            background: '#f8fafc',
+            border: '1px solid var(--border)',
+            borderRadius: 12,
+            padding: '0.85rem 1rem',
+            marginBottom: '0.9rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <HardDrive size={19} style={{ color: '#15803d', flexShrink: 0 }} />
+            <div>
+              <strong style={{ display: 'block', fontSize: '0.9rem' }}>
+                Device Local Storage ({localStats.count} sheet{localStats.count === 1 ? '' : 's'} &bull; {localStats.approxMb} MB)
+              </strong>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                Captured sheet photos are automatically saved locally on this device
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={driveBusy !== null}
+            onClick={() => void handleSaveLocalFolder()}
+          >
+            <FolderOpen size={15} />
+            <span>{driveBusy === 'local' ? 'Saving…' : 'Save to Device Folder'}</span>
+          </button>
+        </div>
+
+        {/* Google Drive Sync Controls */}
+        <div
+          style={{
+            background: '#f0fdf4',
+            border: '1px solid #bbf7d0',
+            borderRadius: 12,
+            padding: '0.95rem 1rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.75rem',
+          }}
+        >
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="drive-client-id" style={{ fontSize: '0.8rem' }}>
+              Google OAuth Client ID (for Drive Sync)
+            </label>
+            <input
+              id="drive-client-id"
+              className="input"
+              type="text"
+              placeholder="e.g. 123456789-xxxx.apps.googleusercontent.com"
+              value={googleClientId}
+              onChange={(e) => {
+                setGoogleClientId(e.target.value);
+                saveGoogleClientId(e.target.value);
+              }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.84rem', fontWeight: 600, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={driveAutoSync}
+                onChange={(e) => {
+                  setDriveAutoSync(e.target.checked);
+                  setDriveAutoSyncEnabled(currentUser.id, e.target.checked);
+                }}
+                style={{ width: 16, height: 16, accentColor: '#15803d' }}
+              />
+              <span>Auto-backup to Google Drive after every scan (when connected)</span>
+            </label>
+            {driveLastSync && (
+              <span style={{ fontSize: '0.76rem', color: '#166534' }}>
+                Last Drive backup: {new Date(driveLastSync).toLocaleString()}
+              </span>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={driveBusy !== null}
+              onClick={() => void handleDriveBackup()}
+            >
+              <Upload size={15} />
+              <span>
+                {driveBusy === 'backup'
+                  ? 'Backing up to Drive…'
+                  : 'Backup All to Google Drive'}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              disabled={driveBusy !== null}
+              onClick={() => void handleDriveRestore()}
+            >
+              <Download size={15} />
+              <span>
+                {driveBusy === 'restore'
+                  ? 'Restoring from Drive…'
+                  : 'Restore from Google Drive'}
+              </span>
+            </button>
+          </div>
+
+          {driveStatusMsg && (
+            <div
+              className="alert-box"
+              style={{
+                margin: 0,
+                background: driveStatusMsg.type === 'ok' ? '#dcfce7' : '#fee2e2',
+                color: driveStatusMsg.type === 'ok' ? '#166534' : '#991b1b',
+                border: `1px solid ${driveStatusMsg.type === 'ok' ? '#86efac' : '#fca5a5'}`,
+              }}
+            >
+              {driveStatusMsg.type === 'ok' ? (
+                <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+              ) : (
+                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+              )}
+              <span>{driveStatusMsg.text}</span>
             </div>
           )}
         </div>

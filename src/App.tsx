@@ -34,6 +34,19 @@ import {
   loadPendingQueue,
   saveCachedWorkspace,
 } from './utils/offlineSync';
+import {
+  deleteCapturedSheetLocal,
+  hydrateCapturedSheetsLocal,
+  saveAllCapturedSheetsLocal,
+  saveCapturedSheetLocal,
+} from './utils/localSheetDb';
+import {
+  DriveWorkspacePayload,
+  getDriveAutoSyncEnabled,
+  getGoogleClientId,
+  isDriveConnectedInSession,
+  syncWorkspaceToGoogleDrive,
+} from './utils/googleDriveDb';
 
 const STORAGE_KEY_USER = 'scanmo.currentUser.v3';
 
@@ -259,18 +272,22 @@ export function App() {
           const nextScriptUrl = data.ecrScriptUrl ?? '';
           const nextSectionLinks = data.ecrSectionLinks ?? {};
           setStudents(data.students);
-          setResults((prev) => {
-            const localImgMap = new Map<string, string>();
-            for (const item of prev) {
-              if (item.capturedImageUrl) localImgMap.set(item.id, item.capturedImageUrl);
+          void hydrateCapturedSheetsLocal(currentUser.id, data.results).then((hydrated) => {
+            if (!cancelled) {
+              setResults((prev) => {
+                const localImgMap = new Map<string, string>();
+                for (const item of prev) {
+                  if (item.capturedImageUrl) localImgMap.set(item.id, item.capturedImageUrl);
+                }
+                return hydrated.map((item) =>
+                  item.capturedImageUrl
+                    ? item
+                    : localImgMap.has(item.id)
+                      ? { ...item, capturedImageUrl: localImgMap.get(item.id) }
+                      : item,
+                );
+              });
             }
-            return data.results.map((item) =>
-              item.capturedImageUrl
-                ? item
-                : localImgMap.has(item.id)
-                  ? { ...item, capturedImageUrl: localImgMap.get(item.id) }
-                  : item,
-            );
           });
           setSheetMeta(data.sheetMeta);
           setAnswerKey(data.answerKey);
@@ -499,9 +516,29 @@ export function App() {
     void pushSync({ results: next });
   };
 
-  // ── Results CRUD (offline-safe with pending queue) ─────────────────
+  // ── Results CRUD (offline-safe with pending queue + IndexedDB) ────
   const handleSaveResult = (result: SavedScanResult) => {
     setResults((prev) => [result, ...prev]);
+    void saveCapturedSheetLocal(currentUser.id, result);
+    if (isDriveConnectedInSession() && getDriveAutoSyncEnabled(currentUser.id)) {
+      const clientId = getGoogleClientId();
+      if (clientId) {
+        void syncWorkspaceToGoogleDrive(clientId, {
+          version: 1,
+          updatedAt: new Date().toISOString(),
+          userId: currentUser.id,
+          userEmail: currentUser.email,
+          students,
+          results: [result, ...results],
+          sheetMeta,
+          answerKey,
+          quizzes,
+          ecrSheetUrl,
+          ecrScriptUrl,
+          ecrSectionLinks,
+        });
+      }
+    }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const next = enqueuePendingItem(currentUser.id, {
         id: `res-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -534,12 +571,14 @@ export function App() {
   const handleDeleteResult = (id: string) => {
     const next = results.filter((item) => item.id !== id);
     setResults(next);
+    void deleteCapturedSheetLocal(id);
     void pushSync({ results: next });
   };
 
   const handleReplaceResult = (oldId: string, newResult: SavedScanResult) => {
     const next = [newResult, ...results.filter((item) => item.id !== oldId)];
     setResults(next);
+    void saveCapturedSheetLocal(currentUser.id, newResult);
     void pushSync({ results: next });
   };
 
@@ -1027,6 +1066,38 @@ export function App() {
             }}
             onUserUpdated={(updated) => setCurrentUser(updated)}
             onLogout={() => setCurrentUser(null)}
+            workspaceData={{
+              version: 1,
+              updatedAt: new Date().toISOString(),
+              userId: currentUser.id,
+              userEmail: currentUser.email,
+              students,
+              results,
+              sheetMeta,
+              answerKey,
+              quizzes,
+              ecrSheetUrl,
+              ecrScriptUrl,
+              ecrSectionLinks,
+            }}
+            onRestoreWorkspace={(restored: DriveWorkspacePayload) => {
+              setStudents(restored.students ?? []);
+              setResults(restored.results ?? []);
+              if (restored.sheetMeta) setSheetMeta(restored.sheetMeta);
+              if (restored.answerKey) setAnswerKey(restored.answerKey);
+              if (restored.quizzes) setQuizzes(restored.quizzes);
+              if (restored.ecrSheetUrl !== undefined) setEcrSheetUrl(restored.ecrSheetUrl);
+              if (restored.ecrScriptUrl !== undefined) setEcrScriptUrl(restored.ecrScriptUrl);
+              if (restored.ecrSectionLinks) setEcrSectionLinks(restored.ecrSectionLinks);
+              void saveAllCapturedSheetsLocal(currentUser.id, restored.results ?? []);
+              void pushSync({
+                students: restored.students ?? [],
+                results: restored.results ?? [],
+                sheetMeta: restored.sheetMeta,
+                answerKey: restored.answerKey,
+                quizzes: restored.quizzes ?? [],
+              });
+            }}
           />
         )}
 
