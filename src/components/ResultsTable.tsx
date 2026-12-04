@@ -12,6 +12,7 @@ interface ResultsTableProps {
   onDeleteResult: (id: string) => void;
   onClearAll: () => void;
   onGoToScanner?: () => void;
+  onUpdateResult?: (updated: SavedScanResult) => void;
 }
 
 function formatTimestamp(iso: string): string {
@@ -34,6 +35,7 @@ export function ResultsTable({
   onDeleteResult,
   onClearAll,
   onGoToScanner,
+  onUpdateResult,
 }: ResultsTableProps) {
   const [classFilter, setClassFilter] = useState('ALL');
   const [viewingSheet, setViewingSheet] = useState<SavedScanResult | null>(null);
@@ -188,7 +190,18 @@ export function ResultsTable({
         </div>
       </div>
       {viewingSheet && (
-        <GradedSheetModal result={viewingSheet} onClose={() => setViewingSheet(null)} />
+        <GradedSheetModal
+          result={viewingSheet}
+          onClose={() => setViewingSheet(null)}
+          onSaveResult={
+            onUpdateResult
+              ? (updated) => {
+                  onUpdateResult(updated);
+                  setViewingSheet(updated);
+                }
+              : undefined
+          }
+        />
       )}
     </div>
   );

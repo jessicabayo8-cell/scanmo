@@ -6,9 +6,14 @@ import { GradedSheetModal } from './GradedSheetModal';
 interface MobileReportsViewProps {
   results: SavedScanResult[];
   onOpenQuizResults: (testTitle: string) => void;
+  onUpdateResult?: (updated: SavedScanResult) => void;
 }
 
-export function MobileReportsView({ results, onOpenQuizResults }: MobileReportsViewProps) {
+export function MobileReportsView({
+  results,
+  onOpenQuizResults,
+  onUpdateResult,
+}: MobileReportsViewProps) {
   const [searchInput, setSearchInput] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [viewingSheet, setViewingSheet] = useState<SavedScanResult | null>(null);
@@ -221,6 +226,14 @@ export function MobileReportsView({ results, onOpenQuizResults }: MobileReportsV
         <GradedSheetModal
           result={viewingSheet}
           onClose={() => setViewingSheet(null)}
+          onSaveResult={
+            onUpdateResult
+              ? (updated) => {
+                  onUpdateResult(updated);
+                  setViewingSheet(updated);
+                }
+              : undefined
+          }
         />
       )}
     </section>

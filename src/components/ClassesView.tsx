@@ -1,4 +1,4 @@
-import { Download, Eye, FileText, FolderOpen, GraduationCap, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
+import { Download, Eye, EyeOff, FileText, FolderOpen, GraduationCap, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AnswerKey, QuestionCount, SavedScanResult, StudentRecord } from '../types';
 import { computeQuizStatistics, exportZipGradeCsv } from '../utils/zipgradeExport';
@@ -15,6 +15,7 @@ interface ClassesViewProps {
   onOpenCameraScan: () => void;
   onDeleteClass: (quizClass: string) => void;
   onDeleteStudent: (studentId: string) => void;
+  onUpdateResult?: (updated: SavedScanResult) => void;
 }
 
 export function ClassesView({
@@ -27,6 +28,7 @@ export function ClassesView({
   onOpenCameraScan,
   onDeleteClass,
   onDeleteStudent,
+  onUpdateResult,
 }: ClassesViewProps) {
   const [selectedGrade, setSelectedGrade] = useState<string>('ALL');
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
@@ -34,6 +36,7 @@ export function ClassesView({
   const [studentQuery, setStudentQuery] = useState('');
   const [appliedStudentQuery, setAppliedStudentQuery] = useState('');
   const [sectionTab, setSectionTab] = useState<'papers' | 'students'>('students');
+  const [hideStudents, setHideStudents] = useState(false);
   const [confirmDeleteClass, setConfirmDeleteClass] = useState<{
     quizClass: string;
     studentCount: number;
@@ -386,6 +389,17 @@ export function ClassesView({
                     <FileText size={14} />
                     <span>Graded Papers ({activeGroup.results.length})</span>
                   </button>
+                  {sectionTab === 'students' && activeGroup.students.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      onClick={() => setHideStudents((v) => !v)}
+                      title={hideStudents ? 'Show students' : 'Hide students list'}
+                    >
+                      {hideStudents ? <Eye size={14} /> : <EyeOff size={14} />}
+                      <span>{hideStudents ? 'Show Students' : 'Hide Students'}</span>
+                    </button>
+                  )}
                 </div>
 
                 <form
@@ -439,7 +453,22 @@ export function ClassesView({
 
               {sectionTab === 'students' ? (
                 <div style={{ padding: '1rem' }}>
-                  {(() => {
+                  {hideStudents ? (
+                    <div className="empty-state" style={{ padding: '1.25rem 0.5rem' }}>
+                      <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                        Students hidden ({activeGroup.students.length} in {activeGroup.quizClass})
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        style={{ marginTop: '0.6rem' }}
+                        onClick={() => setHideStudents(false)}
+                      >
+                        <Eye size={14} />
+                        <span>Show Students</span>
+                      </button>
+                    </div>
+                  ) : (() => {
                     const filteredStudents = activeGroup.students.filter((s) => {
                       if (!appliedStudentQuery) return true;
                       return (
@@ -712,7 +741,18 @@ export function ClassesView({
         />
       )}
       {viewingSheet && (
-        <GradedSheetModal result={viewingSheet} onClose={() => setViewingSheet(null)} />
+        <GradedSheetModal
+          result={viewingSheet}
+          onClose={() => setViewingSheet(null)}
+          onSaveResult={
+            onUpdateResult
+              ? (updated) => {
+                  onUpdateResult(updated);
+                  setViewingSheet(updated);
+                }
+              : undefined
+          }
+        />
       )}
     </section>
   );

@@ -61,6 +61,7 @@ export function AnswerSheetGenerator({
   const [print4UpUrls, setPrint4UpUrls] = useState<string[]>([]);
   const [batchStudent, setBatchStudent] = useState<StudentRecord | null>(null);
   const [batchProgress, setBatchProgress] = useState<string | null>(null);
+  const [showAdvancedSections, setShowAdvancedSections] = useState(false);
 
   const sectionStudents = useMemo(() => {
     const targetSec = (metadata.gradeSection ?? '').trim().toLowerCase();
@@ -1000,16 +1001,33 @@ export function AnswerSheetGenerator({
 
   return (
     <section>
-      <div className="section-header no-print">
+      <div className="section-header no-print" style={{ marginBottom: '0.85rem' }}>
         <div>
-          <h1 className="section-title">KeyPop Answer Sheet Generator</h1>
+          <h1 className="section-title">Answer Sheets</h1>
           <p className="section-desc">
-            Super HD answer sheets — 4-up A4 PDF with cut guides, or 1-up PNG / JPEG ({metadata.questionCount} items,
-            {includeE ? ' A–E' : ' A–D'}).
+            {metadata.questionCount} items ({includeE ? 'A–E' : 'A–D'}) •{' '}
+            {sectionStudents.length > 0
+              ? `${sectionStudents.length} dedicated sheets for ${metadata.gradeSection}`
+              : 'Blank write-in sheet (4 per A4 page)'}
           </p>
         </div>
+      </div>
 
-        <div className="sheet-download-btns">
+      {/* Organized Export & Print Action Card */}
+      <div
+        className="card no-print"
+        style={{
+          marginBottom: '1rem',
+          padding: '0.9rem 1rem',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.65rem',
+        }}
+      >
+        <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+          Download &amp; Print
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.5rem' }}>
           <button
             type="button"
             className="btn btn-primary"
@@ -1020,10 +1038,27 @@ export function AnswerSheetGenerator({
             <FileText size={16} />
             <span>
               {downloadingFmt === 'docx'
-                ? `Building DOCX${batchProgress ? ` (${batchProgress})` : '…'}`
+                ? `Building${batchProgress ? ` (${batchProgress})` : '…'}`
                 : sectionStudents.length > 0
-                  ? `4-Up A4 DOCX (${sectionStudents.length})`
-                  : '4-Up A4 DOCX'}
+                  ? `A4 DOCX (${sectionStudents.length})`
+                  : 'A4 DOCX (4-Up)'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={downloadingFmt !== null}
+            onClick={() => void handlePrint()}
+            title="Print 4 answer sheets per A4 page (20, 25, or 50 items)"
+          >
+            <Printer size={17} />
+            <span>
+              {downloadingFmt === 'print'
+                ? `Preparing${batchProgress ? ` (${batchProgress})` : '…'}`
+                : sectionStudents.length > 0
+                  ? `Print All (${Math.ceil(sectionStudents.length / 4)} A4)`
+                  : 'Print A4 (4-Up)'}
             </span>
           </button>
 
@@ -1037,10 +1072,10 @@ export function AnswerSheetGenerator({
             <FileText size={16} />
             <span>
               {downloadingFmt === 'pdf'
-                ? `Building PDF${batchProgress ? ` (${batchProgress})` : '…'}`
+                ? `Building${batchProgress ? ` (${batchProgress})` : '…'}`
                 : sectionStudents.length > 0
-                  ? `4-Up A4 PDF (${sectionStudents.length})`
-                  : '4-Up A4 PDF'}
+                  ? `A4 PDF (${sectionStudents.length})`
+                  : 'A4 PDF (4-Up)'}
             </span>
           </button>
 
@@ -1052,7 +1087,7 @@ export function AnswerSheetGenerator({
             title="Download single Super HD PNG (2400px, 300 DPI)"
           >
             <Download size={16} />
-            <span>{downloadingFmt === 'png' ? 'Exporting PNG…' : 'HD PNG (1-Up)'}</span>
+            <span>{downloadingFmt === 'png' ? 'Exporting…' : 'HD PNG (1-Up)'}</span>
           </button>
 
           <button
@@ -1063,31 +1098,14 @@ export function AnswerSheetGenerator({
             title="Download single Super HD JPEG (2400px, 300 DPI)"
           >
             <Download size={16} />
-            <span>{downloadingFmt === 'jpeg' ? 'Exporting JPEG…' : 'HD JPEG (1-Up)'}</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={downloadingFmt !== null}
-            onClick={() => void handlePrint()}
-            title="Print 4 answer sheets per A4 page (20, 25, or 50 items)"
-          >
-            <Printer size={17} />
-            <span>
-              {downloadingFmt === 'print'
-                ? `Preparing${batchProgress ? ` (${batchProgress})` : ' A4…'}`
-                : sectionStudents.length > 0
-                  ? `Print All (${Math.ceil(sectionStudents.length / 4)} A4)`
-                  : 'Print 4-Up A4'}
-            </span>
+            <span>{downloadingFmt === 'jpeg' ? 'Exporting…' : 'HD JPEG (1-Up)'}</span>
           </button>
         </div>
       </div>
 
       <div className="split-layout">
         <aside className="card no-print">
-          <h2 className="card-title">Sheet Settings</h2>
+          <h2 className="card-title">1. Sheet Format &amp; Items</h2>
 
           <div className="field">
             <label>Number of Items</label>
@@ -1187,10 +1205,21 @@ export function AnswerSheetGenerator({
             />
           </div>
 
-          {/* Test Types / Sections Editor */}
-          <div className="field">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-              <label style={{ margin: 0 }}>Test Types / Sections</label>
+          {/* Test Types / Sections Editor (Collapsible) */}
+          <div className="field" style={{ borderTop: '1px solid var(--border)', paddingTop: '0.75rem', marginTop: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: showAdvancedSections ? 8 : 0 }}>
+              <label style={{ margin: 0 }}>2. Test Parts / Sections (Optional)</label>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setShowAdvancedSections((v) => !v)}
+              >
+                {showAdvancedSections ? 'Hide' : 'Configure'}
+              </button>
+            </div>
+            {showAdvancedSections && (
+            <>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
               <button
                 type="button"
                 className="btn btn-soft btn-sm"
@@ -1315,6 +1344,8 @@ export function AnswerSheetGenerator({
                 </div>
               </div>
             ))}
+            </>
+            )}
           </div>
 
           <div

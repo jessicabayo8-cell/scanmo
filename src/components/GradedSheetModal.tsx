@@ -1,16 +1,66 @@
-import { CheckCircle2, FileImage, HelpCircle, X, XCircle } from 'lucide-react';
-import { SavedScanResult } from '../types';
+import { CheckCircle2, Edit3, FileImage, HelpCircle, Save, X, XCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AnswerOption, MarkStatus, SavedScanResult } from '../types';
 
 interface GradedSheetModalProps {
   result: SavedScanResult;
   onClose: () => void;
+  onSaveResult?: (updated: SavedScanResult) => void;
 }
 
-export function GradedSheetModal({ result, onClose }: GradedSheetModalProps) {
-  const correctCount = result.readouts.filter((r) => r.status === 'correct').length;
-  const wrongCount = result.readouts.filter((r) => r.status === 'incorrect').length;
-  const blankCount = result.readouts.filter((r) => r.status === 'blank').length;
-  const ambiguousCount = result.readouts.filter((r) => r.status === 'ambiguous').length;
+const CHOICE_OPTIONS: AnswerOption[] = ['A', 'B', 'C', 'D', 'E'];
+
+export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetModalProps) {
+  const [editing, setEditing] = useState(false);
+  const [draftReadouts, setDraftReadouts] = useState(result.readouts);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  useEffect(() => {
+    setDraftReadouts(result.readouts);
+    setEditing(false);
+    setSavedNotice(false);
+  }, [result]);
+
+  const activeReadouts = editing ? draftReadouts : result.readouts;
+  const correctCount = activeReadouts.filter((r) => r.status === 'correct').length;
+  const wrongCount = activeReadouts.filter((r) => r.status === 'incorrect').length;
+  const blankCount = activeReadouts.filter((r) => r.status === 'blank').length;
+  const ambiguousCount = activeReadouts.filter((r) => r.status === 'ambiguous').length;
+  const liveScore = correctCount;
+  const liveTotal = result.total || activeReadouts.length;
+  const livePct = liveTotal > 0 ? Number(((liveScore / liveTotal) * 100).toFixed(1)) : 0;
+
+  const updateQuestionAnswer = (questionNum: number, nextChoice: AnswerOption | null) => {
+    setDraftReadouts((prev) =>
+      prev.map((item) => {
+        if (item.question !== questionNum) return item;
+        let nextStatus: MarkStatus = 'blank';
+        if (nextChoice !== null) {
+          nextStatus = item.correct && nextChoice === item.correct ? 'correct' : 'incorrect';
+        }
+        return {
+          ...item,
+          selected: nextChoice,
+          status: nextStatus,
+        };
+      }),
+    );
+  };
+
+  const handleSave = () => {
+    if (!onSaveResult) return;
+    const updated: SavedScanResult = {
+      ...result,
+      readouts: draftReadouts,
+      score: liveScore,
+      total: liveTotal,
+      percentage: livePct,
+    };
+    onSaveResult(updated);
+    setEditing(false);
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 2500);
+  };
 
   return (
     <div
@@ -100,7 +150,7 @@ export function GradedSheetModal({ result, onClose }: GradedSheetModalProps) {
           <div>
             <div style={{ fontSize: '0.72rem', color: '#15803d', fontWeight: 800 }}>SCORE</div>
             <strong style={{ fontSize: '1.1rem', color: '#15803d' }}>
-              {result.score} / {result.total} ({result.percentage.toFixed(1)}%)
+              {liveScore} / {liveTotal} ({livePct.toFixed(1)}%)
             </strong>
           </div>
           <div>
@@ -189,9 +239,55 @@ export function GradedSheetModal({ result, onClose }: GradedSheetModalProps) {
                 fontSize: '0.82rem',
                 fontWeight: 800,
                 background: '#f8fafc',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                flexWrap: 'wrap',
               }}
             >
-              Item-by-Item Responses ({result.readouts.length} Items)
+              <span>Item-by-Item Responses ({activeReadouts.length} Items)</span>
+              {onSaveResult && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  {savedNotice && (
+                    <span className="badge badge-green" style={{ fontSize: '0.72rem' }}>
+                      Saved &amp; Synced!
+                    </span>
+                  )}
+                  {editing ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        onClick={() => {
+                          setDraftReadouts(result.readouts);
+                          setEditing(false);
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-xs"
+                        onClick={handleSave}
+                      >
+                        <Save size={12} />
+                        <span>Save Changes</span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-xs"
+                      onClick={() => setEditing(true)}
+                      title="Edit student answers manually"
+                    >
+                      <Edit3 size={12} />
+                      <span>Edit Answers</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div style={{ maxHeight: 480, overflowY: 'auto' }}>
               <table className="web-data-table" style={{ fontSize: '0.82rem' }}>
@@ -204,17 +300,66 @@ export function GradedSheetModal({ result, onClose }: GradedSheetModalProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {result.readouts.map((ro) => (
+                  {activeReadouts.map((ro) => (
                     <tr key={ro.question}>
                       <td className="mono-num">
                         <strong>{ro.question}</strong>
                       </td>
                       <td className="mono-num">
-                        {ro.status === 'ambiguous'
-                          ? 'MULTI'
-                          : ro.status === 'blank'
-                            ? '—'
-                            : (ro.selected ?? '—')}
+                        {editing ? (
+                          <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
+                            {CHOICE_OPTIONS.map((opt) => (
+                              <button
+                                key={opt}
+                                type="button"
+                                onClick={() => updateQuestionAnswer(ro.question, opt)}
+                                style={{
+                                  minWidth: 24,
+                                  height: 24,
+                                  borderRadius: 6,
+                                  border: '1px solid',
+                                  borderColor:
+                                    ro.selected === opt ? '#15803d' : '#cbd5e1',
+                                  background:
+                                    ro.selected === opt ? '#15803d' : '#ffffff',
+                                  color: ro.selected === opt ? '#ffffff' : '#334155',
+                                  fontWeight: 700,
+                                  fontSize: '0.74rem',
+                                  cursor: 'pointer',
+                                  padding: '0 4px',
+                                }}
+                              >
+                                {opt}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => updateQuestionAnswer(ro.question, null)}
+                              title="Clear / Blank"
+                              style={{
+                                minWidth: 24,
+                                height: 24,
+                                borderRadius: 6,
+                                border: '1px solid',
+                                borderColor: ro.selected === null ? '#d97706' : '#cbd5e1',
+                                background: ro.selected === null ? '#fef3c7' : '#ffffff',
+                                color: '#92400e',
+                                fontWeight: 700,
+                                fontSize: '0.74rem',
+                                cursor: 'pointer',
+                                padding: '0 4px',
+                              }}
+                            >
+                              —
+                            </button>
+                          </div>
+                        ) : ro.status === 'ambiguous' ? (
+                          'MULTI'
+                        ) : ro.status === 'blank' ? (
+                          '—'
+                        ) : (
+                          ro.selected ?? '—'
+                        )}
                       </td>
                       <td className="mono-num">{ro.correct ?? '—'}</td>
                       <td>

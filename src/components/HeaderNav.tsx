@@ -260,7 +260,7 @@ export function HeaderNav({
             onClick={onOpenCameraScan}
             aria-label="Camera Check"
           >
-            <Camera size={24} />
+            <Camera size={32} strokeWidth={2.2} />
           </button>
           <span className="kp-camera-label">Check</span>
         </div>

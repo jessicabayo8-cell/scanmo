@@ -7,6 +7,10 @@ export interface ScannerPrefs {
 
 const PREFS_KEY = 'keypop_scanner_prefs_v1';
 
+// Direct-stream Dropbox MP3 URL (?raw=1 serves raw audio bytes instead of the HTML preview page)
+const SHUTTER_MP3_URL =
+  'https://www.dropbox.com/scl/fi/c1fq5qlatdp9gakhjhros/kave_msri-camera-shutter-314056.mp3?rlkey=u4dm4v525ld9auna21oddldv7&st=e9ela6v3&raw=1';
+
 const DEFAULT_PREFS: ScannerPrefs = {
   shutterSound: true,
   vibrateOnScan: true,
@@ -15,6 +19,17 @@ const DEFAULT_PREFS: ScannerPrefs = {
 };
 
 let sharedAudioCtx: AudioContext | null = null;
+let preloadedShutterAudio: HTMLAudioElement | null = null;
+
+function getShutterAudioElement(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!preloadedShutterAudio) {
+    preloadedShutterAudio = new Audio(SHUTTER_MP3_URL);
+    preloadedShutterAudio.preload = 'auto';
+    preloadedShutterAudio.volume = 0.95;
+  }
+  return preloadedShutterAudio;
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -50,24 +65,28 @@ export function saveScannerPrefs(next: Partial<ScannerPrefs>): ScannerPrefs {
 }
 
 /**
- * Unlock/warm up AudioContext on a user gesture (e.g. tapping Scan)
- * so the shutter fires instantaneously with zero latency when a score appears.
+ * Preload the shutter MP3 & warm up AudioContext on scanner open / user gesture
+ * so the shutter fires instantaneously at the exact moment a scanned score appears.
  */
 export function warmUpScannerAudio(): void {
   getAudioContext();
+  const audio = getShutterAudioElement();
+  if (audio) {
+    try {
+      audio.load();
+    } catch {
+      // ignore preload errors
+    }
+  }
 }
 
-/**
- * Plays a crisp camera shutter click + subtle confirmation tone using Web Audio API.
- */
-export function playShutterSound(): void {
+/** Fallback synthesized click if offline or MP3 playback is blocked */
+function playFallbackShutterClick(): void {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
 
     const now = ctx.currentTime;
-
-    // 1. Short crisp mechanical shutter burst (filtered white noise)
     const bufferSize = Math.floor(ctx.sampleRate * 0.045);
     const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
@@ -92,25 +111,32 @@ export function playShutterSound(): void {
     filter.connect(noiseGain);
     noiseGain.connect(ctx.destination);
     noise.start(now);
-
-    // 2. Subtle positive confirmation chime right after the shutter click
-    const osc = ctx.createOscillator();
-    const oscGain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, now + 0.025);
-    osc.frequency.exponentialRampToValueAtTime(1320, now + 0.09);
-
-    oscGain.gain.setValueAtTime(0.001, now + 0.025);
-    oscGain.gain.linearRampToValueAtTime(0.14, now + 0.035);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-
-    osc.connect(oscGain);
-    oscGain.connect(ctx.destination);
-    osc.start(now + 0.025);
-    osc.stop(now + 0.145);
   } catch {
     // ignore audio failures on restricted devices
   }
+}
+
+/**
+ * Plays the custom camera shutter MP3 at the exact moment the scanned score appears.
+ * Falls back to a crisp synthesized shutter click if offline.
+ */
+export function playShutterSound(): void {
+  try {
+    const audio = getShutterAudioElement();
+    if (audio) {
+      audio.currentTime = 0;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          playFallbackShutterClick();
+        });
+      }
+      return;
+    }
+  } catch {
+    // fall through to fallback
+  }
+  playFallbackShutterClick();
 }
 
 /**

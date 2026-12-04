@@ -897,10 +897,27 @@ export function App() {
               void pushSync({ students: nextStudents, results: nextResults });
             }}
             onDeleteStudent={(studentId) => {
+              const target = students.find((s) => s.id === studentId);
               const nextStudents = students.filter((s) => s.id !== studentId);
+              const nextResults = target
+                ? results.filter((r) => {
+                    if (target.scanmoId && r.scanmoId && r.scanmoId === target.scanmoId) {
+                      return false;
+                    }
+                    const sameName =
+                      (r.fullName || '').trim().toLowerCase() ===
+                      (target.fullName || '').trim().toLowerCase();
+                    const sameClass =
+                      (r.quizClass || r.section || '').trim().toLowerCase() ===
+                      (target.quizClass || target.section || '').trim().toLowerCase();
+                    return !(sameName && sameClass);
+                  })
+                : results;
               setStudents(nextStudents);
-              void pushSync({ students: nextStudents });
+              setResults(nextResults);
+              void pushSync({ students: nextStudents, results: nextResults });
             }}
+            onUpdateResult={(updated) => handleReplaceResult(updated.id, updated)}
           />
         )}
 
@@ -910,6 +927,27 @@ export function App() {
             students={students}
             onChangeStudents={handleChangeStudents}
             onMergeStudents={handleMergeStudents}
+            onDeleteStudent={(studentId) => {
+              const target = students.find((s) => s.id === studentId);
+              const nextStudents = students.filter((s) => s.id !== studentId);
+              const nextResults = target
+                ? results.filter((r) => {
+                    if (target.scanmoId && r.scanmoId && r.scanmoId === target.scanmoId) {
+                      return false;
+                    }
+                    const sameName =
+                      (r.fullName || '').trim().toLowerCase() ===
+                      (target.fullName || '').trim().toLowerCase();
+                    const sameClass =
+                      (r.quizClass || r.section || '').trim().toLowerCase() ===
+                      (target.quizClass || target.section || '').trim().toLowerCase();
+                    return !(sameName && sameClass);
+                  })
+                : results;
+              setStudents(nextStudents);
+              setResults(nextResults);
+              void pushSync({ students: nextStudents, results: nextResults });
+            }}
           />
         )}
 
@@ -927,6 +965,7 @@ export function App() {
         {effectiveTab === 'reports' && (
           <MobileReportsView
             results={results}
+            onUpdateResult={(updated) => handleReplaceResult(updated.id, updated)}
             onOpenQuizResults={(testTitle) => {
               const found = visibleQuizzes.find((q) => q.name === testTitle);
               if (found) {

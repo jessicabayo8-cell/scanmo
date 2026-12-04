@@ -1,5 +1,7 @@
 import {
   Download,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   Plus,
   Search,
@@ -368,16 +370,20 @@ interface StudentRosterProps {
   students: StudentRecord[];
   onChangeStudents: (next: StudentRecord[]) => void;
   onMergeStudents?: (incoming: StudentRecord[]) => void;
+  onDeleteStudent?: (studentId: string) => void;
 }
 
 export function StudentRoster({
   students,
   onChangeStudents,
   onMergeStudents,
+  onDeleteStudent,
 }: StudentRosterProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
   const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [showAddStudent, setShowAddStudent] = useState(true);
+  const [hideStudentsList, setHideStudentsList] = useState(false);
 
   const [newScanmoId, setNewScanmoId] = useState('');
   const [newLrn, setNewLrn] = useState('');
@@ -620,9 +626,21 @@ export function StudentRoster({
         </div>
       )}
 
-      <div className="split-layout">
-        <aside className="card">
-          <h2 className="card-title">Add Student</h2>
+      <div className={showAddStudent ? 'split-layout' : undefined}>
+        <aside className="card" style={!showAddStudent ? { marginBottom: '0.85rem', padding: '0.75rem 1rem' } : undefined}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: showAddStudent ? '0.75rem' : 0 }}>
+            <h2 className="card-title" style={{ margin: 0 }}>Add Student</h2>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => setShowAddStudent((v) => !v)}
+              title={showAddStudent ? 'Hide Add Student form' : 'Show Add Student form'}
+            >
+              {showAddStudent ? <EyeOff size={14} /> : <Eye size={14} />}
+              <span>{showAddStudent ? 'Hide' : 'Show'}</span>
+            </button>
+          </div>
+          {showAddStudent && (
           <form onSubmit={handleAddStudent}>
             <div className="field">
               <label htmlFor="stu-scanmo-id">StudentID / KeyPop ID (5-Digit)</label>
@@ -705,6 +723,7 @@ export function StudentRoster({
               <span>Add to Roster</span>
             </button>
           </form>
+          )}
         </aside>
 
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
@@ -749,6 +768,15 @@ export function StudentRoster({
 
               {students.length > 0 && (
                 <>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => setHideStudentsList((v) => !v)}
+                    title={hideStudentsList ? 'Show students list' : 'Hide students list'}
+                  >
+                    {hideStudentsList ? <Eye size={14} /> : <EyeOff size={14} />}
+                    <span>{hideStudentsList ? `Show (${filteredStudents.length})` : 'Hide List'}</span>
+                  </button>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportRoster}>
                     <Download size={14} />
                     <span>Export</span>
@@ -769,7 +797,22 @@ export function StudentRoster({
             </div>
           </div>
 
-          {filteredStudents.length === 0 ? (
+          {hideStudentsList ? (
+            <div className="empty-state" style={{ padding: '1.5rem 1rem' }}>
+              <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                Students list hidden ({filteredStudents.length} student{filteredStudents.length === 1 ? '' : 's'})
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ marginTop: '0.6rem' }}
+                onClick={() => setHideStudentsList(false)}
+              >
+                <Eye size={14} />
+                <span>Show Students</span>
+              </button>
+            </div>
+          ) : filteredStudents.length === 0 ? (
             <div className="empty-state">
               <FileSpreadsheet size={36} style={{ color: '#94a3b8', marginBottom: 8 }} />
               <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: 4 }}>
@@ -812,9 +855,13 @@ export function StudentRoster({
                           type="button"
                           className="btn btn-danger-ghost"
                           aria-label={`Remove ${s.fullName}`}
-                          onClick={() =>
-                            onChangeStudents(students.filter((item) => item.id !== s.id))
-                          }
+                          onClick={() => {
+                            if (onDeleteStudent) {
+                              onDeleteStudent(s.id);
+                            } else {
+                              onChangeStudents(students.filter((item) => item.id !== s.id));
+                            }
+                          }}
                         >
                           <Trash2 size={15} />
                         </button>

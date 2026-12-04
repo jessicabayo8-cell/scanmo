@@ -287,6 +287,11 @@ export function QuizMenu({
           onDeleteResult={onDeleteResult}
           onClearAll={() => onClearResults(quiz.id)}
           onGoToScanner={() => setFsOpen(true)}
+          onUpdateResult={
+            onReplaceResult
+              ? (updated) => onReplaceResult(updated.id, updated)
+              : undefined
+          }
         />
     </section>
     );
