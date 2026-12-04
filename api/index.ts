@@ -75,6 +75,30 @@ interface DbSchema {
 }
 
 const REDIS_DB_KEY = 'scanmo:db:v1';
+const REDIS_META_KEY = 'keypop:meta:v1';
+const wsKey = (userId?: string) => `keypop:ws:${(userId || 'shared').trim()}`;
+
+interface MetaSchema {
+  accounts: TeacherAccount[];
+  licenses: LicenseCodeRecord[];
+}
+
+function slimWorkspaceForCloud(ws: UserWorkspaceData): UserWorkspaceData {
+  const results = Array.isArray(ws.results)
+    ? ws.results.map((r) => {
+        if (!r || typeof r !== 'object') return r;
+        const rec = r as Record<string, unknown>;
+        const img = rec.capturedImageUrl;
+        // Strip oversized base64 paper images (>24KB) from cloud Redis to keep DB fast & within free-tier limits
+        if (typeof img === 'string' && img.length > 24000) {
+          const { capturedImageUrl: _omitted, ...rest } = rec;
+          return rest;
+        }
+        return r;
+      })
+    : [];
+  return { ...ws, results };
+}
 
 const DEVELOPER_ASSIGNED_ACCOUNTS: readonly TeacherAccount[] = [
   {
@@ -321,17 +345,78 @@ export default async function handler(
       return;
     }
 
-    const readDb = async (): Promise<DbSchema> => {
-      const stored = await redis.get<Partial<DbSchema>>(REDIS_DB_KEY);
-      const db = normalizeDb(stored);
-      if (!stored) {
-        await redis.set(REDIS_DB_KEY, db);
+    const migrateLegacyIfNeeded = async (): Promise<DbSchema | null> => {
+      try {
+        const legacy = await redis.get<Partial<DbSchema>>(REDIS_DB_KEY);
+        if (!legacy) return null;
+        const db = normalizeDb(legacy);
+        const meta: MetaSchema = { accounts: db.accounts, licenses: db.licenses };
+        await redis.set(REDIS_META_KEY, meta);
+        for (const [uid, ws] of Object.entries(db.userData)) {
+          await redis.set(wsKey(uid), slimWorkspaceForCloud(ws));
+        }
+        return db;
+      } catch {
+        return null;
       }
-      return db;
     };
 
-    const writeDb = async (db: DbSchema) => {
-      await redis.set(REDIS_DB_KEY, db);
+    const readMeta = async (): Promise<MetaSchema> => {
+      const stored = await redis.get<Partial<MetaSchema>>(REDIS_META_KEY);
+      if (stored && Array.isArray(stored.accounts)) {
+        const accounts = [...stored.accounts];
+        for (const dev of DEVELOPER_ASSIGNED_ACCOUNTS) {
+          if (!accounts.some((a) => a.id === dev.id || a.email.toLowerCase() === dev.email.toLowerCase())) {
+            accounts.unshift({ ...dev });
+          }
+        }
+        return { accounts, licenses: Array.isArray(stored.licenses) ? stored.licenses : [] };
+      }
+      const migrated = await migrateLegacyIfNeeded();
+      if (migrated) {
+        return { accounts: migrated.accounts, licenses: migrated.licenses };
+      }
+      const fresh: MetaSchema = {
+        accounts: [...DEVELOPER_ASSIGNED_ACCOUNTS],
+        licenses: [],
+      };
+      await redis.set(REDIS_META_KEY, fresh);
+      return fresh;
+    };
+
+    const writeMeta = async (meta: MetaSchema) => {
+      await redis.set(REDIS_META_KEY, meta);
+    };
+
+    const readWorkspace = async (userId?: string): Promise<UserWorkspaceData> => {
+      const key = wsKey(userId);
+      const stored = await redis.get<Partial<UserWorkspaceData>>(key);
+      if (stored) {
+        return {
+          ...createEmptyWorkspace(),
+          ...stored,
+          students: Array.isArray(stored.students) ? stored.students : [],
+          results: Array.isArray(stored.results) ? stored.results : [],
+          quizzes: Array.isArray(stored.quizzes) ? stored.quizzes : [],
+          lockedSessions: Array.isArray(stored.lockedSessions) ? stored.lockedSessions : [],
+        };
+      }
+      // Fallback: check legacy monolithic key once if userId exists there
+      try {
+        const legacy = await redis.get<Partial<DbSchema>>(REDIS_DB_KEY);
+        if (legacy?.userData && userId && legacy.userData[userId]) {
+          const ws = slimWorkspaceForCloud(normalizeDb(legacy).userData[userId]);
+          await redis.set(key, ws);
+          return ws;
+        }
+      } catch {
+        // ignore legacy read failure
+      }
+      return createEmptyWorkspace();
+    };
+
+    const writeWorkspace = async (userId: string | undefined, ws: UserWorkspaceData) => {
+      await redis.set(wsKey(userId), slimWorkspaceForCloud(ws));
     };
 
     const url = resolveApiPath(req);
@@ -342,8 +427,8 @@ export default async function handler(
       const normEmail = (body.email ?? '').trim().toLowerCase();
       const password = body.password ?? '';
 
-      const db = await readDb();
-      const matched = db.accounts.find((a) => a.email.trim().toLowerCase() === normEmail);
+      const meta = await readMeta();
+      const matched = meta.accounts.find((a) => a.email.trim().toLowerCase() === normEmail);
       if (!matched || matched.password !== password) {
         sendJson(res, 401, { error: 'Invalid email/username or password.' });
         return;
@@ -384,8 +469,8 @@ export default async function handler(
         return;
       }
 
-      const db = await readDb();
-      if (db.accounts.some((a) => a.email.trim().toLowerCase() === normEmail)) {
+      const meta = await readMeta();
+      if (meta.accounts.some((a) => a.email.trim().toLowerCase() === normEmail)) {
         sendJson(res, 409, { error: 'An account with this email/username already exists.' });
         return;
       }
@@ -408,25 +493,30 @@ export default async function handler(
         createdAt: createdAtIso,
       };
 
-      db.accounts.push(created);
-      await writeDb(db);
+      meta.accounts.push(created);
+      await writeMeta(meta);
       sendJson(res, 201, { user: sanitizeUser(created) });
       return;
     }
 
     // GET /api/accounts
     if (url === '/api/accounts' && req.method === 'GET') {
-      const db = await readDb();
-      sendJson(res, 200, { accounts: db.accounts.map(sanitizeUser) });
+      const meta = await readMeta();
+      sendJson(res, 200, { accounts: meta.accounts.map(sanitizeUser) });
       return;
     }
 
     // DELETE /api/accounts/:id
     if (url.startsWith('/api/accounts/') && req.method === 'DELETE') {
       const id = decodeURIComponent(url.slice('/api/accounts/'.length));
-      const db = await readDb();
-      db.accounts = db.accounts.filter((a) => a.id !== id);
-      await writeDb(db);
+      const meta = await readMeta();
+      meta.accounts = meta.accounts.filter((a) => a.id !== id);
+      await writeMeta(meta);
+      try {
+        await redis.del(wsKey(id));
+      } catch {
+        // ignore workspace cleanup error
+      }
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -440,34 +530,33 @@ export default async function handler(
         department?: string;
         gradeLevel?: string;
       }>(req);
-      const db = await readDb();
-      const idx = db.accounts.findIndex((a) => a.id === id);
+      const meta = await readMeta();
+      const idx = meta.accounts.findIndex((a) => a.id === id);
       if (idx === -1) {
         sendJson(res, 404, { error: 'Account not found' });
         return;
       }
       if (body.role && (body.role === 'teacher' || body.role === 'developer')) {
-        db.accounts[idx].role = body.role;
+        meta.accounts[idx].role = body.role;
       }
       if (body.schoolName !== undefined) {
-        db.accounts[idx].schoolName = body.schoolName.trim() || undefined;
+        meta.accounts[idx].schoolName = body.schoolName.trim() || undefined;
       }
       if (body.department !== undefined) {
-        db.accounts[idx].department = body.department || undefined;
+        meta.accounts[idx].department = body.department || undefined;
       }
       if (body.gradeLevel !== undefined) {
-        db.accounts[idx].gradeLevel = body.gradeLevel || undefined;
+        meta.accounts[idx].gradeLevel = body.gradeLevel || undefined;
       }
-      await writeDb(db);
-      sendJson(res, 200, { user: sanitizeUser(db.accounts[idx]) });
+      await writeMeta(meta);
+      sendJson(res, 200, { user: sanitizeUser(meta.accounts[idx]) });
       return;
     }
 
     // GET /api/sync (isolated per userId)
     if (url === '/api/sync' && req.method === 'GET') {
       const userId = resolveUserId(req);
-      const db = await readDb();
-      const ws = getWorkspaceForUser(db, userId);
+      const ws = await readWorkspace(userId);
       sendJson(res, 200, {
         students: ws.students,
         results: ws.results,
@@ -488,8 +577,7 @@ export default async function handler(
     if (url === '/api/sync' && req.method === 'PUT') {
       const userId = resolveUserId(req);
       const body = await readJsonBody<Partial<UserWorkspaceData>>(req);
-      const db = await readDb();
-      const ws = getWorkspaceForUser(db, userId);
+      const ws = await readWorkspace(userId);
       if (body.students !== undefined) ws.students = body.students;
       if (body.results !== undefined) ws.results = body.results;
       if (body.sheetMeta !== undefined) ws.sheetMeta = body.sheetMeta;
@@ -500,16 +588,7 @@ export default async function handler(
       if (body.ecrSectionLinks !== undefined) ws.ecrSectionLinks = body.ecrSectionLinks;
       if (body.docxHeaderFooter !== undefined) ws.docxHeaderFooter = body.docxHeaderFooter;
       if (body.curriculumBanks !== undefined) ws.curriculumBanks = body.curriculumBanks;
-      if (userId) {
-        db.userData[userId] = ws;
-      } else {
-        db.students = ws.students;
-        db.results = ws.results;
-        db.sheetMeta = ws.sheetMeta;
-        db.answerKey = ws.answerKey;
-        db.quizzes = ws.quizzes;
-      }
-      await writeDb(db);
+      await writeWorkspace(userId, ws);
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -518,26 +597,20 @@ export default async function handler(
     if (url === '/api/results' && req.method === 'POST') {
       const userId = resolveUserId(req);
       const result = await readJsonBody<{ id?: string }>(req);
-      const db = await readDb();
-      const ws = getWorkspaceForUser(db, userId);
+      const ws = await readWorkspace(userId);
       const rid = result?.id;
       ws.results = rid
         ? [result, ...ws.results.filter((r) => (r as { id?: string })?.id !== rid)]
         : [result, ...ws.results];
-      if (userId) {
-        db.userData[userId] = ws;
-      } else {
-        db.results = ws.results;
-      }
-      await writeDb(db);
+      await writeWorkspace(userId, ws);
       sendJson(res, 201, { ok: true, results: ws.results });
       return;
     }
 
     // GET /api/licenses
     if (url === '/api/licenses' && req.method === 'GET') {
-      const db = await readDb();
-      sendJson(res, 200, { licenses: db.licenses });
+      const meta = await readMeta();
+      sendJson(res, 200, { licenses: meta.licenses });
       return;
     }
 
@@ -548,9 +621,9 @@ export default async function handler(
         body.duration === '1m' || body.duration === '3m' || body.duration === '1y' || body.duration === 'lifetime'
           ? body.duration
           : '1m';
-      const db = await readDb();
+      const meta = await readMeta();
       let code = generateLicenseCodeString();
-      while (db.licenses.some((l) => l.code === code)) {
+      while (meta.licenses.some((l) => l.code === code)) {
         code = generateLicenseCodeString();
       }
       const record: LicenseCodeRecord = {
@@ -560,8 +633,8 @@ export default async function handler(
         createdAt: new Date().toISOString(),
         createdBy: (body.createdBy ?? 'scanmo2026').trim(),
       };
-      db.licenses = [record, ...db.licenses];
-      await writeDb(db);
+      meta.licenses = [record, ...meta.licenses];
+      await writeMeta(meta);
       sendJson(res, 201, { license: record });
       return;
     }
@@ -569,9 +642,9 @@ export default async function handler(
     // DELETE /api/licenses/:id
     if (url.startsWith('/api/licenses/') && req.method === 'DELETE') {
       const id = decodeURIComponent(url.slice('/api/licenses/'.length));
-      const db = await readDb();
-      db.licenses = db.licenses.filter((l) => l.id !== id);
-      await writeDb(db);
+      const meta = await readMeta();
+      meta.licenses = meta.licenses.filter((l) => l.id !== id);
+      await writeMeta(meta);
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -587,14 +660,14 @@ export default async function handler(
         return;
       }
 
-      const db = await readDb();
-      const licIdx = db.licenses.findIndex((l) => l.code.toUpperCase() === normCode);
+      const meta = await readMeta();
+      const licIdx = meta.licenses.findIndex((l) => l.code.toUpperCase() === normCode);
       if (licIdx === -1) {
         sendJson(res, 404, { error: 'Invalid license code. Please check the code and try again.' });
         return;
       }
 
-      const lic = db.licenses[licIdx];
+      const lic = meta.licenses[licIdx];
       if (lic.redeemedAt) {
         sendJson(res, 409, {
           error: `This license code (${lic.code}) has already been used and cannot be redeemed again.`,
@@ -602,35 +675,35 @@ export default async function handler(
         return;
       }
 
-      const acctIdx = db.accounts.findIndex((a) => a.id === userId);
+      const acctIdx = meta.accounts.findIndex((a) => a.id === userId);
       if (acctIdx === -1) {
         sendJson(res, 404, { error: 'User account not found.' });
         return;
       }
 
-      const acct = db.accounts[acctIdx];
+      const acct = meta.accounts[acctIdx];
       const nextExpiry =
         acct.licenseDuration === 'lifetime'
           ? null
           : computeLicenseExpiry(lic.duration, acct.licenseExpiresAt);
 
-      db.accounts[acctIdx] = {
+      meta.accounts[acctIdx] = {
         ...acct,
         licenseDuration: acct.licenseDuration === 'lifetime' ? 'lifetime' : lic.duration,
         licenseExpiresAt: nextExpiry,
       };
-      db.licenses[licIdx] = {
+      meta.licenses[licIdx] = {
         ...lic,
         redeemedByEmail: acct.email,
         redeemedByName: acct.fullName,
         redeemedAt: new Date().toISOString(),
       };
-      await writeDb(db);
+      await writeMeta(meta);
 
       const durationLabel = formatDurationLabel(lic.duration);
       sendJson(res, 200, {
-        user: sanitizeUser(db.accounts[acctIdx]),
-        license: db.licenses[licIdx],
+        user: sanitizeUser(meta.accounts[acctIdx]),
+        license: meta.licenses[licIdx],
         durationLabel,
         message: `License Code ${lic.code} is good for ${durationLabel}. It has been activated on your account and cannot be used again.`,
       });
@@ -647,12 +720,7 @@ export default async function handler(
         return;
       }
 
-      const db = await readDb();
-      const ws = db.userData[teacherId];
-      if (!ws) {
-        sendJson(res, 404, { error: 'This quiz link is invalid or no longer available.' });
-        return;
-      }
+      const ws = await readWorkspace(teacherId);
       const quiz = (ws.quizzes as Array<{
         id: string;
         name: string;
@@ -668,7 +736,8 @@ export default async function handler(
         return;
       }
 
-      const teacher = db.accounts.find((a) => a.id === teacherId);
+      const meta = await readMeta();
+      const teacher = meta.accounts.find((a) => a.id === teacherId);
       sendJson(res, 200, {
         quiz: {
           id: quiz.id,
@@ -710,12 +779,7 @@ export default async function handler(
         return;
       }
 
-      const db = await readDb();
-      const ws = db.userData[teacherId];
-      if (!ws) {
-        sendJson(res, 404, { error: 'Teacher workspace not found.' });
-        return;
-      }
+      const ws = await readWorkspace(teacherId);
 
       const quiz = (ws.quizzes as Array<{
         id: string;
@@ -806,8 +870,7 @@ export default async function handler(
       };
 
       ws.results = [savedResult, ...ws.results];
-      db.userData[teacherId] = ws;
-      await writeDb(db);
+      await writeWorkspace(teacherId, ws);
 
       sendJson(res, 201, {
         ok: true,
@@ -845,8 +908,7 @@ export default async function handler(
         return;
       }
 
-      const db = await readDb();
-      const ws = getWorkspaceForUser(db, teacherId);
+      const ws = await readWorkspace(teacherId);
       const quiz = (ws.quizzes as Array<{ id: string; name: string }>).find((item) => item.id === quizId);
       const list = ws.lockedSessions ?? [];
       const entry = {
@@ -863,8 +925,7 @@ export default async function handler(
         status: 'locked' as const,
       };
       ws.lockedSessions = [entry, ...list.filter((s) => s.id !== sessionId)];
-      db.userData[teacherId] = ws;
-      await writeDb(db);
+      await writeWorkspace(teacherId, ws);
 
       sendJson(res, 200, { ok: true, session: entry });
       return;
@@ -880,8 +941,7 @@ export default async function handler(
         sendJson(res, 200, { status: 'none' });
         return;
       }
-      const db = await readDb();
-      const ws = db.userData[teacherId];
+      const ws = await readWorkspace(teacherId);
       const found = (ws?.lockedSessions ?? []).find((s) => s.id === sid && s.quizId === quizId);
       sendJson(res, 200, { status: found ? found.status : 'none' });
       return;
@@ -895,8 +955,7 @@ export default async function handler(
         return;
       }
       const body = await readJsonBody<{ sessionId?: string; unlockAllQuizId?: string }>(req);
-      const db = await readDb();
-      const ws = getWorkspaceForUser(db, userId);
+      const ws = await readWorkspace(userId);
       const list = ws.lockedSessions ?? [];
       const nowIso = new Date().toISOString();
 
@@ -909,8 +968,7 @@ export default async function handler(
         }
         return s;
       });
-      db.userData[userId] = ws;
-      await writeDb(db);
+      await writeWorkspace(userId, ws);
 
       sendJson(res, 200, { ok: true, lockedSessions: ws.lockedSessions });
       return;

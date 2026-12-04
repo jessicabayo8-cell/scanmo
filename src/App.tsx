@@ -259,7 +259,19 @@ export function App() {
           const nextScriptUrl = data.ecrScriptUrl ?? '';
           const nextSectionLinks = data.ecrSectionLinks ?? {};
           setStudents(data.students);
-          setResults(data.results);
+          setResults((prev) => {
+            const localImgMap = new Map<string, string>();
+            for (const item of prev) {
+              if (item.capturedImageUrl) localImgMap.set(item.id, item.capturedImageUrl);
+            }
+            return data.results.map((item) =>
+              item.capturedImageUrl
+                ? item
+                : localImgMap.has(item.id)
+                  ? { ...item, capturedImageUrl: localImgMap.get(item.id) }
+                  : item,
+            );
+          });
           setSheetMeta(data.sheetMeta);
           setAnswerKey(data.answerKey);
           setQuizzes(data.quizzes ?? []);
