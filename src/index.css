@@ -4640,10 +4640,10 @@ table.results-table {
   }
 
   .kp-mobile-title {
-    font-size: 1.25rem;
+    font-size: 1.42rem;
     font-weight: 800;
     color: #111827;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
   }
 
   .kp-mobile-settings-btn {
@@ -4887,11 +4887,104 @@ table.results-table {
   .kp-settings-sheet {
     width: 100%;
     max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
     background: #ffffff;
     border-top-left-radius: 22px;
     border-top-right-radius: 22px;
     padding: 1.15rem 1.2rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
     box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.2);
+  }
+
+  .kp-account-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .kp-account-card h4 {
+    margin: 0 0 0.55rem;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #15803d;
+  }
+
+  .kp-account-meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.84rem;
+    padding: 0.22rem 0;
+    color: #475569;
+  }
+
+  .kp-account-meta-row strong {
+    color: #0f172a;
+    font-weight: 700;
+    text-align: right;
+    word-break: break-all;
+  }
+
+  .kp-account-btn-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.5rem;
+    margin-top: 0.7rem;
+  }
+
+  .kp-quick-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.45rem;
+    margin: 0.85rem 0 0.5rem;
+  }
+
+  .kp-quick-btn {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.6rem 0.25rem;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #15803d;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    cursor: pointer;
+    text-align: center;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .kp-quick-btn:hover {
+    background: #f0fdf4;
+    border-color: #86efac;
+  }
+
+  .kp-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 0.15rem;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .kp-toggle-row strong {
+    display: block;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #111827;
+  }
+
+  .kp-toggle-row span {
+    display: block;
+    font-size: 0.78rem;
+    color: #6b7280;
   }
 
   .kp-action-sheet-head h3 {

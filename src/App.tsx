@@ -896,6 +896,11 @@ export function App() {
               setResults(nextResults);
               void pushSync({ students: nextStudents, results: nextResults });
             }}
+            onDeleteStudent={(studentId) => {
+              const nextStudents = students.filter((s) => s.id !== studentId);
+              setStudents(nextStudents);
+              void pushSync({ students: nextStudents });
+            }}
           />
         )}
 

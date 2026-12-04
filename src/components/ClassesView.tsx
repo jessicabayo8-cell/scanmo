@@ -14,6 +14,7 @@ interface ClassesViewProps {
   onGoToStudents: () => void;
   onOpenCameraScan: () => void;
   onDeleteClass: (quizClass: string) => void;
+  onDeleteStudent: (studentId: string) => void;
 }
 
 export function ClassesView({
@@ -25,15 +26,20 @@ export function ClassesView({
   onGoToStudents,
   onOpenCameraScan,
   onDeleteClass,
+  onDeleteStudent,
 }: ClassesViewProps) {
   const [selectedGrade, setSelectedGrade] = useState<string>('ALL');
   const [selectedClass, setSelectedClass] = useState<string | null>(null);
   const [classSearch, setClassSearch] = useState('');
+  const [studentQuery, setStudentQuery] = useState('');
+  const [appliedStudentQuery, setAppliedStudentQuery] = useState('');
+  const [sectionTab, setSectionTab] = useState<'papers' | 'students'>('students');
   const [confirmDeleteClass, setConfirmDeleteClass] = useState<{
     quizClass: string;
     studentCount: number;
     resultCount: number;
   } | null>(null);
+  const [confirmDeleteStudent, setConfirmDeleteStudent] = useState<StudentRecord | null>(null);
   const [docxOpen, setDocxOpen] = useState(false);
   const [viewingSheet, setViewingSheet] = useState<SavedScanResult | null>(null);
 
@@ -350,7 +356,154 @@ export function ClassesView({
                 </div>
               </div>
 
-              {activeGroup.results.length === 0 ? (
+              {/* Section Tabs (Graded Papers vs Enrolled Students) + Student Search Bar */}
+              <div
+                style={{
+                  padding: '0.75rem 1rem',
+                  borderBottom: '1px solid var(--border)',
+                  background: '#f8fafc',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.6rem',
+                }}
+              >
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${sectionTab === 'students' ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => setSectionTab('students')}
+                  >
+                    <Users size={14} />
+                    <span>Students ({activeGroup.students.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${sectionTab === 'papers' ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => setSectionTab('papers')}
+                  >
+                    <FileText size={14} />
+                    <span>Graded Papers ({activeGroup.results.length})</span>
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setAppliedStudentQuery(studentQuery.trim().toLowerCase());
+                  }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flex: '1 1 240px', maxWidth: 380 }}
+                >
+                  <div style={{ position: 'relative', flex: 1 }}>
+                    <Search
+                      size={14}
+                      style={{
+                        position: 'absolute',
+                        left: '0.65rem',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        color: 'var(--text-muted)',
+                      }}
+                    />
+                    <input
+                      type="text"
+                      value={studentQuery}
+                      onChange={(e) => {
+                        setStudentQuery(e.target.value);
+                        setAppliedStudentQuery(e.target.value.trim().toLowerCase());
+                      }}
+                      placeholder="Search student name or ID..."
+                      style={{ width: '100%', paddingLeft: '2rem', height: 34, fontSize: '0.84rem' }}
+                    />
+                  </div>
+                  <button type="submit" className="btn btn-secondary btn-sm" style={{ height: 34 }}>
+                    <Search size={13} />
+                    <span>Search</span>
+                  </button>
+                  {(studentQuery || appliedStudentQuery) && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{ height: 34 }}
+                      onClick={() => {
+                        setStudentQuery('');
+                        setAppliedStudentQuery('');
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </form>
+              </div>
+
+              {sectionTab === 'students' ? (
+                <div style={{ padding: '1rem' }}>
+                  {(() => {
+                    const filteredStudents = activeGroup.students.filter((s) => {
+                      if (!appliedStudentQuery) return true;
+                      return (
+                        s.fullName.toLowerCase().includes(appliedStudentQuery) ||
+                        s.scanmoId.toLowerCase().includes(appliedStudentQuery) ||
+                        (s.lrn || '').toLowerCase().includes(appliedStudentQuery)
+                      );
+                    });
+                    if (filteredStudents.length === 0) {
+                      return (
+                        <div className="empty-state" style={{ padding: '1.25rem 0.5rem' }}>
+                          <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                            {appliedStudentQuery
+                              ? `No student matching "${studentQuery}" in ${activeGroup.quizClass}`
+                              : `No students enrolled in ${activeGroup.quizClass} yet`}
+                          </div>
+                          <p style={{ margin: '0.3rem 0 0', fontSize: '0.84rem' }}>
+                            Use Students &amp; Import CSV to add students to this section.
+                          </p>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                        {filteredStudents.map((s) => (
+                          <div
+                            key={s.id}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '0.5rem',
+                              padding: '0.55rem 0.75rem',
+                              background: 'var(--bg-subtle)',
+                              border: '1px solid var(--border)',
+                              borderRadius: 10,
+                              fontSize: '0.86rem',
+                            }}
+                          >
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                                {s.fullName}
+                              </div>
+                              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                                ID: <span className="mono-num">{s.scanmoId}</span>
+                                {s.lrn ? ` · LRN: ${s.lrn}` : ''}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() => setConfirmDeleteStudent(s)}
+                              title={`Delete ${s.fullName}`}
+                            >
+                              <Trash2 size={13} />
+                              <span>Delete</span>
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : activeGroup.results.length === 0 ? (
                 <div style={{ padding: '1.1rem' }}>
                   <div className="empty-state" style={{ padding: '1rem 0.5rem' }}>
                     <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
@@ -361,37 +514,6 @@ export function ClassesView({
                       automatically.
                     </p>
                   </div>
-                  {activeGroup.students.length > 0 && (
-                    <div style={{ marginTop: '0.75rem', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
-                      <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
-                        Enrolled Students ({activeGroup.students.length})
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                        {activeGroup.students.slice(0, 12).map((s) => (
-                          <div
-                            key={s.id}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              padding: '0.45rem 0.65rem',
-                              background: 'var(--bg-subtle)',
-                              borderRadius: 8,
-                              fontSize: '0.85rem',
-                            }}
-                          >
-                            <span style={{ fontWeight: 600 }}>{s.fullName}</span>
-                            <span className="badge badge-blue mono-num">{s.scanmoId}</span>
-                          </div>
-                        ))}
-                        {activeGroup.students.length > 12 && (
-                          <button type="button" className="btn btn-soft btn-sm" onClick={onGoToStudents}>
-                            View all {activeGroup.students.length} students
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
                 </div>
               ) : (
                 <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
@@ -409,7 +531,18 @@ export function ClassesView({
                       </tr>
                     </thead>
                     <tbody>
-                      {activeGroup.results.map((r) => (
+                      {activeGroup.results
+                        .filter((r) => {
+                          if (!appliedStudentQuery) return true;
+                          return (
+                            (r.fullName || '').toLowerCase().includes(appliedStudentQuery) ||
+                            (r.firstName || '').toLowerCase().includes(appliedStudentQuery) ||
+                            (r.lastName || '').toLowerCase().includes(appliedStudentQuery) ||
+                            (r.scanmoId || '').toLowerCase().includes(appliedStudentQuery) ||
+                            (r.lrn || '').toLowerCase().includes(appliedStudentQuery)
+                          );
+                        })
+                        .map((r) => (
                         <tr key={r.id}>
                           <td>
                             <span className="badge badge-blue mono-num">{r.scanmoId}</span>
@@ -453,6 +586,60 @@ export function ClassesView({
           )}
         </div>
         </>
+      )}
+
+      {/* Confirmation Modal before deleting an individual Student */}
+      {confirmDeleteStudent && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Delete Student"
+          onClick={() => setConfirmDeleteStudent(null)}
+        >
+          <div className="modal-card" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>Remove Student</h3>
+                <p>This removes the student from the class roster.</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => setConfirmDeleteStudent(null)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--text-secondary)' }}>
+                Remove <strong>{confirmDeleteStudent.fullName}</strong> (ID:{' '}
+                <span className="mono-num">{confirmDeleteStudent.scanmoId}</span>)?
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => setConfirmDeleteStudent(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => {
+                    onDeleteStudent(confirmDeleteStudent.id);
+                    setConfirmDeleteStudent(null);
+                  }}
+                >
+                  <Trash2 size={14} />
+                  <span>Delete Student</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Confirmation Modal before deleting a Class / Section */}

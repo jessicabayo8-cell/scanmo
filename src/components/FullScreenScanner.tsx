@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { compressCapturedSheetUrl } from '../utils/imageDpi';
+import { triggerScanFeedback, warmUpScannerAudio } from '../utils/scannerAudio';
 import { detectFiducialCorners, detectFiducialCornersGuided } from '../omr/fiducialDetector';
 import { getCanonicalFiducials } from '../omr/sheetLayout';
 import {
@@ -325,6 +326,7 @@ export function FullScreenScanner({
       };
 
       // Do NOT auto-save when scanning; let the user review or rescan freely without creating duplicates.
+      triggerScanFeedback();
       setActiveResult({
         analysis,
         scanTimeMs,
@@ -336,6 +338,10 @@ export function FullScreenScanner({
     },
     [findStudent],
   );
+
+  useEffect(() => {
+    warmUpScannerAudio();
+  }, []);
 
   const gradeFrame = useCallback(
     (frameData: ImageData, corners: CornerQuad, isManualSnap = false) => {

@@ -1,4 +1,7 @@
+import { Eye, Search } from 'lucide-react';
+import { useState } from 'react';
 import { SavedScanResult } from '../types';
+import { GradedSheetModal } from './GradedSheetModal';
 
 interface MobileReportsViewProps {
   results: SavedScanResult[];
@@ -6,7 +9,22 @@ interface MobileReportsViewProps {
 }
 
 export function MobileReportsView({ results, onOpenQuizResults }: MobileReportsViewProps) {
-  const recentScans = results.slice(0, 8);
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [viewingSheet, setViewingSheet] = useState<SavedScanResult | null>(null);
+
+  const q = appliedQuery;
+  const filteredResults = q
+    ? results.filter(
+        (r) =>
+          (r.fullName || '').toLowerCase().includes(q) ||
+          (r.scanmoId || '').toLowerCase().includes(q) ||
+          (r.testTitle || '').toLowerCase().includes(q) ||
+          (r.quizClass || r.section || '').toLowerCase().includes(q),
+      )
+    : results;
+
+  const recentScans = q ? filteredResults.slice(0, 25) : filteredResults.slice(0, 8);
 
   // Group results by exam title
   const examGroups = new Map<
@@ -51,25 +69,97 @@ export function MobileReportsView({ results, onOpenQuizResults }: MobileReportsV
 
   return (
     <section className="kp-reports-page" aria-label="Reports">
+      {/* Search Bar + Search Button */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setAppliedQuery(searchInput.trim().toLowerCase());
+        }}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.45rem',
+          marginBottom: '0.75rem',
+        }}
+      >
+        <div style={{ position: 'relative', flex: 1 }}>
+          <Search
+            size={15}
+            style={{
+              position: 'absolute',
+              left: '0.7rem',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              color: 'var(--text-muted)',
+            }}
+          />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => {
+              setSearchInput(e.target.value);
+              setAppliedQuery(e.target.value.trim().toLowerCase());
+            }}
+            placeholder="Search student, ID, section, or exam..."
+            style={{ width: '100%', paddingLeft: '2.1rem', height: 38, fontSize: '0.88rem' }}
+          />
+        </div>
+        <button type="submit" className="btn btn-primary btn-sm" style={{ height: 38 }}>
+          <Search size={14} />
+          <span>Search</span>
+        </button>
+        {(searchInput || appliedQuery) && (
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            style={{ height: 38 }}
+            onClick={() => {
+              setSearchInput('');
+              setAppliedQuery('');
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </form>
+
       {/* Card 1: Recent scans */}
       <div className="kp-report-card">
-        <h2 className="kp-report-card-title">Recent scans</h2>
+        <h2 className="kp-report-card-title">
+          {q ? `Matching scans (${filteredResults.length})` : 'Recent scans'}
+        </h2>
         {recentScans.length === 0 ? (
           <p className="kp-report-empty">
-            No scans yet. Scores you save after scanning show up here.
+            {q
+              ? `No scans matching "${searchInput}".`
+              : 'No scans yet. Scores you save after scanning show up here.'}
           </p>
         ) : (
           <div className="kp-report-list">
             {recentScans.map((r) => (
-              <div key={r.id} className="kp-report-row">
-                <div>
+              <div key={r.id} className="kp-report-row" style={{ gap: '0.5rem' }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
                   <strong>{r.fullName || `ID ${r.scanmoId || 'Unknown'}`}</strong>
                   <span>
-                    {r.testTitle} &bull; {new Date(r.timestamp).toLocaleDateString()}
+                    {r.testTitle}
+                    {r.quizClass || r.section ? ` · ${r.quizClass || r.section}` : ''}
+                    {' • '}
+                    {new Date(r.timestamp).toLocaleDateString()}
                   </span>
                 </div>
-                <div className="kp-report-score-pill">
-                  {r.score}/{r.total} ({Math.round(r.percentage)}%)
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <div className="kp-report-score-pill">
+                    {r.score}/{r.total} ({Math.round(r.percentage)}%)
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-xs"
+                    onClick={() => setViewingSheet(r)}
+                    title="View captured answer sheet"
+                    style={{ padding: '0.3rem 0.45rem' }}
+                  >
+                    <Eye size={13} />
+                  </button>
                 </div>
               </div>
             ))}
@@ -127,6 +217,12 @@ export function MobileReportsView({ results, onOpenQuizResults }: MobileReportsV
           </div>
         )}
       </div>
+      {viewingSheet && (
+        <GradedSheetModal
+          result={viewingSheet}
+          onClose={() => setViewingSheet(null)}
+        />
+      )}
     </section>
   );
 }

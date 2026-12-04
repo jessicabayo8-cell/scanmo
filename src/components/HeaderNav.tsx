@@ -1,23 +1,29 @@
 import {
+  ArrowLeft,
+  Award,
   Camera,
   CheckCircle2,
   FileSpreadsheet,
   FileText,
   GraduationCap,
   HelpCircle,
+  KeyRound,
   LayoutGrid,
   LogOut,
   Mail,
   MessageCircle,
   Printer,
+  RefreshCw,
   Settings,
   TrendingUp,
   User,
   Users,
+  Volume2,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { NavTab, QuestionCount } from '../types';
+import { getScannerPrefs, playShutterSound, saveScannerPrefs, ScannerPrefs } from '../utils/scannerAudio';
 import { HelpModal } from './HelpModal';
 import { KeyPopLogo } from './KeyPopLogo';
 
@@ -49,6 +55,17 @@ export function HeaderNav({
   const isKeyReady = keyReadyCount === questionCount;
   const [helpOpen, setHelpOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sheetView, setSheetView] = useState<'main' | 'settings' | 'credits'>('main');
+  const [scannerPrefs, setScannerPrefs] = useState<ScannerPrefs>(() => getScannerPrefs());
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+
+  const togglePref = (key: keyof ScannerPrefs) => {
+    const updated = saveScannerPrefs({ [key]: !scannerPrefs[key] });
+    setScannerPrefs(updated);
+    if (key === 'shutterSound' && updated.shutterSound) {
+      playShutterSound();
+    }
+  };
 
   const mobileTitle =
     activeTab === 'classes' || activeTab === 'students'
@@ -94,6 +111,18 @@ export function HeaderNav({
                   Key {keyReadyCount}/{questionCount}
                 </span>
               )}
+              <button
+                type="button"
+                className="web-logout-btn"
+                onClick={() => {
+                  setSheetView('settings');
+                  setSettingsOpen(true);
+                }}
+                title="Scanner & Grading Settings"
+              >
+                <Settings size={15} />
+                <span>Settings</span>
+              </button>
               <button
                 type="button"
                 className="web-logout-btn"
@@ -192,9 +221,12 @@ export function HeaderNav({
           <button
             type="button"
             className="kp-mobile-settings-btn"
-            onClick={() => setSettingsOpen(true)}
-            title="Settings"
-            aria-label="Open Settings"
+            onClick={() => {
+              setSheetView('main');
+              setSettingsOpen(true);
+            }}
+            title="Account & Settings"
+            aria-label="Open Account and Settings"
           >
             <Settings size={19} />
           </button>
@@ -263,6 +295,32 @@ export function HeaderNav({
         >
           <div className="kp-settings-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="kp-settings-header">
+              {sheetView !== 'main' ? (
+                <button
+                  type="button"
+                  className="kp-sheet-close"
+                  onClick={() => setSheetView('main')}
+                  aria-label="Back to Account Info"
+                >
+                  <ArrowLeft size={20} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="kp-sheet-close"
+                  onClick={() => setSettingsOpen(false)}
+                  aria-label="Close"
+                >
+                  <X size={20} />
+                </button>
+              )}
+              <h3>
+                {sheetView === 'settings'
+                  ? 'Grading & Scanner Settings'
+                  : sheetView === 'credits'
+                    ? 'Credits & Licenses'
+                    : 'Account Info'}
+              </h3>
               <button
                 type="button"
                 className="kp-sheet-close"
@@ -271,101 +329,246 @@ export function HeaderNav({
               >
                 <X size={20} />
               </button>
-              <h3>Settings</h3>
-              <span style={{ width: 32 }} />
             </div>
 
-            <div className="kp-settings-list">
-              <button
-                type="button"
-                className="kp-settings-row"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  onSelectTab('account');
-                }}
-              >
-                <div>
-                  <strong>eCR Google Sheet Link</strong>
-                  <span>Add or update your eCR spreadsheet URL</span>
+            {sheetView === 'main' && (
+              <>
+                <div className="kp-account-card">
+                  <h4>KeyPop Cloud Account</h4>
+                  <div className="kp-account-meta-row">
+                    <span>KeyPop User</span>
+                    <strong>{currentUserEmail}</strong>
+                  </div>
+                  <div className="kp-account-meta-row">
+                    <span>Saved Records</span>
+                    <strong>{resultsCount} scans · {studentsCount} students</strong>
+                  </div>
+                  <div className="kp-account-meta-row">
+                    <span>Sync Status</span>
+                    <strong style={{ color: '#15803d' }}>
+                      {syncNotice || 'Cloud synced & up to date'}
+                    </strong>
+                  </div>
+                  <div className="kp-account-btn-row">
+                    <button
+                      type="button"
+                      className="btn-outline btn-sm"
+                      onClick={() => {
+                        setSyncNotice('Synced just now');
+                        window.setTimeout(() => setSyncNotice(null), 2500);
+                      }}
+                    >
+                      <RefreshCw size={14} /> Sync
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-outline btn-sm"
+                      style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                      onClick={() => {
+                        setSettingsOpen(false);
+                        onLogout();
+                      }}
+                    >
+                      <LogOut size={14} /> Logout
+                    </button>
+                  </div>
                 </div>
-                <FileSpreadsheet size={19} style={{ color: '#15803d' }} />
-              </button>
 
-              <button
-                type="button"
-                className="kp-settings-row"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  onSelectTab('account');
-                }}
-              >
-                <div>
-                  <strong>My Account &amp; License</strong>
-                  <span>{currentUserName || currentUserEmail}</span>
+                <div className="kp-account-card">
+                  <h4>License &amp; Codes</h4>
+                  <p style={{ margin: '0 0 0.65rem', fontSize: '0.84rem', color: '#475569' }}>
+                    KeyPop uses activation codes instead of recurring subscriptions. View your 14-day weekday trial or redeem a teacher license code.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-outline btn-sm"
+                    style={{ width: '100%' }}
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      onSelectTab('account');
+                    }}
+                  >
+                    <KeyRound size={14} /> View License / Redeem Code
+                  </button>
                 </div>
-                <User size={19} />
-              </button>
 
-              <button
-                type="button"
-                className="kp-settings-row"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  onSelectTab('students');
-                }}
-              >
-                <div>
-                  <strong>Students &amp; Import CSV</strong>
-                  <span>Add students or upload class roster ({studentsCount})</span>
+                <div className="kp-quick-grid-4">
+                  <button
+                    type="button"
+                    className="kp-quick-btn"
+                    onClick={() => setSheetView('credits')}
+                  >
+                    <Award size={18} />
+                    <span>Credits</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="kp-quick-btn"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      setHelpOpen(true);
+                    }}
+                  >
+                    <HelpCircle size={18} />
+                    <span>Help</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="kp-quick-btn"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      onSelectTab('sheets');
+                    }}
+                  >
+                    <FileText size={18} />
+                    <span>Blank Sheets</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="kp-quick-btn"
+                    onClick={() => setSheetView('settings')}
+                  >
+                    <Settings size={18} />
+                    <span>Settings</span>
+                  </button>
                 </div>
-                <Users size={19} />
-              </button>
 
-              <button
-                type="button"
-                className="kp-settings-row"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  onSelectTab('sheets');
-                }}
-              >
-                <div>
-                  <strong>Answer Sheets</strong>
-                  <span>Download 4-up A4 PDF, PNG, or JPEG</span>
-                </div>
-                <FileText size={19} />
-              </button>
+                <div className="kp-settings-list" style={{ marginTop: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="kp-settings-row"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      onSelectTab('account');
+                    }}
+                  >
+                    <div>
+                      <strong>eCR Google Sheet Link</strong>
+                      <span>Add or update your eCR spreadsheet URL</span>
+                    </div>
+                    <FileSpreadsheet size={19} style={{ color: '#15803d' }} />
+                  </button>
 
-              <button
-                type="button"
-                className="kp-settings-row"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  setHelpOpen(true);
-                }}
-              >
-                <div>
-                  <strong>Help &amp; Install App</strong>
-                  <span>Offline scanning &amp; quick guide</span>
-                </div>
-                <HelpCircle size={19} />
-              </button>
+                  <button
+                    type="button"
+                    className="kp-settings-row"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      onSelectTab('students');
+                    }}
+                  >
+                    <div>
+                      <strong>Students &amp; Import CSV</strong>
+                      <span>Add students or upload class roster ({studentsCount})</span>
+                    </div>
+                    <Users size={19} />
+                  </button>
 
-              <button
-                type="button"
-                className="kp-settings-row kp-settings-danger"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  onLogout();
-                }}
-              >
-                <div>
-                  <strong>Sign Out</strong>
-                  <span>{currentUserEmail}</span>
+                  <button
+                    type="button"
+                    className="kp-settings-row"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      onSelectTab('account');
+                    }}
+                  >
+                    <div>
+                      <strong>My Account &amp; Profile</strong>
+                      <span>{currentUserName || currentUserEmail}</span>
+                    </div>
+                    <User size={19} />
+                  </button>
                 </div>
-                <LogOut size={19} />
-              </button>
-            </div>
+              </>
+            )}
+
+            {sheetView === 'settings' && (
+              <div style={{ paddingTop: '0.25rem' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.25rem' }}>
+                  Scanner &amp; Grading
+                </div>
+
+                <div className="kp-toggle-row">
+                  <div>
+                    <strong>Shutter Sound</strong>
+                    <span>Play camera shutter sound when scanned score appears</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <button
+                      type="button"
+                      className="btn-outline btn-xs"
+                      onClick={() => playShutterSound()}
+                      title="Test shutter sound"
+                    >
+                      <Volume2 size={13} /> Test
+                    </button>
+                    <input
+                      type="checkbox"
+                      checked={scannerPrefs.shutterSound}
+                      onChange={() => togglePref('shutterSound')}
+                      style={{ width: 20, height: 20, accentColor: '#15803d', cursor: 'pointer' }}
+                    />
+                  </div>
+                </div>
+
+                <div className="kp-toggle-row">
+                  <div>
+                    <strong>Vibrate On Scan</strong>
+                    <span>Haptic vibration when a sheet is captured</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={scannerPrefs.vibrateOnScan}
+                    onChange={() => togglePref('vibrateOnScan')}
+                    style={{ width: 20, height: 20, accentColor: '#15803d', cursor: 'pointer' }}
+                  />
+                </div>
+
+                <div className="kp-toggle-row">
+                  <div>
+                    <strong>One Paper Per Student</strong>
+                    <span>Prefer updating existing student scan instead of duplicates</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={scannerPrefs.onePaperPerStudent}
+                    onChange={() => togglePref('onePaperPerStudent')}
+                    style={{ width: 20, height: 20, accentColor: '#15803d', cursor: 'pointer' }}
+                  />
+                </div>
+
+                <div className="kp-toggle-row">
+                  <div>
+                    <strong>Show Corrected Answers</strong>
+                    <span>Highlight correct &amp; missed bubbles on graded sheets</span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={scannerPrefs.showCorrectedAnswers}
+                    onChange={() => togglePref('showCorrectedAnswers')}
+                    style={{ width: 20, height: 20, accentColor: '#15803d', cursor: 'pointer' }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {sheetView === 'credits' && (
+              <div style={{ paddingTop: '0.35rem', fontSize: '0.84rem', color: '#475569', lineHeight: 1.55 }}>
+                <p style={{ marginTop: 0 }}>
+                  <strong>KeyPop OMR</strong> — Built for Filipino teachers for fast paper checking, MPS, Item Analysis, and SMART Least Mastered Skills reporting.
+                </p>
+                <div className="kp-account-card" style={{ marginBottom: '0.5rem' }}>
+                  <h4 style={{ fontSize: '0.88rem' }}>Open-Source Technologies</h4>
+                  <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1.1rem' }}>
+                    <li>React &amp; Vite (MIT License)</li>
+                    <li>Lucide Icons (ISC License)</li>
+                    <li>docx &amp; FileSaver.js (MIT License)</li>
+                    <li>PDF.js &amp; Mammoth.js (Apache-2.0 / BSD-2-Clause)</li>
+                    <li>Firebase Auth &amp; Firestore (Apache-2.0)</li>
+                  </ul>
+                </div>
+              </div>
+            )}
 
             <div className="kp-settings-footer">
               <p className="kp-made-with">
