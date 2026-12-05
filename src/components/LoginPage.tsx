@@ -464,27 +464,11 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                 </div>
               </div>
 
-              {mode === 'reset' && (
+              {(mode === 'signup' || mode === 'reset') && (
                 <div className="field">
-                  <label htmlFor="reset-school">Registered School Name (Verification)</label>
-                  <div className="input-icon-wrap">
-                    <User size={17} />
-                    <input
-                      id="reset-school"
-                      className="input"
-                      type="text"
-                      placeholder="Enter your registered school name"
-                      value={schoolName}
-                      onChange={(e) => setSchoolName(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-              )}
-
-              {mode === 'signup' && (
-                <div className="field">
-                  <label htmlFor="login-confirm">Confirm Password</label>
+                  <label htmlFor="login-confirm">
+                    {mode === 'reset' ? 'Confirm New Password' : 'Confirm Password'}
+                  </label>
                   <div className="input-icon-wrap">
                     <Lock size={17} />
                     <input
