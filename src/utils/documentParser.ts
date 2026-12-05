@@ -265,6 +265,21 @@ export async function extractTextFromPdf(file: File): Promise<string> {
   return pageTexts.join('\n');
 }
 
+/**
+ * Decodes a text/CSV file as UTF-8 first, automatically falling back to Windows-1252
+ * (ANSI) when invalid UTF-8 bytes are detected (e.g. Excel CSVs containing Ñ / ñ).
+ */
+export async function readFileTextSmart(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    text = new TextDecoder('windows-1252').decode(bytes);
+  }
+  return text.replace(/^\uFEFF/, '');
+}
+
 export async function extractTextFromDocument(file: File): Promise<string> {
   const lower = file.name.toLowerCase();
   if (lower.endsWith('.docx') || file.type.includes('wordprocessingml')) {
@@ -274,7 +289,7 @@ export async function extractTextFromDocument(file: File): Promise<string> {
     return extractTextFromPdf(file);
   }
   if (lower.endsWith('.txt')) {
-    return file.text();
+    return readFileTextSmart(file);
   }
   throw new Error('Unsupported file format. Please upload a .docx or .pdf file.');
 }

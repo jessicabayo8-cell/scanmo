@@ -13,7 +13,7 @@ import {
 import { ChangeEvent, FormEvent, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { StudentRecord } from '../types';
-import { extractRosterRowsFromDocx } from '../utils/documentParser';
+import { extractRosterRowsFromDocx, readFileTextSmart } from '../utils/documentParser';
 
 export const SAMPLE_STUDENT_ROSTER: readonly StudentRecord[] = [
   {
@@ -465,7 +465,7 @@ export function StudentRoster({
           allRecords.push(...records);
           totalSkipped += skipped;
         } else {
-          const text = await file.text();
+          const text = await readFileTextSmart(file);
           const { records, skipped } = parseStudentsCsv(text, fileFallbackSec);
           allRecords.push(...records);
           totalSkipped += skipped;
@@ -497,7 +497,7 @@ export function StudentRoster({
       ['90098', '109482150098', 'CHRYZANDER REI', 'ABAD', 'Grade 9', 'Diplomacy'],
       ['90418', '109482150418', 'CHLOE MAE', 'ABALOS', 'Grade 9', 'Enthusiastic'],
     ];
-    const csv = templateRows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+    const csv = '\uFEFF' + templateRows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -522,7 +522,7 @@ export function StudentRoster({
         s.quizClass,
       ]),
     ];
-    const csv = rows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
+    const csv = '\uFEFF' + rows.map((row) => row.map(escapeCsvCell).join(',')).join('\r\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

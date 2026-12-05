@@ -122,7 +122,7 @@ function resolveQuizCreatedDate(quizCreated: string | undefined, results: SavedS
 }
 
 function triggerCsvDownload(filename: string, rows: Array<Array<string | number>>) {
-  const csv = rows.map((r) => r.map(escapeCsvCell).join(',')).join('\r\n');
+  const csv = '\uFEFF' + rows.map((r) => r.map(escapeCsvCell).join(',')).join('\r\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
