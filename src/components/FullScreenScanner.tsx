@@ -119,6 +119,7 @@ export function FullScreenScanner({
   } | null>(null);
   const [showAnnotatedPaper, setShowAnnotatedPaper] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState<{
     oldResult: SavedScanResult;
     newResult: SavedScanResult;
@@ -599,13 +600,15 @@ export function FullScreenScanner({
       onUpsertStudent(newStudent);
     }
     scanCounterRef.current += 1;
-    setSavedToast(`Saved ${newResult.fullName} (${newResult.score}/${newResult.total})`);
-    window.setTimeout(() => setSavedToast(null), 2200);
+    setSavedToast(`✓ Saved! ${newResult.fullName} (${newResult.score}/${newResult.total})`);
+    window.setTimeout(() => setSavedToast(null), 3000);
     resetToScanLoop();
   };
 
   const handleSaveAndNext = async () => {
-    if (!activeResult) return;
+    if (!activeResult || isSaving) return;
+    setIsSaving(true);
+    try {
 
     const {
       analysis,
@@ -684,7 +687,10 @@ export function FullScreenScanner({
       return;
     }
 
-    commitNewResult(newResult, newStudent);
+      commitNewResult(newResult, newStudent);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleRescan = () => {
@@ -1036,10 +1042,11 @@ export function FullScreenScanner({
               type="button"
               className="btn btn-primary"
               style={{ flex: 1 }}
+              disabled={isSaving}
               onClick={handleSaveAndNext}
             >
               <Save size={15} />
-              <span>Save &amp; Scan Next</span>
+              <span>{isSaving ? 'Saving…' : 'Save & Scan Next'}</span>
             </button>
           </div>
         </div>

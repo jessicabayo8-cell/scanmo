@@ -13,6 +13,7 @@ import { MobileReportsView } from './components/MobileReportsView';
 import { MyAccount } from './components/MyAccount';
 import { NewQuizModal, QuizList } from './components/QuizList';
 import { QuizMenu } from './components/QuizMenu';
+import { SplashScreen } from './components/SplashScreen';
 import { StudentOnlineSheet } from './components/StudentOnlineSheet';
 import { mergeStudentRecords, SAMPLE_STUDENT_ROSTER, StudentRoster } from './components/StudentRoster';
 import { createEmptyAnswerKey } from './components/AnswerKeyEditor';
@@ -57,6 +58,11 @@ function loadSessionUser(): PublicUser | null {
 }
 
 export function App() {
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const sp = new URLSearchParams(window.location.search);
+    return sp.get('studentQuiz') !== '1';
+  });
   const [currentUser, setCurrentUser] = useState<PublicUser | null>(loadSessionUser);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
 
@@ -508,7 +514,12 @@ export function App() {
   }
 
   if (!currentUser) {
-    return <LoginPage onLoginSuccess={(user) => setCurrentUser(user)} />;
+    return (
+      <>
+        {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
+        <LoginPage onLoginSuccess={(user) => setCurrentUser(user)} />
+      </>
+    );
   }
 
   // Each teacher now has their own private workspace (students, results, quizzes)
@@ -737,6 +748,7 @@ export function App() {
 
   return (
     <div>
+      {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
       <HeaderNav
         activeTab={effectiveTab}
         onSelectTab={(tab) => {

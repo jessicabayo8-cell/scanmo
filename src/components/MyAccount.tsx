@@ -1012,6 +1012,77 @@ export function MyAccount({
             </div>
           </form>
 
+          {sectionOptions.length > 0 && (
+            <div style={{ marginTop: '1rem', borderTop: '1px solid var(--border)', paddingTop: '0.85rem' }}>
+              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#15803d', marginBottom: '0.5rem' }}>
+                Bulk Setup — Paste All Section eCR Links at Once
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                {sectionOptions.map((sec) => (
+                  <div
+                    key={`bulk-${sec}`}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(110px, 0.35fr) 1fr',
+                      gap: '0.5rem',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {sec}
+                    </span>
+                    <input
+                      type="url"
+                      className="input"
+                      placeholder={`Google Sheet link for ${sec}...`}
+                      value={ecrSectionLinks[sec]?.sheetUrl ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEcrSectionLinks((prev) => ({
+                          ...prev,
+                          [sec]: { sheetUrl: val, scriptUrl: prev[sec]?.scriptUrl ?? '' },
+                        }));
+                      }}
+                      style={{ fontSize: '0.8rem', padding: '0.38rem 0.6rem' }}
+                    />
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ marginTop: '0.6rem' }}
+                onClick={() => {
+                  const cleaned: Record<string, EcrSectionLink> = {};
+                  for (const [k, v] of Object.entries(ecrSectionLinks)) {
+                    if (v.sheetUrl?.trim() || v.scriptUrl?.trim()) {
+                      cleaned[k] = {
+                        sheetUrl: (v.sheetUrl ?? '').trim(),
+                        scriptUrl: (v.scriptUrl ?? '').trim(),
+                      };
+                    }
+                  }
+                  setEcrSectionLinks(cleaned);
+                  try {
+                    localStorage.setItem(ecrSectionLinksKey, JSON.stringify(cleaned));
+                  } catch {
+                    // ignore
+                  }
+                  onSaveEcrLinks?.({
+                    ecrSheetUrl: syncedSheetUrl || (localStorage.getItem(ecrSheetKey) ?? ''),
+                    ecrScriptUrl: syncedScriptUrl || (localStorage.getItem(ecrScriptKey) ?? ''),
+                    ecrSectionLinks: cleaned,
+                  });
+                  setEcrSavedToast(true);
+                  window.setTimeout(() => setEcrSavedToast(false), 3000);
+                }}
+              >
+                <Save size={14} />
+                <span>Save All Section Links</span>
+              </button>
+            </div>
+          )}
+
           {Object.keys(ecrSectionLinks).length > 0 && (
             <div style={{ marginTop: '0.9rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
               <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.45rem' }}>

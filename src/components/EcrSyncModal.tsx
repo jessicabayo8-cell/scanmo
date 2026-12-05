@@ -55,6 +55,8 @@ export function EcrSyncModal({
   });
 
   const [selectedSection, setSelectedSection] = useState<string>(activeSectionFilter || 'ALL');
+  const [showBulkLinks, setShowBulkLinks] = useState(false);
+  const [bulkSavedMsg, setBulkSavedMsg] = useState(false);
 
   const availableSections = useMemo(() => {
     const set = new Set<string>();
@@ -449,7 +451,16 @@ export function EcrSyncModal({
 
         {availableSections.length > 0 && (
           <div className="field" style={{ marginBottom: '0.75rem' }}>
-            <label htmlFor="ecr-modal-section">Section to Sync</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <label htmlFor="ecr-modal-section" style={{ margin: 0 }}>Section to Sync</label>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setShowBulkLinks((v) => !v)}
+              >
+                {showBulkLinks ? 'Hide Section Links' : 'Edit All Section Links'}
+              </button>
+            </div>
             <select
               id="ecr-modal-section"
               className="input"
@@ -469,6 +480,86 @@ export function EcrSyncModal({
                 );
               })}
             </select>
+
+            {showBulkLinks && (
+              <div
+                style={{
+                  marginTop: '0.6rem',
+                  padding: '0.7rem',
+                  background: '#f0fdf4',
+                  border: '1px solid #bbf7d0',
+                  borderRadius: 10,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
+                }}
+              >
+                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#15803d' }}>
+                  Paste Google Sheet Links for All Sections (Auto-routed on Sync):
+                </div>
+                {availableSections.map((sec) => (
+                  <div
+                    key={`ecr-bulk-${sec}`}
+                    style={{ display: 'grid', gridTemplateColumns: 'minmax(95px, 0.35fr) 1fr', gap: '0.4rem', alignItems: 'center' }}
+                  >
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700 }}>{sec}</span>
+                    <input
+                      type="url"
+                      className="input"
+                      placeholder={`Sheet URL for ${sec}...`}
+                      value={ecrSectionLinks[sec]?.sheetUrl ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEcrSectionLinks((prev) => ({
+                          ...prev,
+                          [sec]: { sheetUrl: val, scriptUrl: prev[sec]?.scriptUrl ?? '' },
+                        }));
+                      }}
+                      style={{ fontSize: '0.78rem', padding: '0.32rem 0.5rem' }}
+                    />
+                  </div>
+                ))}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginTop: 2 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-xs"
+                    onClick={() => {
+                      const cleaned: Record<string, EcrSectionLink> = {};
+                      for (const [k, v] of Object.entries(ecrSectionLinks)) {
+                        if (v.sheetUrl?.trim() || v.scriptUrl?.trim()) {
+                          cleaned[k] = {
+                            sheetUrl: (v.sheetUrl ?? '').trim(),
+                            scriptUrl: (v.scriptUrl ?? '').trim(),
+                          };
+                        }
+                      }
+                      setEcrSectionLinks(cleaned);
+                      try {
+                        localStorage.setItem(sectionLinksStorageKey, JSON.stringify(cleaned));
+                      } catch {
+                        // ignore
+                      }
+                      if (teacherId && teacherId !== 'default') {
+                        void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ ecrSectionLinks: cleaned }),
+                        }).catch(() => {});
+                      }
+                      setBulkSavedMsg(true);
+                      window.setTimeout(() => setBulkSavedMsg(false), 2500);
+                    }}
+                  >
+                    Save All Section Links
+                  </button>
+                  {bulkSavedMsg && (
+                    <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#15803d' }}>
+                      ✓ Saved all links!
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

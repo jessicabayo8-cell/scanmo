@@ -5735,3 +5735,136 @@ table.results-table {
     color: #6b7280;
   }
 }
+
+/* ── Animated Startup Splash Screen ──────────────────────────────────── */
+.kp-splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: linear-gradient(155deg, #052e16 0%, #14532d 48%, #15803d 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.38s ease, transform 0.38s ease;
+  cursor: pointer;
+}
+
+.kp-splash-screen.kp-splash-out {
+  opacity: 0;
+  transform: scale(1.03);
+  pointer-events: none;
+}
+
+.kp-splash-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: #ffffff;
+}
+
+.kp-splash-logo-wrap {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 1.1rem;
+  animation: kpSplashPop 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.kp-splash-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 32px;
+  border: 2px solid rgba(134, 239, 172, 0.55);
+  animation: kpSplashPulse 1.5s ease-out infinite;
+}
+
+.kp-splash-logo-box {
+  width: 96px;
+  height: 96px;
+  border-radius: 26px;
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+}
+
+.kp-splash-scanbeam {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #bbf7d0, transparent);
+  box-shadow: 0 0 12px #86efac;
+  animation: kpSplashSweep 1.25s ease-in-out infinite;
+}
+
+.kp-splash-title {
+  margin: 0;
+  font-size: 2.2rem;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  animation: kpSplashFadeUp 0.6s 0.15s ease both;
+}
+
+.kp-splash-sub {
+  margin: 0.25rem 0 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #bbf7d0;
+  letter-spacing: 0.02em;
+  animation: kpSplashFadeUp 0.6s 0.28s ease both;
+}
+
+@keyframes kpSplashPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-8deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes kpSplashPulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+@keyframes kpSplashSweep {
+  0%,
+  100% {
+    top: 18px;
+    opacity: 0.25;
+  }
+  50% {
+    top: 84px;
+    opacity: 1;
+  }
+}
+
+@keyframes kpSplashFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
