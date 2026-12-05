@@ -9,7 +9,7 @@ const PREFS_KEY = 'keypop_scanner_prefs_v1';
 
 // Direct-stream Dropbox MP3 URL (?raw=1 serves raw audio bytes)
 const SHUTTER_MP3_URL =
-  'https://www.dropbox.com/scl/fi/c1fq5qlatdp9gakhjhros/kave_msri-camera-shutter-314056.mp3?rlkey=u4dm4v525ld9auna21oddldv7&st=e9ela6v3&raw=1';
+  'https://www.dropbox.com/scl/fi/c1fq5qlatdp9gakhjhros/kave_msri-camera-shutter-314056.mp3?rlkey=u4dm4v525ld9auna21oddldv7&st=p017b6cs&raw=1';
 
 const DEFAULT_PREFS: ScannerPrefs = {
   shutterSound: true,

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { KeyPopLogo } from './KeyPopLogo';
-import { playStartupChime } from '../utils/scannerAudio';
 
 interface SplashScreenProps {
   onDone: () => void;
@@ -10,9 +9,6 @@ export function SplashScreen({ onDone }: SplashScreenProps) {
   const [fadingOut, setFadingOut] = useState(false);
 
   useEffect(() => {
-    // Attempt startup chime immediately (or on first pointer/touch if browser blocks pre-gesture audio)
-    playStartupChime();
-
     const fadeTimer = window.setTimeout(() => {
       setFadingOut(true);
     }, 1550);
@@ -31,7 +27,6 @@ export function SplashScreen({ onDone }: SplashScreenProps) {
     <div
       className={`kp-splash-screen ${fadingOut ? 'kp-splash-out' : ''}`}
       onClick={() => {
-        playStartupChime();
         setFadingOut(true);
         window.setTimeout(onDone, 260);
       }}
