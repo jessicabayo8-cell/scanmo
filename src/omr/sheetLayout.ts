@@ -349,6 +349,163 @@ export function getSheetLayout(
     };
   }
 
+  // ─────────────────────────── 60 / 70 / 80 / 90 / 100 QUESTIONS ───────────────────────────
+  // Compact 4-column layout inside 1000 x 1360 (exact same A4 4-Up aspect ratio as 50Q).
+  //   Col 0 (x=104..344): Top = 5-digit KeyPop ID, Bottom = Q1-10
+  //   Col 1 (x=360..542), Col 2 (x=554..736), Col 3 (x=748..930): remaining N-10 items
+  if (questionCount >= 60) {
+    const idColXs = [154, 192, 230, 268, 306] as const;
+    const idBubbleRadius = 14;
+    const idGrid = buildIdGrid(idColXs, 264, 42, idBubbleRadius);
+
+    const botHeaderY = 724;
+    const botFirstY = 762;
+    const botRowStepY = 46;
+    const col0X = 104;
+    const col0Width = 240;
+    const col0BubbleRadius = includeOptionE ? 15 : 16.5;
+    const col0Xs = includeOptionE
+      ? [col0X + 52, col0X + 95, col0X + 138, col0X + 181, col0X + 224]
+      : [col0X + 58, col0X + 108, col0X + 158, col0X + 208];
+
+    const rightStartXs = [360, 554, 748] as const;
+    const rightColWidth = 182;
+    const remaining = questionCount - 10;
+    const basePerCol = Math.floor(remaining / 3);
+    const extra = remaining % 3;
+    const rightCounts = [
+      basePerCol + (extra >= 1 ? 1 : 0),
+      basePerCol + (extra >= 2 ? 1 : 0),
+      basePerCol,
+    ];
+    const maxRightRows = Math.max(...rightCounts);
+    const rightHeaderY = 216;
+    const rightFirstY = 250;
+    const rightRowStepY = Math.min(48, Math.floor(960 / Math.max(1, maxRightRows)));
+    const rightBubbleRadius =
+      maxRightRows >= 28
+        ? includeOptionE
+          ? 9.5
+          : 10.5
+        : maxRightRows >= 22
+          ? includeOptionE
+            ? 10.5
+            : 11.5
+          : includeOptionE
+            ? 11.5
+            : 12.5;
+
+    const makeRightXs = (colX: number): number[] => {
+      if (includeOptionE) {
+        const gap = 27;
+        return [colX + 48, colX + 48 + gap, colX + 48 + gap * 2, colX + 48 + gap * 3, colX + 48 + gap * 4];
+      }
+      const gap = 33;
+      return [colX + 52, colX + 52 + gap, colX + 52 + gap * 2, colX + 52 + gap * 3];
+    };
+
+    const rightXsList = rightStartXs.map(makeRightXs);
+
+    const columns: ColumnFrameSpec[] = [
+      {
+        x: col0X,
+        y: botHeaderY - 16,
+        width: col0Width,
+        height: botRowStepY * 10 + 24,
+        headerY: botHeaderY,
+        options,
+        firstRowIndex: 0,
+        rowCount: 10,
+        bubbleXs: col0Xs,
+      },
+    ];
+
+    let runningStart = 10;
+    rightCounts.forEach((cnt, rIdx) => {
+      columns.push({
+        x: rightStartXs[rIdx],
+        y: rightHeaderY - 16,
+        width: rightColWidth,
+        height: rightRowStepY * cnt + 28,
+        headerY: rightHeaderY,
+        options,
+        firstRowIndex: runningStart,
+        rowCount: cnt,
+        bubbleXs: rightXsList[rIdx],
+      });
+      runningStart += cnt;
+    });
+
+    const rows: QuestionRowSpec[] = [];
+    for (let i = 0; i < 10; i++) {
+      const qNum = i + 1;
+      const qOpts = getQuestionOptions(qNum, includeOptionE, sections);
+      const y = botFirstY + i * botRowStepY;
+      rows.push({
+        question: qNum,
+        labelX: col0X + 30,
+        y,
+        colIndex: 0,
+        options: qOpts,
+        bubbles: qOpts.map((option, optIdx) => ({
+          question: qNum,
+          option,
+          cx: col0Xs[optIdx] ?? col0Xs[col0Xs.length - 1],
+          cy: y,
+          radius: col0BubbleRadius,
+        })),
+      });
+    }
+
+    let qCursor = 11;
+    rightCounts.forEach((cnt, rIdx) => {
+      const colX = rightStartXs[rIdx];
+      const xs = rightXsList[rIdx];
+      for (let r = 0; r < cnt; r++) {
+        const qNum = qCursor++;
+        const qOpts = getQuestionOptions(qNum, includeOptionE, sections);
+        const y = rightFirstY + r * rightRowStepY;
+        rows.push({
+          question: qNum,
+          labelX: colX + 24,
+          y,
+          colIndex: rIdx + 1,
+          options: qOpts,
+          bubbles: qOpts.map((option, optIdx) => ({
+            question: qNum,
+            option,
+            cx: xs[optIdx] ?? xs[xs.length - 1],
+            cy: y,
+            radius: rightBubbleRadius,
+          })),
+        });
+      }
+    });
+
+    return {
+      questionCount,
+      sheetHeight: getSheetHeight(questionCount),
+      includeOptionE,
+      options,
+      bubbleRadius: rightBubbleRadius,
+      rowHeight: rightRowStepY,
+      labelFontSize: maxRightRows >= 27 ? 15 : 17,
+      headerFontSize: 19,
+      columns,
+      rows,
+      idPlacement: 'grid-top-left',
+      idColXs,
+      idGrid,
+      idBubbleRadius,
+      idTitleY: 194,
+      idBoxY: 204,
+      idBoxHeight: 28,
+      idCenterX: 230,
+      idLabelX: 130,
+      idLabelFontSize: 18,
+    };
+  }
+
   // ─────────────────────────── 50 QUESTIONS ───────────────────────────
   // Exact ZipGrade 50Q 3×2 grid with clean margins:
   //   Left margin (x=28..96): Key Version (top) | Teachers note (bottom)

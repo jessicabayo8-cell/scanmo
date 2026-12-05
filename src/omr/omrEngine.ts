@@ -559,7 +559,7 @@ export function renderAnnotatedRectifiedSheet(
     ctx.stroke();
     ctx.restore();
   }
-  const rPad = questionCount === 50 ? 3 : 4;
+  const rPad = questionCount >= 50 ? 3 : 4;
   const halfBoxH = layout.rowHeight * 0.45;
 
   for (let i = 0; i < layout.rows.length; i++) {
@@ -572,7 +572,7 @@ export function renderAnnotatedRectifiedSheet(
       ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
       ctx.strokeStyle = '#d97706';
       ctx.lineWidth = 2;
-      const boxX = row.labelX - (questionCount === 50 ? 34 : 42);
+      const boxX = row.labelX - (questionCount >= 50 ? 34 : 42);
       const lastBubble = row.bubbles[row.bubbles.length - 1];
       const boxW = lastBubble.cx + layout.bubbleRadius + 14 - boxX;
       ctx.beginPath();
@@ -830,7 +830,8 @@ export function extractFrameSample(
 
   const formMeta = detectFormMeta(rectified.data, SHEET_WIDTH, initialHeight, questionCount);
   const detectedFormCount = formMeta.questionCount;
-  const activeCount: QuestionCount = detectedFormCount ?? questionCount;
+  const activeCount: QuestionCount =
+    questionCount >= 60 ? questionCount : (detectedFormCount ?? questionCount);
   const activeIncludeE: boolean = formMeta.includeOptionE ?? includeOptionE;
 
   // If the printed sheet has a different item count (and thus a different sheetHeight),

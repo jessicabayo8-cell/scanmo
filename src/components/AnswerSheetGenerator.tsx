@@ -597,7 +597,8 @@ export function AnswerSheetGenerator({
    */
   const renderColumnHeaders = () => {
     const is50Q = layout.questionCount === 50;
-    if (!is50Q) {
+    const isDense60Plus = layout.questionCount >= 60;
+    if (!is50Q && !isDense60Plus) {
       // Render per-row section headers (covers both column tops and mid-column section starts)
       return layout.rows.map((row) => {
         if (!row.sectionHeader) return null;
@@ -1109,7 +1110,12 @@ export function AnswerSheetGenerator({
 
           <div className="field">
             <label>Number of Items</label>
-            <div className="seg-control" role="group" aria-label="Number of questions">
+            <div
+              className="seg-control"
+              style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}
+              role="group"
+              aria-label="Number of questions"
+            >
               {QUESTION_COUNT_OPTIONS.map((count) => (
                 <button
                   key={count}

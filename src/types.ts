@@ -20,8 +20,8 @@ export function getAnswerOptions(includeOptionE?: boolean): readonly AnswerOptio
   return includeOptionE ? ANSWER_OPTIONS_5 : ANSWER_OPTIONS;
 }
 
-export type QuestionCount = 20 | 25 | 50;
-export const QUESTION_COUNT_OPTIONS: readonly QuestionCount[] = [20, 25, 50] as const;
+export type QuestionCount = 20 | 25 | 50 | 60 | 70 | 80 | 90 | 100;
+export const QUESTION_COUNT_OPTIONS: readonly QuestionCount[] = [20, 25, 50, 60, 70, 80, 90, 100] as const;
 
 export type AnswerKey = Record<number, AnswerOption | null>;
 
