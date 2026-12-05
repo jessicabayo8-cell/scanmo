@@ -350,136 +350,135 @@ export function getSheetLayout(
   }
 
   // ─────────────────────────── 60 / 70 / 80 / 90 / 100 QUESTIONS ───────────────────────────
-  // Compact 4-column layout inside 1000 x 1360 (exact same A4 4-Up aspect ratio as 50Q).
-  //   Col 0 (x=104..344): Top = 5-digit KeyPop ID, Bottom = Q1-10
-  //   Col 1 (x=360..542), Col 2 (x=554..736), Col 3 (x=748..930): remaining N-10 items
+  // Uses the exact 50-item 3x2 template (colStarts = [114, 384, 654], colWidth = 248)
+  // with 5 equal blocks (Col0-bot, Col1-top, Col1-bot, Col2-top, Col2-bot) so there is zero overlap.
   if (questionCount >= 60) {
-    const idColXs = [154, 192, 230, 268, 306] as const;
-    const idBubbleRadius = 14;
-    const idGrid = buildIdGrid(idColXs, 264, 42, idBubbleRadius);
+    const perBlock = questionCount / 5; // 12, 14, 16, 18, 20
+    const idColXs = [168, 208, 248, 288, 328] as const;
+    const idBubbleRadius = 14.5;
+    const idGrid = buildIdGrid(idColXs, 268, 43, idBubbleRadius);
 
-    const botHeaderY = 724;
-    const botFirstY = 762;
-    const botRowStepY = 46;
-    const col0X = 104;
-    const col0Width = 240;
-    const col0BubbleRadius = includeOptionE ? 15 : 16.5;
-    const col0Xs = includeOptionE
-      ? [col0X + 52, col0X + 95, col0X + 138, col0X + 181, col0X + 224]
-      : [col0X + 58, col0X + 108, col0X + 158, col0X + 208];
+    const topHeaderY = 232;
+    const topFirstY = perBlock <= 12 ? 268 : perBlock <= 14 ? 264 : perBlock <= 16 ? 260 : perBlock <= 18 ? 258 : 254;
+    const topRowStepY =
+      perBlock <= 12 ? 36 : perBlock <= 14 ? 31 : perBlock <= 16 ? 27.5 : perBlock <= 18 ? 24.5 : 22.5;
 
-    const rightStartXs = [360, 554, 748] as const;
-    const rightColWidth = 182;
-    const remaining = questionCount - 10;
-    const basePerCol = Math.floor(remaining / 3);
-    const extra = remaining % 3;
-    const rightCounts = [
-      basePerCol + (extra >= 1 ? 1 : 0),
-      basePerCol + (extra >= 2 ? 1 : 0),
-      basePerCol,
-    ];
-    const maxRightRows = Math.max(...rightCounts);
-    const rightHeaderY = 216;
-    const rightFirstY = 250;
-    const rightRowStepY = Math.min(48, Math.floor(960 / Math.max(1, maxRightRows)));
-    const rightBubbleRadius =
-      maxRightRows >= 28
-        ? includeOptionE
-          ? 9.5
-          : 10.5
-        : maxRightRows >= 22
-          ? includeOptionE
-            ? 10.5
-            : 11.5
-          : includeOptionE
-            ? 11.5
-            : 12.5;
+    const botHeaderY = 732;
+    const botFirstY = perBlock <= 12 ? 770 : perBlock <= 14 ? 766 : perBlock <= 16 ? 764 : perBlock <= 18 ? 760 : 758;
+    const botRowStepY =
+      perBlock <= 12 ? 39 : perBlock <= 14 ? 34 : perBlock <= 16 ? 30 : perBlock <= 18 ? 27 : 24.5;
 
-    const makeRightXs = (colX: number): number[] => {
+    const bubbleRadius =
+      perBlock <= 12
+        ? includeOptionE ? 13 : 14.5
+        : perBlock <= 14
+          ? includeOptionE ? 11.5 : 13
+          : perBlock <= 16
+            ? includeOptionE ? 10.5 : 11.5
+            : perBlock <= 18
+              ? includeOptionE ? 9.5 : 10.5
+              : includeOptionE ? 8.8 : 9.6;
+
+    const colStarts = [114, 384, 654] as const;
+    const colWidth = 248;
+
+    const makeBubbleXs = (colX: number): number[] => {
       if (includeOptionE) {
-        const gap = 27;
-        return [colX + 48, colX + 48 + gap, colX + 48 + gap * 2, colX + 48 + gap * 3, colX + 48 + gap * 4];
+        const gap = 45;
+        return [colX + 54, colX + 54 + gap, colX + 54 + gap * 2, colX + 54 + gap * 3, colX + 54 + gap * 4];
       }
-      const gap = 33;
-      return [colX + 52, colX + 52 + gap, colX + 52 + gap * 2, colX + 52 + gap * 3];
+      const gap = 52;
+      return [colX + 60, colX + 60 + gap, colX + 60 + gap * 2, colX + 60 + gap * 3];
     };
 
-    const rightXsList = rightStartXs.map(makeRightXs);
+    const col0Xs = makeBubbleXs(colStarts[0]);
+    const col1Xs = makeBubbleXs(colStarts[1]);
+    const col2Xs = makeBubbleXs(colStarts[2]);
 
     const columns: ColumnFrameSpec[] = [
       {
-        x: col0X,
+        x: colStarts[0],
         y: botHeaderY - 16,
-        width: col0Width,
-        height: botRowStepY * 10 + 24,
+        width: colWidth,
+        height: botRowStepY * perBlock + 26,
         headerY: botHeaderY,
         options,
         firstRowIndex: 0,
-        rowCount: 10,
+        rowCount: perBlock,
         bubbleXs: col0Xs,
+      },
+      {
+        x: colStarts[1],
+        y: topHeaderY - 16,
+        width: colWidth,
+        height: topRowStepY * perBlock + 26,
+        headerY: topHeaderY,
+        options,
+        firstRowIndex: perBlock,
+        rowCount: perBlock,
+        bubbleXs: col1Xs,
+      },
+      {
+        x: colStarts[1],
+        y: botHeaderY - 16,
+        width: colWidth,
+        height: botRowStepY * perBlock + 26,
+        headerY: botHeaderY,
+        options,
+        firstRowIndex: perBlock * 2,
+        rowCount: perBlock,
+        bubbleXs: col1Xs,
+      },
+      {
+        x: colStarts[2],
+        y: topHeaderY - 16,
+        width: colWidth,
+        height: topRowStepY * perBlock + 26,
+        headerY: topHeaderY,
+        options,
+        firstRowIndex: perBlock * 3,
+        rowCount: perBlock,
+        bubbleXs: col2Xs,
+      },
+      {
+        x: colStarts[2],
+        y: botHeaderY - 16,
+        width: colWidth,
+        height: botRowStepY * perBlock + 26,
+        headerY: botHeaderY,
+        options,
+        firstRowIndex: perBlock * 4,
+        rowCount: perBlock,
+        bubbleXs: col2Xs,
       },
     ];
 
-    let runningStart = 10;
-    rightCounts.forEach((cnt, rIdx) => {
-      columns.push({
-        x: rightStartXs[rIdx],
-        y: rightHeaderY - 16,
-        width: rightColWidth,
-        height: rightRowStepY * cnt + 28,
-        headerY: rightHeaderY,
-        options,
-        firstRowIndex: runningStart,
-        rowCount: cnt,
-        bubbleXs: rightXsList[rIdx],
-      });
-      runningStart += cnt;
-    });
+    const rows: QuestionRowSpec[] = Array.from({ length: questionCount }, (_, i) => {
+      const colIndex = Math.floor(i / perBlock);
+      const rowInGroup = i % perBlock;
+      const isTop = colIndex === 1 || colIndex === 3;
+      const xs = colIndex === 0 ? col0Xs : colIndex <= 2 ? col1Xs : col2Xs;
+      const colStartX = colIndex === 0 ? colStarts[0] : colIndex <= 2 ? colStarts[1] : colStarts[2];
+      const baseY = isTop ? topFirstY : botFirstY;
+      const stepY = isTop ? topRowStepY : botRowStepY;
 
-    const rows: QuestionRowSpec[] = [];
-    for (let i = 0; i < 10; i++) {
       const qNum = i + 1;
       const qOpts = getQuestionOptions(qNum, includeOptionE, sections);
-      const y = botFirstY + i * botRowStepY;
-      rows.push({
+      const y = baseY + rowInGroup * stepY;
+      return {
         question: qNum,
-        labelX: col0X + 30,
+        labelX: colStartX + 34,
         y,
-        colIndex: 0,
+        colIndex,
         options: qOpts,
         bubbles: qOpts.map((option, optIdx) => ({
           question: qNum,
           option,
-          cx: col0Xs[optIdx] ?? col0Xs[col0Xs.length - 1],
+          cx: xs[optIdx] ?? xs[xs.length - 1],
           cy: y,
-          radius: col0BubbleRadius,
+          radius: bubbleRadius,
         })),
-      });
-    }
-
-    let qCursor = 11;
-    rightCounts.forEach((cnt, rIdx) => {
-      const colX = rightStartXs[rIdx];
-      const xs = rightXsList[rIdx];
-      for (let r = 0; r < cnt; r++) {
-        const qNum = qCursor++;
-        const qOpts = getQuestionOptions(qNum, includeOptionE, sections);
-        const y = rightFirstY + r * rightRowStepY;
-        rows.push({
-          question: qNum,
-          labelX: colX + 24,
-          y,
-          colIndex: rIdx + 1,
-          options: qOpts,
-          bubbles: qOpts.map((option, optIdx) => ({
-            question: qNum,
-            option,
-            cx: xs[optIdx] ?? xs[xs.length - 1],
-            cy: y,
-            radius: rightBubbleRadius,
-          })),
-        });
-      }
+      };
     });
 
     return {
@@ -487,22 +486,22 @@ export function getSheetLayout(
       sheetHeight: getSheetHeight(questionCount),
       includeOptionE,
       options,
-      bubbleRadius: rightBubbleRadius,
-      rowHeight: rightRowStepY,
-      labelFontSize: maxRightRows >= 27 ? 15 : 17,
-      headerFontSize: 19,
+      bubbleRadius,
+      rowHeight: botRowStepY,
+      labelFontSize: perBlock <= 14 ? 20 : perBlock <= 16 ? 18 : 16,
+      headerFontSize: perBlock <= 14 ? 22 : 19,
       columns,
       rows,
       idPlacement: 'grid-top-left',
       idColXs,
       idGrid,
       idBubbleRadius,
-      idTitleY: 194,
-      idBoxY: 204,
+      idTitleY: 196,
+      idBoxY: 206,
       idBoxHeight: 28,
-      idCenterX: 230,
-      idLabelX: 130,
-      idLabelFontSize: 18,
+      idCenterX: 248,
+      idLabelX: 142,
+      idLabelFontSize: 19,
     };
   }
 
