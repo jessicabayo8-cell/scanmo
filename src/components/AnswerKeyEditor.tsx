@@ -1,4 +1,5 @@
-import { RotateCcw, Sparkles } from 'lucide-react';
+import { ClipboardPaste, RotateCcw, Sparkles, Upload } from 'lucide-react';
+import { ChangeEvent, useRef, useState } from 'react';
 import { getQuestionOptions, getSectionForQuestion } from '../config/testSections';
 import {
   AnswerKey,
@@ -7,6 +8,7 @@ import {
   QuestionCount,
   TestSection,
 } from '../types';
+import { extractAnswerKeyFromFile, parseAnswerKeyFromText } from '../utils/documentParser';
 
 const PATTERN: AnswerOption[] = [
   'A', 'C', 'B', 'D', 'A', 'B', 'D', 'C', 'A', 'B',
@@ -56,6 +58,12 @@ export function AnswerKeyEditor({
   onChangeIncludeOptionE,
   sections,
 }: AnswerKeyEditorProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingKey, setUploadingKey] = useState(false);
+  const [showPasteBox, setShowPasteBox] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+  const [importMsg, setImportMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   let setCount = 0;
   for (let q = 1; q <= questionCount; q++) {
     if (answerKey[q]) setCount++;
@@ -67,6 +75,71 @@ export function AnswerKeyEditor({
       ...answerKey,
       [question]: answerKey[question] === option ? null : option,
     });
+  };
+
+  const applyParsedKey = (
+    parsedKey: AnswerKey,
+    matchedCount: number,
+    sourceLabel: string,
+  ) => {
+    if (matchedCount === 0) {
+      setImportMsg({
+        type: 'err',
+        text: `No numbered answers (e.g. 1. A 2. B) found in ${sourceLabel}.`,
+      });
+      return;
+    }
+    const merged: AnswerKey = { ...answerKey };
+    for (let q = 1; q <= questionCount; q++) {
+      if (parsedKey[q]) {
+        const opts = getQuestionOptions(q, includeOptionE, sections);
+        if (opts.includes(parsedKey[q]!)) {
+          merged[q] = parsedKey[q];
+        }
+      }
+    }
+    onChange(merged);
+    setImportMsg({
+      type: 'ok',
+      text: `Loaded ${matchedCount} answer(s) from ${sourceLabel}!`,
+    });
+  };
+
+  const handleUploadAnswerKey = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingKey(true);
+    setImportMsg(null);
+    try {
+      const { key, matchedCount } = await extractAnswerKeyFromFile(
+        file,
+        questionCount,
+        includeOptionE,
+      );
+      applyParsedKey(key, matchedCount, file.name);
+    } catch (err) {
+      setImportMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Could not read answer key file.',
+      });
+    } finally {
+      setUploadingKey(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleApplyPaste = () => {
+    if (!pasteText.trim()) return;
+    const { key, matchedCount } = parseAnswerKeyFromText(
+      pasteText,
+      questionCount,
+      includeOptionE,
+    );
+    applyParsedKey(key, matchedCount, 'pasted text');
+    if (matchedCount > 0) {
+      setShowPasteBox(false);
+      setPasteText('');
+    }
   };
 
   return (
@@ -122,6 +195,91 @@ export function AnswerKeyEditor({
           </div>
         </div>
       )}
+
+      {/* Upload or Paste Answer Key (.docx, .xlsx, .pdf, .csv) */}
+      <div
+        style={{
+          background: '#f0fdf4',
+          border: '1px solid #bbf7d0',
+          borderRadius: 10,
+          padding: '0.65rem 0.75rem',
+          marginBottom: '0.75rem',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.5rem',
+        }}
+      >
+        <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".docx,.xlsx,.xls,.pdf,.csv,.txt"
+            style={{ display: 'none' }}
+            onChange={(e) => void handleUploadAnswerKey(e)}
+          />
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={uploadingKey}
+            onClick={() => fileInputRef.current?.click()}
+            style={{ flex: 1 }}
+            title="Upload .docx, .xlsx, .pdf, or .csv (e.g. 1. A 2. B)"
+          >
+            <Upload size={14} />
+            <span>{uploadingKey ? 'Reading Key…' : 'Upload Key (.docx/.xlsx/.pdf)'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => setShowPasteBox((v) => !v)}
+            title="Paste answer key text like 1. A 2. B 3. C"
+          >
+            <ClipboardPaste size={14} />
+            <span>Paste</span>
+          </button>
+        </div>
+
+        {showPasteBox && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+            <textarea
+              className="input"
+              rows={3}
+              placeholder="Paste answer key here (e.g. 1. A  2. B  3. C  4. D ...)"
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              style={{ fontSize: '0.82rem', resize: 'vertical' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.35rem' }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setShowPasteBox(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-xs"
+                onClick={handleApplyPaste}
+              >
+                Apply Answers
+              </button>
+            </div>
+          </div>
+        )}
+
+        {importMsg && (
+          <div
+            style={{
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              color: importMsg.type === 'ok' ? '#166534' : '#b91c1c',
+            }}
+          >
+            {importMsg.text}
+          </div>
+        )}
+      </div>
 
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.85rem', flexWrap: 'wrap' }}>
         <button

@@ -1,5 +1,6 @@
 import * as pdfjsLib from 'pdfjs-dist';
-import { CompetencyEntry, MappedItemCompetency } from '../types';
+import * as XLSX from 'xlsx';
+import { AnswerKey, AnswerOption, CompetencyEntry, MappedItemCompetency } from '../types';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
@@ -539,4 +540,131 @@ export function matchQuestionsToCompetencies(
   }
 
   return mapped;
+}
+
+function normalizeAnswerToken(raw: string, includeOptionE: boolean): AnswerOption | null {
+  const up = raw.trim().toUpperCase().replace(/[^A-Z]/g, '');
+  if (!up) return null;
+  if (up === 'TRUE' || up === 'T') return 'A';
+  if (up === 'FALSE' || up === 'F') return 'B';
+  if (up === 'A' || up === 'B' || up === 'C' || up === 'D') return up;
+  if (up === 'E' && includeOptionE) return 'E';
+  return null;
+}
+
+/**
+ * Parses numbered or tabular answer keys from text, supporting formats like:
+ *   1. A  2. B  3. C
+ *   1) A, 2) B
+ *   1 - A | 1: B | 1 = C
+ *   Question 1: A / Item #2: B / No. 3. C
+ *   1. True / 2. False (mapped to A / B)
+ */
+export function parseAnswerKeyFromText(
+  text: string,
+  maxQuestions: number,
+  includeOptionE = false,
+): { key: AnswerKey; matchedCount: number } {
+  const key: AnswerKey = {};
+  for (let q = 1; q <= maxQuestions; q++) {
+    key[q] = null;
+  }
+
+  let matchedCount = 0;
+  const cleaned = text.replace(/\r\n/g, '\n').replace(/\u00A0/g, ' ');
+
+  // Pass 1: Explicit numbered patterns (handles multi-column lines like "1. A   26. C")
+  const numberedRe =
+    /(?:^|[\s,;|])(?:Q(?:uestion)?|Item|No\.?)?\s*#?(\d{1,3})\s*(?:[.)\-:=\t]|\s)\s*\(?([A-Ea-e]|True|False|T|F)\)?(?=$|[\s.,;)|/])/gi;
+
+  let m: RegExpExecArray | null;
+  while ((m = numberedRe.exec(cleaned)) !== null) {
+    const qNum = Number.parseInt(m[1], 10);
+    if (!Number.isFinite(qNum) || qNum < 1 || qNum > maxQuestions) continue;
+    const opt = normalizeAnswerToken(m[2], includeOptionE);
+    if (!opt) continue;
+    if (!key[qNum]) matchedCount++;
+    key[qNum] = opt;
+  }
+
+  // Pass 2: If no numbered items were found, check for a plain list of single-letter answers (1 per line/token)
+  if (matchedCount === 0) {
+    const tokens = cleaned
+      .split(/[\s,;|\t]+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const letterTokens = tokens
+      .map((t) => normalizeAnswerToken(t, includeOptionE))
+      .filter((t): t is AnswerOption => t !== null);
+    if (letterTokens.length >= 3 && letterTokens.length <= maxQuestions + 5) {
+      const limit = Math.min(maxQuestions, letterTokens.length);
+      for (let i = 0; i < limit; i++) {
+        key[i + 1] = letterTokens[i];
+        matchedCount++;
+      }
+    }
+  }
+
+  return { key, matchedCount };
+}
+
+/**
+ * Extracts an AnswerKey from an uploaded .docx, .xlsx, .xls, .pdf, .csv, or .txt file.
+ */
+export async function extractAnswerKeyFromFile(
+  file: File,
+  maxQuestions: number,
+  includeOptionE = false,
+): Promise<{ key: AnswerKey; matchedCount: number }> {
+  const lower = file.name.toLowerCase();
+
+  if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const key: AnswerKey = {};
+    for (let q = 1; q <= maxQuestions; q++) key[q] = null;
+    let matchedCount = 0;
+
+    const textLines: string[] = [];
+    for (const sheetName of wb.SheetNames) {
+      const ws = wb.Sheets[sheetName];
+      if (!ws) continue;
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+      for (const row of rows) {
+        if (!Array.isArray(row)) continue;
+        const cells = row.map((c) => String(c ?? '').trim());
+        // Handle paired columns: [1, "A", 26, "C"] or ["Item 1", "B"]
+        for (let i = 0; i < cells.length - 1; i++) {
+          const numMatch = cells[i].match(/^(?:Q(?:uestion)?|Item|No\.?)?\s*#?(\d{1,3})\.?$/i);
+          if (numMatch) {
+            const qNum = Number.parseInt(numMatch[1], 10);
+            const opt = normalizeAnswerToken(cells[i + 1], includeOptionE);
+            if (qNum >= 1 && qNum <= maxQuestions && opt) {
+              if (!key[qNum]) matchedCount++;
+              key[qNum] = opt;
+              i++; // skip paired answer cell
+              continue;
+            }
+          }
+        }
+        textLines.push(cells.filter(Boolean).join(' '));
+      }
+    }
+
+    if (matchedCount > 0) {
+      return { key, matchedCount };
+    }
+    return parseAnswerKeyFromText(textLines.join('\n'), maxQuestions, includeOptionE);
+  }
+
+  let rawText = '';
+  if (lower.endsWith('.docx') || file.type.includes('wordprocessingml')) {
+    rawText = await extractTextFromDocx(file);
+  } else if (lower.endsWith('.pdf') || file.type === 'application/pdf') {
+    rawText = await extractTextFromPdf(file);
+  } else {
+    rawText = await readFileTextSmart(file);
+  }
+
+  return parseAnswerKeyFromText(rawText, maxQuestions, includeOptionE);
 }
