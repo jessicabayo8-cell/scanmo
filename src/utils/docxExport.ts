@@ -822,3 +822,188 @@ export function buildMultiPageImageDocxBlob(
     ...mediaFiles,
   ]);
 }
+
+export interface SectionScoreDocxRow {
+  scanmoId: string;
+  lrn: string;
+  fullName: string;
+  score: number | null;
+  total: number;
+  percentage: number | null;
+  status: string;
+}
+
+/**
+ * Builds a clean, ready-to-print A4 Portrait .docx listing Student Scores per Section.
+ */
+export function buildSectionScoresDocxBlob(params: {
+  quizTitle: string;
+  sectionName: string;
+  gradeLevel?: string;
+  subject?: string;
+  teacherName?: string;
+  schoolName?: string;
+  totalItems: number;
+  rows: SectionScoreDocxRow[];
+}): Blob {
+  const {
+    quizTitle,
+    sectionName,
+    gradeLevel,
+    subject,
+    teacherName,
+    schoolName,
+    totalItems,
+    rows,
+  } = params;
+
+  const sortedRows = [...rows].sort((a, b) =>
+    (a.fullName || '').localeCompare(b.fullName || ''),
+  );
+  const scoredRows = sortedRows.filter((r) => r.score !== null);
+  const scores = scoredRows.map((r) => r.score ?? 0);
+  const meanScore =
+    scores.length > 0
+      ? (scores.reduce((sum, s) => sum + s, 0) / scores.length).toFixed(2)
+      : '0.00';
+  const mps =
+    scoredRows.length > 0 && totalItems > 0
+      ? (
+          (scoredRows.reduce((sum, r) => sum + (r.score ?? 0), 0) /
+            (scoredRows.length * totalItems)) *
+          100
+        ).toFixed(2)
+      : '0.00';
+  const highest = scores.length > 0 ? Math.max(...scores) : 0;
+  const lowest = scores.length > 0 ? Math.min(...scores) : 0;
+  const dateLabel = new Date().toLocaleDateString('en-PH', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const bodyParts: string[] = [];
+
+  if (schoolName) {
+    bodyParts.push(
+      wParagraph(schoolName.toUpperCase(), {
+        bold: true,
+        sizeHalfPt: 22,
+        align: 'center',
+        spaceAfter: 20,
+      }),
+    );
+  }
+  bodyParts.push(
+    wParagraph('STUDENT SCORES REPORT (PER SECTION)', {
+      bold: true,
+      sizeHalfPt: 26,
+      color: '14532D',
+      align: 'center',
+      spaceAfter: 40,
+    }),
+  );
+  bodyParts.push(
+    wParagraph(`${quizTitle}  •  ${sectionName}${gradeLevel ? ` (${gradeLevel})` : ''}`, {
+      bold: true,
+      sizeHalfPt: 22,
+      align: 'center',
+      spaceAfter: 120,
+    }),
+  );
+
+  // Info & Summary grid (9740 twips usable A4 portrait width)
+  bodyParts.push(
+    wTable(
+      ['Subject', 'Total Items', 'Scored / Total', 'Mean Score', 'MPS (%)', 'High / Low'],
+      [
+        [
+          subject || '—',
+          `${totalItems} items`,
+          `${scoredRows.length} / ${sortedRows.length}`,
+          meanScore,
+          `${mps}%`,
+          scoredRows.length > 0 ? `${highest} / ${lowest}` : '—',
+        ],
+      ],
+      [1840, 1300, 1650, 1500, 1550, 1900],
+      { centerCols: [1, 2, 3, 4, 5], fontSizeHalfPt: 18 },
+    ),
+  );
+
+  bodyParts.push(wParagraph('', { spaceAfter: 80 }));
+
+  const tableRows = sortedRows.map((r, idx) => {
+    const pct = r.percentage !== null ? `${r.percentage.toFixed(1)}%` : '—';
+    const scoreStr = r.score !== null ? `${r.score} / ${r.total || totalItems}` : '—';
+    let remarks = 'Not Scanned';
+    if (r.percentage !== null) {
+      remarks =
+        r.percentage >= 75
+          ? 'Mastered'
+          : r.percentage >= 50
+            ? 'Nearly Mastered'
+            : 'Needs Remediation';
+    }
+    return [
+      String(idx + 1),
+      r.scanmoId || '—',
+      r.lrn || '—',
+      r.fullName || '—',
+      scoreStr,
+      pct,
+      remarks,
+    ];
+  });
+
+  if (tableRows.length === 0) {
+    tableRows.push(['—', '—', '—', 'No student scores recorded yet', '—', '—', '—']);
+  }
+
+  bodyParts.push(
+    wTable(
+      ['#', 'KeyPop ID', 'LRN', 'Learner Name', 'Score', 'Percent', 'Remarks'],
+      tableRows,
+      [520, 1100, 1450, 2950, 1120, 1020, 1580],
+      { centerCols: [0, 1, 4, 5], fontSizeHalfPt: 18 },
+    ),
+  );
+
+  bodyParts.push(wParagraph('', { spaceAfter: 140 }));
+  bodyParts.push(
+    wParagraph(`Prepared by: ${teacherName || '_______________________'}        Date: ${dateLabel}`, {
+      bold: true,
+      sizeHalfPt: 20,
+      spaceAfter: 40,
+    }),
+  );
+
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    ${bodyParts.join('\n    ')}
+    <w:sectPr>
+      <w:pgSz w:w="11906" w:h="16838"/>
+      <w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="540" w:footer="540" w:gutter="0"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`;
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+  return buildZipBlob([
+    { name: '[Content_Types].xml', content: contentTypesXml },
+    { name: '_rels/.rels', content: rootRelsXml },
+    { name: 'word/document.xml', content: documentXml },
+  ]);
+}

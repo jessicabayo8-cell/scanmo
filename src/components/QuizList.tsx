@@ -47,11 +47,13 @@ export function QuizList({
   const [sectionFilter, setSectionFilter] = useState<string>('ALL');
   const [assignModalQuiz, setAssignModalQuiz] = useState<Quiz | null>(null);
   const [draftSections, setDraftSections] = useState<string[]>([]);
+  const [assignSearch, setAssignSearch] = useState('');
   const isAdmin = currentUser.role === 'developer';
 
   const openAssignModal = (quiz: Quiz) => {
     setAssignModalQuiz(quiz);
     setDraftSections(quiz.assignedClasses ?? []);
+    setAssignSearch('');
   };
 
   const toggleDraftSection = (sec: string) => {
@@ -234,12 +236,12 @@ export function QuizList({
                           {onUpdateQuiz && (
                             <button
                               type="button"
-                              className="btn btn-soft btn-sm"
-                              style={{ padding: '0.15rem 0.45rem', fontSize: '0.73rem' }}
+                              className="btn btn-primary btn-sm"
+                              style={{ padding: '0.25rem 0.65rem', fontSize: '0.76rem' }}
                               onClick={() => openAssignModal(quiz)}
                             >
-                              <Users size={12} />
-                              <span>Assign</span>
+                              <Users size={13} />
+                              <span>Assign Students</span>
                             </button>
                           )}
                         </div>
@@ -306,8 +308,15 @@ export function QuizList({
                         <span
                           role="button"
                           tabIndex={0}
-                          className="badge badge-blue"
-                          style={{ marginLeft: 6, cursor: 'pointer' }}
+                          className="badge"
+                          style={{
+                            marginLeft: 6,
+                            cursor: 'pointer',
+                            background: '#15803d',
+                            color: '#ffffff',
+                            fontWeight: 700,
+                            padding: '0.25rem 0.55rem',
+                          }}
                           onClick={(e) => {
                             e.stopPropagation();
                             openAssignModal(quiz);
@@ -319,7 +328,8 @@ export function QuizList({
                             }
                           }}
                         >
-                          Assign
+                          <Users size={11} style={{ marginRight: 3 }} />
+                          Assign Students
                         </span>
                       )}
                     </div>
@@ -346,9 +356,14 @@ export function QuizList({
 
       {assignModalQuiz && (
         <div className="modal-backdrop no-print" onClick={() => setAssignModalQuiz(null)}>
-          <div className="modal-card" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2 className="modal-title">Assign Quiz to Sections</h2>
+              <div>
+                <h2 className="modal-title" style={{ margin: 0 }}>Assign Students / Sections</h2>
+                <p style={{ margin: '0.15rem 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                  {assignModalQuiz.name}
+                </p>
+              </div>
               <button
                 type="button"
                 className="modal-close-btn"
@@ -358,36 +373,73 @@ export function QuizList({
                 <X size={16} />
               </button>
             </div>
-            <p style={{ margin: '0 0 0.75rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-              Choose which existing sections <strong>{assignModalQuiz.name}</strong> is assigned to:
+            <p style={{ margin: '0 0 0.65rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+              Tap the sections/classes that will take this exam, or choose <strong>All Sections</strong>:
             </p>
             {filterSections.length === 0 ? (
               <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
                 No classes/sections uploaded yet. Go to <strong>Classes / Students</strong> to upload a class list first.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '1rem' }}>
-                <button
-                  type="button"
-                  className={`btn btn-sm ${draftSections.length === 0 ? 'btn-primary' : 'btn-secondary'}`}
-                  onClick={() => setDraftSections([])}
-                >
-                  All Sections {draftSections.length === 0 ? '✓' : ''}
-                </button>
-                {filterSections.map((sec) => {
-                  const active = draftSections.includes(sec);
-                  return (
-                    <button
-                      key={sec}
-                      type="button"
-                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-secondary'}`}
-                      onClick={() => toggleDraftSection(sec)}
-                    >
-                      {sec} {active ? '✓' : ''}
-                    </button>
-                  );
-                })}
-              </div>
+              <>
+                <div style={{ display: 'flex', gap: '0.45rem', marginBottom: '0.65rem', flexWrap: 'wrap' }}>
+                  <input
+                    className="input"
+                    type="search"
+                    placeholder="Search section..."
+                    value={assignSearch}
+                    onChange={(e) => setAssignSearch(e.target.value)}
+                    style={{ flex: 1, minWidth: 160, padding: '0.4rem 0.65rem' }}
+                  />
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${draftSections.length === 0 ? 'btn-primary' : 'btn-outline'}`}
+                    onClick={() => setDraftSections([])}
+                  >
+                    All Sections {draftSections.length === 0 ? '✓' : ''}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setDraftSections([...filterSections])}
+                  >
+                    Select All
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: 260, overflowY: 'auto', marginBottom: '1rem' }}>
+                  {filterSections
+                    .filter((sec) => !assignSearch.trim() || sec.toLowerCase().includes(assignSearch.trim().toLowerCase()))
+                    .map((sec) => {
+                      const active = draftSections.includes(sec);
+                      return (
+                        <label
+                          key={sec}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '0.55rem 0.75rem',
+                            borderRadius: 10,
+                            border: '1px solid',
+                            borderColor: active ? '#15803d' : 'var(--border)',
+                            background: active ? '#f0fdf4' : '#ffffff',
+                            cursor: 'pointer',
+                            fontWeight: 600,
+                            fontSize: '0.88rem',
+                          }}
+                        >
+                          <span>{sec}</span>
+                          <input
+                            type="checkbox"
+                            checked={active}
+                            onChange={() => toggleDraftSection(sec)}
+                            style={{ width: 18, height: 18, accentColor: '#15803d' }}
+                          />
+                        </label>
+                      );
+                    })}
+                </div>
+              </>
             )}
             <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
               <button type="button" className="btn btn-secondary" onClick={() => setAssignModalQuiz(null)}>

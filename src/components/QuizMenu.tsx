@@ -13,9 +13,12 @@ import {
   Link2,
   Tag,
   Trash2,
+  Users,
+  X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { AnswerKey, Quiz, SavedScanResult, StudentRecord } from '../types';
+import { buildSectionScoresDocxBlob } from '../utils/docxExport';
 import { exportZipGradeCsv } from '../utils/zipgradeExport';
 import { computeGroupMpsLms } from '../utils/mpsLmsReport';
 import { AnswerKeyEditor } from './AnswerKeyEditor';
@@ -122,6 +125,74 @@ export function QuizMenu({
     ]),
   ).sort();
   const assignedClasses = quiz.assignedClasses ?? [];
+  const [assignModalOpen, setAssignModalOpen] = useState(false);
+  const [assignSearch, setAssignSearch] = useState('');
+
+  const handleDownloadScoresDocx = (targetSection?: string) => {
+    const sec = targetSection ?? (sectionFilter !== 'ALL' ? sectionFilter : 'All Sections');
+    const secStudents =
+      sec === 'All Sections'
+        ? students
+        : students.filter((s) => (s.quizClass || s.section || '').trim() === sec);
+    const secResults =
+      sec === 'All Sections'
+        ? quizResults
+        : quizResults.filter((r) => (r.quizClass || r.section || '').trim() === sec);
+
+    const resultById = new Map<string, SavedScanResult>();
+    const resultByName = new Map<string, SavedScanResult>();
+    for (const r of secResults) {
+      if (r.scanmoId) resultById.set(r.scanmoId, r);
+      if (r.fullName) resultByName.set(r.fullName.trim().toLowerCase(), r);
+    }
+    const usedIds = new Set<string>();
+    const rows = secStudents.map((s) => {
+      const m =
+        (s.scanmoId ? resultById.get(s.scanmoId) : undefined) ??
+        resultByName.get(s.fullName.trim().toLowerCase());
+      if (m) usedIds.add(m.id);
+      return {
+        scanmoId: s.scanmoId,
+        lrn: s.lrn || '—',
+        fullName: s.fullName,
+        score: m ? m.score : null,
+        total: m ? m.total : quiz.questionCount,
+        percentage: m ? m.percentage : null,
+        status: m ? m.status : 'Not Scanned',
+      };
+    });
+    for (const r of secResults) {
+      if (usedIds.has(r.id)) continue;
+      rows.push({
+        scanmoId: r.scanmoId || '—',
+        lrn: r.lrn || '—',
+        fullName: r.fullName || `ID ${r.scanmoId}`,
+        score: r.score,
+        total: r.total || quiz.questionCount,
+        percentage: r.percentage,
+        status: r.status,
+      });
+    }
+
+    const blob = buildSectionScoresDocxBlob({
+      quizTitle: quiz.name,
+      sectionName: sec,
+      gradeLevel: quiz.gradeLevel || defaultGradeLevel,
+      subject: quiz.subject || defaultDepartment,
+      teacherName: defaultTeacherName,
+      schoolName: defaultSchoolName,
+      totalItems: quiz.questionCount,
+      rows,
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${quiz.name.replace(/[^a-zA-Z0-9._-]+/g, '_')}_${sec.replace(/[^a-zA-Z0-9._-]+/g, '_')}_Scores_A4.docx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const handleToggleAssignedSection = (sec: string) => {
     if (!onUpdateQuiz) return;
@@ -466,6 +537,20 @@ export function QuizMenu({
               <div className="web-panel-head">
                 <h2>QUIZ DETAILS</h2>
                 <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  {onUpdateQuiz && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        setAssignSearch('');
+                        setAssignModalOpen(true);
+                      }}
+                      title="Assign sections or students to this exam"
+                    >
+                      <Users size={13} />
+                      <span>Assign Students</span>
+                    </button>
+                  )}
                   {teacherId && (
                     <button
                       type="button"
@@ -704,6 +789,15 @@ export function QuizMenu({
               <div className="web-panel-head">
                 <h2>GRADED PAPERS</h2>
                 <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    onClick={() => handleDownloadScoresDocx()}
+                    title="Download Student Scores A4 DOCX for this section"
+                  >
+                    <Download size={13} />
+                    <span>Scores A4 DOCX</span>
+                  </button>
                   <button type="button" className="btn btn-soft btn-sm" onClick={() => setView('upload-scan')}>
                     <Layers size={13} />
                     <span>Upload Sheet</span>
@@ -774,7 +868,21 @@ export function QuizMenu({
           <span className="nav-label">Quizzes</span>
         </button>
         <h1 className="quiz-menu-title">Quiz Menu</h1>
-        <div style={{ width: 80 }} />
+        {onUpdateQuiz ? (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              setAssignSearch('');
+              setAssignModalOpen(true);
+            }}
+          >
+            <Users size={14} />
+            <span>Assign</span>
+          </button>
+        ) : (
+          <div style={{ width: 80 }} />
+        )}
       </div>
 
       {/* Detail / Statistics tabs */}
@@ -944,6 +1052,15 @@ export function QuizMenu({
         <button
           type="button"
           className="quiz-action-btn"
+          onClick={() => handleDownloadScoresDocx()}
+        >
+          <div className="quiz-action-icon"><Download size={22} /></div>
+          <span>SCORES A4 DOCX</span>
+        </button>
+
+        <button
+          type="button"
+          className="quiz-action-btn"
           onClick={() => setView('review')}
         >
           <div className="quiz-action-icon"><Tag size={22} /></div>
@@ -1046,6 +1163,113 @@ export function QuizMenu({
           onSaveQuizCurriculum={onUpdateQuiz}
           onClose={() => setDocxModalOpen(false)}
         />
+      )}
+
+      {assignModalOpen && (
+        <div className="modal-backdrop no-print" onClick={() => setAssignModalOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h2 className="modal-title" style={{ margin: 0 }}>Assign Students / Sections</h2>
+                <p style={{ margin: '0.15rem 0 0', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                  {quiz.name}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setAssignModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+              {allRosterSections.length === 0 ? (
+                <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+                  No classes/sections uploaded yet. Go to <strong>Students / Classes</strong> to upload your class list first.
+                </p>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <input
+                      className="input"
+                      type="search"
+                      placeholder="Search section..."
+                      value={assignSearch}
+                      onChange={(e) => setAssignSearch(e.target.value)}
+                      style={{ flex: 1, minWidth: 150, padding: '0.4rem 0.65rem' }}
+                    />
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${assignedClasses.length === 0 ? 'btn-primary' : 'btn-outline'}`}
+                      onClick={() => onUpdateQuiz?.(quiz.id, { assignedClasses: undefined })}
+                    >
+                      All Sections {assignedClasses.length === 0 ? '✓' : ''}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => onUpdateQuiz?.(quiz.id, { assignedClasses: [...allRosterSections] })}
+                    >
+                      Select All
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: 280, overflowY: 'auto' }}>
+                    {allRosterSections
+                      .filter((sec) => !assignSearch.trim() || sec.toLowerCase().includes(assignSearch.trim().toLowerCase()))
+                      .map((sec) => {
+                        const active = assignedClasses.includes(sec);
+                        const stuCount = students.filter((s) => (s.quizClass || s.section || '').trim() === sec).length;
+                        return (
+                          <label
+                            key={sec}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              padding: '0.55rem 0.75rem',
+                              borderRadius: 10,
+                              border: '1px solid',
+                              borderColor: active ? '#15803d' : 'var(--border)',
+                              background: active ? '#f0fdf4' : '#ffffff',
+                              cursor: 'pointer',
+                              fontSize: '0.88rem',
+                            }}
+                          >
+                            <div>
+                              <strong>{sec}</strong>
+                              <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                {stuCount} student{stuCount === 1 ? '' : 's'}
+                              </span>
+                            </div>
+                            <input
+                              type="checkbox"
+                              checked={active}
+                              onChange={() => handleToggleAssignedSection(sec)}
+                              style={{ width: 18, height: 18, accentColor: '#15803d' }}
+                            />
+                          </label>
+                        );
+                      })}
+                  </div>
+                </>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => setAssignModalOpen(false)}
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

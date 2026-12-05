@@ -1,6 +1,7 @@
 import { Download, Eye, EyeOff, FileText, FolderOpen, GraduationCap, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AnswerKey, QuestionCount, SavedScanResult, StudentRecord } from '../types';
+import { buildSectionScoresDocxBlob } from '../utils/docxExport';
 import { computeQuizStatistics, exportZipGradeCsv } from '../utils/zipgradeExport';
 import { DocxReportModal } from './DocxReportModal';
 import { GradedSheetModal } from './GradedSheetModal';
@@ -316,6 +317,66 @@ export function ClassesView({
                 </div>
 
                 <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    disabled={activeGroup.results.length === 0 && activeGroup.students.length === 0}
+                    onClick={() => {
+                      const resultById = new Map<string, SavedScanResult>();
+                      const resultByName = new Map<string, SavedScanResult>();
+                      for (const r of activeGroup.results) {
+                        if (r.scanmoId) resultById.set(r.scanmoId, r);
+                        if (r.fullName) resultByName.set(r.fullName.trim().toLowerCase(), r);
+                      }
+                      const usedResultIds = new Set<string>();
+                      const rows = activeGroup.students.map((s) => {
+                        const match =
+                          (s.scanmoId ? resultById.get(s.scanmoId) : undefined) ??
+                          resultByName.get(s.fullName.trim().toLowerCase());
+                        if (match) usedResultIds.add(match.id);
+                        return {
+                          scanmoId: s.scanmoId,
+                          lrn: s.lrn || '—',
+                          fullName: s.fullName,
+                          score: match ? match.score : null,
+                          total: match ? match.total : questionCount,
+                          percentage: match ? match.percentage : null,
+                          status: match ? match.status : 'Not Scanned',
+                        };
+                      });
+                      for (const r of activeGroup.results) {
+                        if (usedResultIds.has(r.id)) continue;
+                        rows.push({
+                          scanmoId: r.scanmoId || '—',
+                          lrn: r.lrn || '—',
+                          fullName: r.fullName || `ID ${r.scanmoId}`,
+                          score: r.score,
+                          total: r.total || questionCount,
+                          percentage: r.percentage,
+                          status: r.status,
+                        });
+                      }
+                      const blob = buildSectionScoresDocxBlob({
+                        quizTitle: quizName || activeGroup.quizClass,
+                        sectionName: activeGroup.quizClass,
+                        gradeLevel: activeGroup.gradeLevel,
+                        totalItems: questionCount,
+                        rows,
+                      });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${(quizName || 'KeyPop').replace(/[^a-zA-Z0-9._-]+/g, '_')}_${activeGroup.quizClass.replace(/[^a-zA-Z0-9._-]+/g, '_')}_Scores_A4.docx`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      URL.revokeObjectURL(url);
+                    }}
+                    title="Download Student Scores A4 DOCX for this section"
+                  >
+                    <Download size={14} />
+                    <span>Scores A4 DOCX</span>
+                  </button>
                   <button
                     type="button"
                     className="btn btn-soft btn-sm"

@@ -7,7 +7,7 @@ export interface ScannerPrefs {
 
 const PREFS_KEY = 'keypop_scanner_prefs_v1';
 
-// Direct-stream Dropbox MP3 URL (?raw=1 serves raw audio bytes instead of the HTML preview page)
+// Direct-stream Dropbox MP3 URL (?raw=1 serves raw audio bytes)
 const SHUTTER_MP3_URL =
   'https://www.dropbox.com/scl/fi/c1fq5qlatdp9gakhjhros/kave_msri-camera-shutter-314056.mp3?rlkey=u4dm4v525ld9auna21oddldv7&st=e9ela6v3&raw=1';
 
@@ -19,21 +19,15 @@ const DEFAULT_PREFS: ScannerPrefs = {
 };
 
 let sharedAudioCtx: AudioContext | null = null;
-let preloadedShutterAudio: HTMLAudioElement | null = null;
-
-function getShutterAudioElement(): HTMLAudioElement | null {
-  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
-  if (!preloadedShutterAudio) {
-    preloadedShutterAudio = new Audio(SHUTTER_MP3_URL);
-    preloadedShutterAudio.preload = 'auto';
-    preloadedShutterAudio.volume = 0.95;
-  }
-  return preloadedShutterAudio;
-}
+let decodedShutterBuffer: AudioBuffer | null = null;
+let bufferFetchStarted = false;
+let gestureListenersAttached = false;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtx) return null;
   if (!sharedAudioCtx) {
     sharedAudioCtx = new AudioCtx();
@@ -42,6 +36,37 @@ function getAudioContext(): AudioContext | null {
     sharedAudioCtx.resume().catch(() => {});
   }
   return sharedAudioCtx;
+}
+
+function attachUnlockListeners(): void {
+  if (typeof window === 'undefined' || gestureListenersAttached) return;
+  gestureListenersAttached = true;
+  const unlock = () => {
+    const ctx = getAudioContext();
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    void preloadDecodedShutterBuffer();
+  };
+  window.addEventListener('touchstart', unlock, { passive: true });
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('click', unlock, { passive: true });
+}
+
+async function preloadDecodedShutterBuffer(): Promise<void> {
+  if (bufferFetchStarted || decodedShutterBuffer) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  bufferFetchStarted = true;
+  try {
+    const res = await fetch(SHUTTER_MP3_URL, { mode: 'cors' });
+    if (!res.ok) return;
+    const arr = await res.arrayBuffer();
+    decodedShutterBuffer = await ctx.decodeAudioData(arr);
+  } catch {
+    // Allow retry next warm-up if network was temporarily unavailable
+    bufferFetchStarted = false;
+  }
 }
 
 export function getScannerPrefs(): ScannerPrefs {
@@ -65,78 +90,86 @@ export function saveScannerPrefs(next: Partial<ScannerPrefs>): ScannerPrefs {
 }
 
 /**
- * Preload the shutter MP3 & warm up AudioContext on scanner open / user gesture
- * so the shutter fires instantaneously at the exact moment a scanned score appears.
+ * Unlocks AudioContext on user gesture and pre-decodes the shutter MP3 into memory
+ * so playShutterSound() fires with 0ms latency at the exact moment a sheet is read.
  */
 export function warmUpScannerAudio(): void {
+  attachUnlockListeners();
   getAudioContext();
-  const audio = getShutterAudioElement();
-  if (audio) {
-    try {
-      audio.load();
-    } catch {
-      // ignore preload errors
-    }
-  }
+  void preloadDecodedShutterBuffer();
 }
 
-/** Fallback synthesized click if offline or MP3 playback is blocked */
-function playFallbackShutterClick(): void {
+/** Crisp 2-stage mechanical camera shutter click fallback (works 100% offline, 0ms latency) */
+function playFallbackShutterClick(ctx: AudioContext): void {
   try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-
     const now = ctx.currentTime;
-    const bufferSize = Math.floor(ctx.sampleRate * 0.045);
-    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      const env = Math.exp((-i / bufferSize) * 7.5);
-      data[i] = (Math.random() * 2 - 1) * env;
-    }
 
-    const noise = ctx.createBufferSource();
-    noise.buffer = noiseBuffer;
+    const triggerBurst = (offset: number, freq: number, gainPeak: number) => {
+      const bufferSize = Math.floor(ctx.sampleRate * 0.032);
+      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        const env = Math.exp((-i / bufferSize) * 8.5);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
 
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(2400, now);
-    filter.Q.setValueAtTime(1.2, now);
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuffer;
 
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.setValueAtTime(0.45, now);
-    noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.045);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(freq, now + offset);
+      filter.Q.setValueAtTime(1.4, now + offset);
 
-    noise.connect(filter);
-    filter.connect(noiseGain);
-    noiseGain.connect(ctx.destination);
-    noise.start(now);
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(gainPeak, now + offset);
+      noiseGain.gain.exponentialRampToValueAtTime(0.01, now + offset + 0.032);
+
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(ctx.destination);
+      noise.start(now + offset);
+    };
+
+    // Classic 2-click mechanical shutter ("ka-chik")
+    triggerBurst(0, 2600, 0.65);
+    triggerBurst(0.042, 1900, 0.5);
   } catch {
     // ignore audio failures on restricted devices
   }
 }
 
 /**
- * Plays the custom camera shutter MP3 at the exact moment the scanned score appears.
- * Falls back to a crisp synthesized shutter click if offline.
+ * Plays the shutter sound with 0ms latency right when the scanned sheet is read.
  */
 export function playShutterSound(): void {
   try {
-    const audio = getShutterAudioElement();
-    if (audio) {
-      audio.currentTime = 0;
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          playFallbackShutterClick();
-        });
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    const fire = () => {
+      if (decodedShutterBuffer) {
+        const src = ctx.createBufferSource();
+        src.buffer = decodedShutterBuffer;
+        const gain = ctx.createGain();
+        gain.gain.value = 1.0;
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(0);
+      } else {
+        playFallbackShutterClick(ctx);
+        void preloadDecodedShutterBuffer();
       }
-      return;
+    };
+
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(fire).catch(() => fire());
+    } else {
+      fire();
     }
   } catch {
-    // fall through to fallback
+    // ignore
   }
-  playFallbackShutterClick();
 }
 
 /**
@@ -148,7 +181,11 @@ export function triggerScanFeedback(): void {
   if (prefs.shutterSound) {
     playShutterSound();
   }
-  if (prefs.vibrateOnScan && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+  if (
+    prefs.vibrateOnScan &&
+    typeof navigator !== 'undefined' &&
+    typeof navigator.vibrate === 'function'
+  ) {
     try {
       navigator.vibrate(45);
     } catch {
