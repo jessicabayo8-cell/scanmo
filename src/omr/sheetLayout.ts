@@ -15,6 +15,7 @@ export const SHEET_HEIGHT = 1500;
 export function getSheetHeight(questionCount: QuestionCount): number {
   if (questionCount === 20) return 1080;
   if (questionCount === 25) return 1200;
+  if (questionCount === 60) return 1520;
   return 1360;
 }
 
@@ -349,35 +350,24 @@ export function getSheetLayout(
     };
   }
 
-  // ─────────────────────────── 60 / 70 / 80 / 90 / 100 QUESTIONS ───────────────────────────
-  // Uses the exact 50-item 3x2 template (colStarts = [114, 384, 654], colWidth = 248)
-  // with 5 equal blocks (Col0-bot, Col1-top, Col1-bot, Col2-top, Col2-bot) so there is zero overlap.
-  if (questionCount >= 60) {
-    const perBlock = questionCount / 5; // 12, 14, 16, 18, 20
+  // ─────────────────────────── 60 QUESTIONS ───────────────────────────
+  // Follows the exact 50-item 3x2 template (same column widths, bubble sizes, and spacing)
+  // with a slightly taller sheetHeight (1520) so 12 rows per block fit cleanly with zero overlap.
+  if (questionCount === 60) {
+    const perBlock = 12;
     const idColXs = [168, 208, 248, 288, 328] as const;
     const idBubbleRadius = 14.5;
     const idGrid = buildIdGrid(idColXs, 268, 43, idBubbleRadius);
 
+    const bubbleRadius = includeOptionE ? 16 : 17.5;
+    const topRowStepY = 43;
+    const botRowStepY = 47;
+
     const topHeaderY = 232;
-    const topFirstY = perBlock <= 12 ? 268 : perBlock <= 14 ? 264 : perBlock <= 16 ? 260 : perBlock <= 18 ? 258 : 254;
-    const topRowStepY =
-      perBlock <= 12 ? 36 : perBlock <= 14 ? 31 : perBlock <= 16 ? 27.5 : perBlock <= 18 ? 24.5 : 22.5;
+    const topFirstY = 268; // 12 rows end at 268 + 11*43 = 741
 
-    const botHeaderY = 732;
-    const botFirstY = perBlock <= 12 ? 770 : perBlock <= 14 ? 766 : perBlock <= 16 ? 764 : perBlock <= 18 ? 760 : 758;
-    const botRowStepY =
-      perBlock <= 12 ? 39 : perBlock <= 14 ? 34 : perBlock <= 16 ? 30 : perBlock <= 18 ? 27 : 24.5;
-
-    const bubbleRadius =
-      perBlock <= 12
-        ? includeOptionE ? 13 : 14.5
-        : perBlock <= 14
-          ? includeOptionE ? 11.5 : 13
-          : perBlock <= 16
-            ? includeOptionE ? 10.5 : 11.5
-            : perBlock <= 18
-              ? includeOptionE ? 9.5 : 10.5
-              : includeOptionE ? 8.8 : 9.6;
+    const botHeaderY = 812;
+    const botFirstY = 850; // 12 rows end at 850 + 11*47 = 1367 (bottom fiducial at 1456)
 
     const colStarts = [114, 384, 654] as const;
     const colWidth = 248;
@@ -453,7 +443,7 @@ export function getSheetLayout(
       },
     ];
 
-    const rows: QuestionRowSpec[] = Array.from({ length: questionCount }, (_, i) => {
+    const rows: QuestionRowSpec[] = Array.from({ length: 60 }, (_, i) => {
       const colIndex = Math.floor(i / perBlock);
       const rowInGroup = i % perBlock;
       const isTop = colIndex === 1 || colIndex === 3;
@@ -483,13 +473,13 @@ export function getSheetLayout(
 
     return {
       questionCount,
-      sheetHeight: getSheetHeight(questionCount),
+      sheetHeight: getSheetHeight(60),
       includeOptionE,
       options,
       bubbleRadius,
       rowHeight: botRowStepY,
-      labelFontSize: perBlock <= 14 ? 20 : perBlock <= 16 ? 18 : 16,
-      headerFontSize: perBlock <= 14 ? 22 : 19,
+      labelFontSize: 23,
+      headerFontSize: 26,
       columns,
       rows,
       idPlacement: 'grid-top-left',

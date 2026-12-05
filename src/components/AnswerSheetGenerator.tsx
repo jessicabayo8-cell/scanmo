@@ -596,7 +596,7 @@ export function AnswerSheetGenerator({
    * For 50Q sections (Q11-20, Q21-30, Q31-40, Q41-50), precede with a ■ bullet.
    */
   const renderColumnHeaders = () => {
-    const is50Q = layout.questionCount === 50;
+    const is50Q = layout.questionCount === 50 || layout.questionCount === 60;
     const isDense60Plus = layout.questionCount >= 60;
     if (!is50Q && !isDense60Plus) {
       // Render per-row section headers (covers both column tops and mid-column section starts)
@@ -672,11 +672,12 @@ export function AnswerSheetGenerator({
    * Render all question rows: bold number + open circles.
    */
   const renderQuestionRows = () => {
-    const is50Q = layout.questionCount === 50;
-    const bottomBullets = is50Q ? (
+    const is50Or60 = layout.questionCount === 50 || layout.questionCount === 60;
+    const bulletY = layout.questionCount === 60 ? 1406 : 1232;
+    const bottomBullets = is50Or60 ? (
       <g>
-        <BulletSquare x={layout.columns[2].x + 28} y={1232} />
-        <BulletSquare x={layout.columns[4].x + 28} y={1232} />
+        <BulletSquare x={layout.columns[2].x + 28} y={bulletY} />
+        <BulletSquare x={layout.columns[4].x + 28} y={bulletY} />
       </g>
     ) : null;
 
@@ -718,7 +719,7 @@ export function AnswerSheetGenerator({
    */
   const renderIdGrid = (student?: StudentRecord | null) => {
     if (layout.idGrid.length === 0) return null;
-    const is50Q = layout.questionCount === 50;
+    const is50Q = layout.questionCount === 50 || layout.questionCount === 60;
     const boxHalfW = is50Q ? 15 : 16.5;
     const gridLeft = layout.idColXs[0] - boxHalfW - 6;
     const gridRight = layout.idColXs[layout.idColXs.length - 1] + boxHalfW + 6;
@@ -878,7 +879,7 @@ export function AnswerSheetGenerator({
    */
   const renderFooter = () => {
     const baseY = layout.sheetHeight - 42;
-    const is50Q = layout.questionCount === 50;
+    const is50Q = layout.questionCount === 50 || layout.questionCount === 60;
     return (
       <g>
         {/* Form type detector bits */}
@@ -1397,8 +1398,8 @@ export function AnswerSheetGenerator({
               <FiducialMarkerSvg cx={fiducials.bl.x} cy={fiducials.bl.y} />
               <FiducialMarkerSvg cx={fiducials.br.x} cy={fiducials.br.y} />
               {layout.questionCount !== 50 ? render20QHeader(previewStudent) : render50QHeader(previewStudent)}
-              {layout.questionCount === 50 && render50QKeyVersion()}
-              {layout.questionCount === 50 && render50QSideText()}
+              {(layout.questionCount === 50 || layout.questionCount === 60) && render50QKeyVersion()}
+              {(layout.questionCount === 50 || layout.questionCount === 60) && render50QSideText()}
               {renderIdGrid(previewStudent)}
               {renderColumnHeaders()}
               {renderQuestionRows()}
@@ -1430,8 +1431,8 @@ export function AnswerSheetGenerator({
         <FiducialMarkerSvg cx={fiducials.bl.x} cy={fiducials.bl.y} />
         <FiducialMarkerSvg cx={fiducials.br.x} cy={fiducials.br.y} />
         {layout.questionCount !== 50 ? render20QHeader(batchStudent) : render50QHeader(batchStudent)}
-        {layout.questionCount === 50 && render50QKeyVersion()}
-        {layout.questionCount === 50 && render50QSideText()}
+        {(layout.questionCount === 50 || layout.questionCount === 60) && render50QKeyVersion()}
+        {(layout.questionCount === 50 || layout.questionCount === 60) && render50QSideText()}
         {renderIdGrid(batchStudent)}
         {renderColumnHeaders()}
         {renderQuestionRows()}
