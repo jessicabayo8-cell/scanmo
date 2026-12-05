@@ -673,7 +673,7 @@ export function AnswerSheetGenerator({
    */
   const renderQuestionRows = () => {
     const is50Or60 = layout.questionCount === 50 || layout.questionCount === 60;
-    const bulletY = layout.questionCount === 60 ? 1406 : 1232;
+    const bulletY = layout.questionCount === 60 ? 1432 : 1232;
     const bottomBullets = is50Or60 ? (
       <g>
         <BulletSquare x={layout.columns[2].x + 28} y={bulletY} />

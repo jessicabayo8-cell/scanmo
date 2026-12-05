@@ -15,7 +15,7 @@ export const SHEET_HEIGHT = 1500;
 export function getSheetHeight(questionCount: QuestionCount): number {
   if (questionCount === 20) return 1080;
   if (questionCount === 25) return 1200;
-  if (questionCount === 60) return 1520;
+  if (questionCount === 60) return 1550;
   return 1360;
 }
 
@@ -357,17 +357,17 @@ export function getSheetLayout(
     const perBlock = 12;
     const idColXs = [168, 208, 248, 288, 328] as const;
     const idBubbleRadius = 14.5;
-    const idGrid = buildIdGrid(idColXs, 268, 43, idBubbleRadius);
+    const idGrid = buildIdGrid(idColXs, 298, 43, idBubbleRadius);
 
     const bubbleRadius = includeOptionE ? 16 : 17.5;
     const topRowStepY = 43;
     const botRowStepY = 47;
 
-    const topHeaderY = 232;
-    const topFirstY = 268; // 12 rows end at 268 + 11*43 = 741
+    const topHeaderY = 258;
+    const topFirstY = 294; // 12 rows end at 294 + 11*43 = 767
 
-    const botHeaderY = 812;
-    const botFirstY = 850; // 12 rows end at 850 + 11*47 = 1367 (bottom fiducial at 1456)
+    const botHeaderY = 838;
+    const botFirstY = 876; // 12 rows end at 876 + 11*47 = 1393 (bottom fiducial at 1486)
 
     const colStarts = [114, 384, 654] as const;
     const colWidth = 248;
@@ -486,8 +486,8 @@ export function getSheetLayout(
       idColXs,
       idGrid,
       idBubbleRadius,
-      idTitleY: 196,
-      idBoxY: 206,
+      idTitleY: 226,
+      idBoxY: 236,
       idBoxHeight: 28,
       idCenterX: 248,
       idLabelX: 142,
