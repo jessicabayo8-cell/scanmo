@@ -132,8 +132,8 @@ export function AnswerSheetGenerator({
     ctx.fillRect(0, 0, a4W, a4H);
 
     // Symmetrical outer margin & center gutter on all 4 sides (top, bottom, left, right)
-    const outerPad = 68;
-    const gutter = 68;
+    const outerPad = 34;
+    const gutter = 42;
     const quadW = (a4W - outerPad * 2 - gutter) / 2;
     const quadH = (a4H - outerPad * 2 - gutter) / 2;
 
@@ -673,7 +673,7 @@ export function AnswerSheetGenerator({
    */
   const renderQuestionRows = () => {
     const is50Or60 = layout.questionCount === 50 || layout.questionCount === 60;
-    const bulletY = layout.questionCount === 60 ? 1432 : 1232;
+    const bulletY = layout.questionCount === 60 ? 1336 : 1232;
     const bottomBullets = is50Or60 ? (
       <g>
         <BulletSquare x={layout.columns[2].x + 28} y={bulletY} />
