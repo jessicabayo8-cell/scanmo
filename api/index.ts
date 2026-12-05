@@ -570,6 +570,63 @@ export default async function handler(
       return;
     }
 
+    // POST /api/auth/reset-password (self-service reset verified by registered school name or full name)
+    if (url === '/api/auth/reset-password' && req.method === 'POST') {
+      const body = await readJsonBody<{
+        email?: string;
+        schoolName?: string;
+        newPassword?: string;
+      }>(req);
+
+      const normEmail = (body.email ?? '').trim().toLowerCase();
+      const verifyInput = (body.schoolName ?? '').trim().toLowerCase();
+      const newPassword = body.newPassword ?? '';
+
+      if (!normEmail || !verifyInput || !newPassword) {
+        sendJson(res, 400, {
+          error: 'Email/username, registered School Name, and new password are required.',
+        });
+        return;
+      }
+      if (newPassword.length < 6) {
+        sendJson(res, 400, { error: 'New password must be at least 6 characters.' });
+        return;
+      }
+
+      const meta = await readMeta();
+      const idx = meta.accounts.findIndex((a) => a.email.trim().toLowerCase() === normEmail);
+      if (idx === -1) {
+        sendJson(res, 404, { error: 'No account found with that email/username.' });
+        return;
+      }
+
+      const acct = meta.accounts[idx];
+      if (acct.role === 'developer' && acct.id === 'acct-admin-scanmo2026') {
+        sendJson(res, 403, { error: 'Developer admin password cannot be reset from this form.' });
+        return;
+      }
+
+      const expectedSchool = (acct.schoolName ?? '').trim().toLowerCase();
+      const expectedName = (acct.fullName ?? '').trim().toLowerCase();
+      const matchesSchool = expectedSchool && verifyInput === expectedSchool;
+      const matchesName = !expectedSchool && expectedName && verifyInput === expectedName;
+
+      if (!matchesSchool && !matchesName) {
+        sendJson(res, 403, {
+          error: 'The School Name does not match our records for this account. Please check spelling or contact Sir Randy.',
+        });
+        return;
+      }
+
+      meta.accounts[idx] = { ...acct, password: newPassword };
+      await writeMeta(meta);
+      sendJson(res, 200, {
+        ok: true,
+        message: 'Password has been reset! You can now sign in with your new password.',
+      });
+      return;
+    }
+
     // GET /api/accounts
     if (url === '/api/accounts' && req.method === 'GET') {
       const meta = await readMeta();
@@ -600,12 +657,20 @@ export default async function handler(
         schoolName?: string;
         department?: string;
         gradeLevel?: string;
+        newPassword?: string;
       }>(req);
       const meta = await readMeta();
       const idx = meta.accounts.findIndex((a) => a.id === id);
       if (idx === -1) {
         sendJson(res, 404, { error: 'Account not found' });
         return;
+      }
+      if (body.newPassword !== undefined) {
+        if (body.newPassword.length < 6) {
+          sendJson(res, 400, { error: 'Password must be at least 6 characters.' });
+          return;
+        }
+        meta.accounts[idx].password = body.newPassword;
       }
       if (body.role && (body.role === 'teacher' || body.role === 'developer')) {
         meta.accounts[idx].role = body.role;

@@ -34,7 +34,7 @@ async function parseApiResponse<T>(res: Response): Promise<T & { error?: string 
 }
 
 export function LoginPage({ onLoginSuccess }: LoginPageProps) {
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'reset'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -56,6 +56,21 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     if (!normalizedEmail || !password) {
       setError('Please enter both your email/username and password.');
       return;
+    }
+
+    if (mode === 'reset') {
+      if (!schoolName.trim()) {
+        setError('Please enter your registered School Name to verify your account.');
+        return;
+      }
+      if (password.length < 6) {
+        setError('New password must be at least 6 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
     }
 
     if (mode === 'signup') {
@@ -99,6 +114,28 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           return;
         }
         onLoginSuccess(data.user);
+        return;
+      }
+
+      if (mode === 'reset') {
+        const res = await fetch('/api/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: normalizedEmail,
+            schoolName: schoolName.trim(),
+            newPassword: password,
+          }),
+        });
+        const data = await parseApiResponse<{ ok?: boolean; message?: string }>(res);
+        if (!res.ok) {
+          setError(data.error || 'Could not reset password.');
+          return;
+        }
+        setNotice(data.message || 'Password updated! You can now sign in with your new password.');
+        setMode('login');
+        setPassword('');
+        setConfirmPassword('');
         return;
       }
 
@@ -230,12 +267,18 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           <div className="login-card">
             <div className="login-card-header">
               <h1 className="login-heading">
-                {mode === 'login' ? 'Welcome back, Teacher' : 'Create Teacher Account'}
+                {mode === 'login'
+                  ? 'Welcome back, Teacher'
+                  : mode === 'reset'
+                    ? 'Reset Password'
+                    : 'Create Teacher Account'}
               </h1>
               <p className="login-sub">
                 {mode === 'login'
                   ? 'Sign in with your KeyPop account to access your quizzes, classes, and scanner.'
-                  : 'Fill in your details below. Your account will sync across all your devices.'}
+                  : mode === 'reset'
+                    ? 'Enter your email/username and registered School Name to set a new password.'
+                    : 'Fill in your details below. Your account will sync across all your devices.'}
               </p>
             </div>
 
@@ -270,6 +313,24 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             )}
 
             <form onSubmit={(e) => void handleSubmit(e)}>
+              {mode === 'reset' && (
+                <div className="field">
+                  <label htmlFor="reset-school">Registered School Name (Verification)</label>
+                  <div className="input-icon-wrap">
+                    <User size={17} />
+                    <input
+                      id="reset-school"
+                      className="input"
+                      type="text"
+                      placeholder="Enter your registered school name"
+                      value={schoolName}
+                      onChange={(e) => setSchoolName(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
               {mode === 'signup' && (
                 <>
                   <div className="field">
@@ -359,7 +420,27 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               </div>
 
               <div className="field">
-                <label htmlFor="login-password">Password</label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label htmlFor="login-password">
+                    {mode === 'reset' ? 'New Password' : 'Password'}
+                  </label>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      style={{ fontSize: '0.8rem' }}
+                      onClick={() => {
+                        setMode('reset');
+                        setPassword('');
+                        setConfirmPassword('');
+                        setError(null);
+                        setNotice(null);
+                      }}
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
                 <div className="input-icon-wrap input-password-wrap">
                   <Lock size={17} />
                   <input
@@ -367,7 +448,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                     className="input"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    placeholder="Enter your password"
+                    placeholder={mode === 'reset' ? 'Enter new password (min 6 chars)' : 'Enter your password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -382,6 +463,24 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   </button>
                 </div>
               </div>
+
+              {mode === 'reset' && (
+                <div className="field">
+                  <label htmlFor="reset-school">Registered School Name (Verification)</label>
+                  <div className="input-icon-wrap">
+                    <User size={17} />
+                    <input
+                      id="reset-school"
+                      className="input"
+                      type="text"
+                      placeholder="Enter your registered school name"
+                      value={schoolName}
+                      onChange={(e) => setSchoolName(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+              )}
 
               {mode === 'signup' && (
                 <div className="field">
@@ -409,6 +508,8 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               >
                 {mode === 'login' ? (
                   <span>{submitting ? 'Signing in…' : 'Sign In to KeyPop'}</span>
+                ) : mode === 'reset' ? (
+                  <span>{submitting ? 'Resetting…' : 'Reset Password'}</span>
                 ) : (
                   <>
                     <UserPlus size={18} />

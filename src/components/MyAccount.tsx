@@ -1693,6 +1693,36 @@ export function MyAccount({
                                 type="button"
                                 className="btn btn-secondary"
                                 style={{ padding: '4px 8px' }}
+                                title="Reset password for this user"
+                                onClick={async () => {
+                                  const nextPw = window.prompt(
+                                    `Enter new password for ${acct.fullName} (${acct.email}) — minimum 6 characters:`,
+                                  );
+                                  if (!nextPw) return;
+                                  if (nextPw.length < 6) {
+                                    window.alert('Password must be at least 6 characters.');
+                                    return;
+                                  }
+                                  const res = await fetch(`/api/accounts/${encodeURIComponent(acct.id)}`, {
+                                    method: 'PUT',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ newPassword: nextPw }),
+                                  });
+                                  if (res.ok) {
+                                    window.alert(`Password updated for ${acct.email}!`);
+                                  } else {
+                                    window.alert('Could not update password.');
+                                  }
+                                }}
+                              >
+                                <KeyRound size={13} />
+                              </button>
+                            )}
+                            {acct.id !== currentUser.id && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                style={{ padding: '4px 8px' }}
                                 title="Edit role / dept / grade"
                                 onClick={() => startEdit(acct)}
                               >
