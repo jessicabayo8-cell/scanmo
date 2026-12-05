@@ -134,7 +134,14 @@ export function FullScreenScanner({
     (id: string | null): StudentRecord | null => {
       if (!id) return null;
       const norm = id.trim().toUpperCase();
-      return students.find((s) => s.scanmoId.trim().toUpperCase() === norm) ?? null;
+      if (!norm) return null;
+      const stripZeros = norm.replace(/^0+/, '') || '0';
+      return (
+        students.find((s) => s.scanmoId.trim().toUpperCase() === norm) ??
+        students.find((s) => (s.scanmoId.trim().toUpperCase().replace(/^0+/, '') || '0') === stripZeros) ??
+        students.find((s) => (s.lrn || '').trim().toUpperCase() === norm) ??
+        null
+      );
     },
     [students],
   );
@@ -613,33 +620,42 @@ export function FullScreenScanner({
       quizClass,
     } = activeResult;
 
-    const cleanName = fullName.trim() || `Scanned Sheet #${scanCounterRef.current}`;
+    const resolvedMatched = matchedStudent ?? findStudent(scanmoId);
+    const resolvedFullName = (fullName.trim() || resolvedMatched?.fullName || '').trim();
+    const resolvedFirst = (firstName.trim() || resolvedMatched?.firstName || '').trim();
+    const resolvedLast = (lastName.trim() || resolvedMatched?.lastName || '').trim();
+    const resolvedGrade = (gradeLevel.trim() || resolvedMatched?.gradeLevel || '').trim();
+    const resolvedSection = (section.trim() || resolvedMatched?.section || '').trim();
+    const resolvedQuizClass = (quizClass.trim() || resolvedMatched?.quizClass || resolvedSection).trim();
+
+    const cleanName = resolvedFullName || `Scanned Sheet #${scanCounterRef.current}`;
     const cleanId =
-      scanmoId.trim() || String(Math.floor(10000 + Math.random() * 89999));
-    const cleanGrade = gradeLevel.trim() || 'Unassigned';
-    const cleanSection = section.trim() || 'Unassigned';
+      (scanmoId.trim() || resolvedMatched?.scanmoId || '') ||
+      String(Math.floor(10000 + Math.random() * 89999));
+    const cleanGrade = resolvedGrade || 'Unassigned';
+    const cleanSection = resolvedSection || 'Unassigned';
     const capturedImageUrl = await compressCapturedSheetUrl(analysis.annotatedRectifiedUrl);
 
     const newResult = buildSavedResult(analysis, {
       scanmoId: cleanId,
-      lrn,
-      firstName: firstName.trim() || cleanName.split(' ')[0] || cleanName,
-      lastName: lastName.trim() || cleanName.split(' ').slice(1).join(' '),
+      lrn: lrn.trim() || resolvedMatched?.lrn || '—',
+      firstName: resolvedFirst || cleanName.split(' ')[0] || cleanName,
+      lastName: resolvedLast || cleanName.split(' ').slice(1).join(' '),
       fullName: cleanName,
       gradeLevel: cleanGrade,
       section: cleanSection,
-      quizClass: quizClass.trim() || cleanSection,
+      quizClass: resolvedQuizClass || cleanSection,
       capturedImageUrl,
     });
 
     const newStudent: StudentRecord | undefined =
-      !matchedStudent && onUpsertStudent && fullName.trim()
+      !resolvedMatched && onUpsertStudent && resolvedFullName
         ? {
             id: `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             scanmoId: cleanId,
             lrn: lrn.trim() || '—',
-            firstName: firstName.trim() || cleanName.split(' ')[0] || cleanName,
-            lastName: lastName.trim() || cleanName.split(' ').slice(1).join(' '),
+            firstName: resolvedFirst || cleanName.split(' ')[0] || cleanName,
+            lastName: resolvedLast || cleanName.split(' ').slice(1).join(' '),
             fullName: cleanName,
             gradeLevel: cleanGrade,
             section: cleanSection,
@@ -650,11 +666,16 @@ export function FullScreenScanner({
     // Check if this same student's answer sheet was already saved for this quiz
     const normTitle = newResult.testTitle.trim().toLowerCase();
     const normId = cleanId.trim().toUpperCase();
+    const normIdNoZero = normId.replace(/^0+/, '') || '0';
     const normName = cleanName.trim().toLowerCase();
     const existingMatch = existingResults.find((r) => {
       if (r.testTitle.trim().toLowerCase() !== normTitle) return false;
-      if (normId && normId !== '—' && r.scanmoId.trim().toUpperCase() === normId) return true;
-      if (fullName.trim() && r.fullName.trim().toLowerCase() === normName) return true;
+      const rId = (r.scanmoId || '').trim().toUpperCase();
+      const rIdNoZero = rId.replace(/^0+/, '') || '0';
+      if (normId && normId !== '—' && (rId === normId || (rId && rIdNoZero === normIdNoZero))) {
+        return true;
+      }
+      if (resolvedFullName && (r.fullName || '').trim().toLowerCase() === normName) return true;
       return false;
     });
 
@@ -1026,7 +1047,13 @@ export function FullScreenScanner({
 
       {/* Duplicate Scan Confirmation Popup */}
       {duplicatePrompt && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dup-scan-title">
+        <div
+          className="modal-backdrop"
+          style={{ zIndex: 250 }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dup-scan-title"
+        >
           <div className="modal-card" style={{ maxWidth: 440 }}>
             <h2 id="dup-scan-title" style={{ margin: '0 0 0.45rem', fontSize: '1.18rem', fontWeight: 800 }}>
               Duplicate Answer Sheet Detected

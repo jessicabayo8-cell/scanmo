@@ -98,6 +98,7 @@ export function App() {
 
   const hydratedRef = useRef(false);
   const syncingRef = useRef(false);
+  const lastMutationAtRef = useRef<number>(0);
 
   // Persist session user
   useEffect(() => {
@@ -273,6 +274,7 @@ export function App() {
         await runSyncNow(currentUser.id);
         if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
+        const pullStartedAt = Date.now();
         const res = await fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`);
         if (!res.ok) return;
         const data = (await res.json()) as {
@@ -288,6 +290,8 @@ export function App() {
           lockedSessions?: LockedStudentSession[];
         };
         if (cancelled) return;
+        // Never overwrite newer local edits/deletes with an older in-flight pull response
+        if (lastMutationAtRef.current > pullStartedAt) return;
 
         // Always update lockedSessions so teacher is notified immediately
         setLockedSessions(data.lockedSessions ?? []);
@@ -295,6 +299,13 @@ export function App() {
         // Only overwrite local state if queue is empty (all offline work safely synced)
         if (loadPendingQueue(currentUser.id).length === 0) {
           const cached = loadCachedWorkspace(currentUser.id);
+          const alreadySyncedOnce = (() => {
+            try {
+              return localStorage.getItem(`keypop.cloudSyncedOnce.${currentUser.id}`) === '1';
+            } catch {
+              return false;
+            }
+          })();
           const cloudIsEmpty =
             data.students.length === 0 &&
             data.results.length === 0 &&
@@ -305,8 +316,13 @@ export function App() {
               cached!.results.length > 0 ||
               (cached!.quizzes?.length ?? 0) > 0);
 
-          if (cloudIsEmpty && localHasData && cached) {
-            // Auto-recover teacher's cached students, quizzes, and results into the new cloud DB
+          if (!alreadySyncedOnce && cloudIsEmpty && localHasData && cached) {
+            try {
+              localStorage.setItem(`keypop.cloudSyncedOnce.${currentUser.id}`, '1');
+            } catch {
+              // ignore
+            }
+            // One-time auto-recover of teacher's cached students/quizzes/results into a brand-new cloud DB
             void fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
@@ -416,6 +432,22 @@ export function App() {
     }>,
   ) => {
     if (!currentUser) return;
+    lastMutationAtRef.current = Date.now();
+    try {
+      localStorage.setItem(`keypop.cloudSyncedOnce.${currentUser.id}`, '1');
+    } catch {
+      // ignore
+    }
+    saveCachedWorkspace(currentUser.id, {
+      students: patch.students ?? students,
+      results: patch.results ?? results,
+      sheetMeta: patch.sheetMeta ?? sheetMeta,
+      answerKey: patch.answerKey ?? answerKey,
+      quizzes: patch.quizzes ?? quizzes,
+      ecrSheetUrl: patch.ecrSheetUrl ?? ecrSheetUrl,
+      ecrScriptUrl: patch.ecrScriptUrl ?? ecrScriptUrl,
+      ecrSectionLinks,
+    });
     void autoSaveBackupToConnectedFolder(currentUser.id, {
       version: 1,
       updatedAt: new Date().toISOString(),
