@@ -7,9 +7,9 @@ export interface EcrColumnPreset {
 export const ECR_TERM_TABS = ['T1', 'T2', 'T3'] as const;
 
 export const ECR_COLUMN_PRESETS: readonly EcrColumnPreset[] = [
-  { id: 'st1', label: 'ST 1 (Quarterly Assessment • Col AC)', column: 'AC' },
-  { id: 'st2', label: 'ST 2 (Quarterly Assessment • Col AD)', column: 'AD' },
-  { id: 'te', label: 'Term Exam / TE (Quarterly • Col AE)', column: 'AE' },
+  { id: 'st1', label: 'ST 1 (Term Assessment • Col AC)', column: 'AC' },
+  { id: 'st2', label: 'ST 2 (Term Assessment • Col AD)', column: 'AD' },
+  { id: 'te', label: 'Term Exam / TE (Term • Col AE)', column: 'AE' },
   { id: 'q1', label: 'Long Quiz / WW 1 (Q1 • Col C)', column: 'C' },
   { id: 'q2', label: 'Long Quiz / WW 2 (Q2 • Col D)', column: 'D' },
   { id: 'q3', label: 'Long Quiz / WW 3 (Q3 • Col E)', column: 'E' },

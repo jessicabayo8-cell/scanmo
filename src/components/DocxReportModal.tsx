@@ -47,11 +47,17 @@ interface DocxReportModalProps {
 }
 
 const TERM_OPTIONS = [
-  'Term 1 (1st Quarter)',
-  'Term 2 (2nd Quarter)',
-  'Term 3 (3rd Quarter)',
-  'Term 4 (4th Quarter)',
+  'Term 1',
+  'Term 2',
+  'Term 3',
 ];
+
+function normalizeTermOption(raw?: string): string {
+  const s = String(raw ?? '').trim();
+  if (/2/.test(s)) return 'Term 2';
+  if (/3/.test(s)) return 'Term 3';
+  return 'Term 1';
+}
 
 async function readBannerImageFile(file: File): Promise<DocxImageAsset> {
   const rawUrl = await new Promise<string>((resolve, reject) => {
@@ -159,7 +165,7 @@ export function DocxReportModal({
       results.find((r) => r.gradeLevel && r.gradeLevel !== 'Unassigned')?.gradeLevel ||
       '',
   );
-  const [term, setTerm] = useState<string>(quiz?.term || TERM_OPTIONS[0]);
+  const [term, setTerm] = useState<string>(() => normalizeTermOption(quiz?.term));
   const [schoolYear, setSchoolYear] = useState<string>(quiz?.schoolYear || '2026–2027');
   const [schoolName, setSchoolName] = useState<string>(
     quiz?.schoolName || defaultSchoolName || '',
@@ -237,7 +243,7 @@ export function DocxReportModal({
           const remoteQuiz = (data.quizzes as Quiz[]).find((q) => q.id === quiz.id);
           if (remoteQuiz) {
             if (remoteQuiz.itemCompetencies) setItemCompetencies(remoteQuiz.itemCompetencies);
-            if (remoteQuiz.term) setTerm(remoteQuiz.term);
+            if (remoteQuiz.term) setTerm(normalizeTermOption(remoteQuiz.term));
             if (remoteQuiz.schoolYear) setSchoolYear(remoteQuiz.schoolYear);
             if (remoteQuiz.schoolName) setSchoolName(remoteQuiz.schoolName);
             if (remoteQuiz.subjectTeacher) setSubjectTeacher(remoteQuiz.subjectTeacher);
@@ -601,7 +607,7 @@ export function DocxReportModal({
             />
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="docx-term">Term / Quarter</label>
+            <label htmlFor="docx-term">Term</label>
             <select
               id="docx-term"
               className="input"

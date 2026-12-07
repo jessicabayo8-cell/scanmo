@@ -365,7 +365,13 @@ export function buildMpsLmsDocxBlob(params: {
   const bodyParts: string[] = [];
   const cleanSubject = subject?.trim() || '—';
   const cleanGrade = gradeLevel?.trim() || inferGradeLevelFromSections(sections) || '—';
-  const cleanTerm = term?.trim() || '—';
+  const cleanTerm = term?.trim()
+    ? /2/.test(term)
+      ? 'Term 2'
+      : /3/.test(term)
+        ? 'Term 3'
+        : 'Term 1'
+    : 'Term 1';
   const cleanSchool = schoolName?.trim() || headerFooter.headerLine2 || headerFooter.headerLine1 || '—';
   const cleanSy = schoolYear?.trim() || '2026–2027';
   const cleanTeacher = subjectTeacher?.trim() || '—';
@@ -378,7 +384,7 @@ export function buildMpsLmsDocxBlob(params: {
     wMetaGrid([
       ['School:', cleanSchool, 'School Year:', cleanSy],
       ['Learning Area:', cleanSubject, 'Grade Level:', cleanGrade],
-      ['Term / Quarter:', cleanTerm, 'Test:', quizName],
+      ['Term:', cleanTerm, 'Test:', quizName],
     ]),
   );
   bodyParts.push(wParagraph('', { spaceAfter: 100 }));
@@ -493,7 +499,7 @@ export function buildMpsLmsDocxBlob(params: {
     bodyParts.push(
       wMetaGrid([
         ['Learning Area:', cleanSubject, 'Grade & Section:', gradeSecLabel],
-        ['Term / Quarter:', cleanTerm, 'Test:', quizName],
+        ['Term:', cleanTerm, 'Test:', quizName],
         ['Subject Teacher:', cleanTeacher, 'Total Items:', String(questionCount)],
       ]),
     );
@@ -566,7 +572,7 @@ export function buildMpsLmsDocxBlob(params: {
     bodyParts.push(
       wMetaGrid([
         ['Learning Area:', cleanSubject, 'Grade & Section:', gradeSecLabel],
-        ['Term / Quarter:', cleanTerm, 'Test:', quizName],
+        ['Term:', cleanTerm, 'Test:', quizName],
         ['Subject Teacher:', cleanTeacher, 'School Year:', cleanSy],
       ]),
     );
