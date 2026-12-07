@@ -199,9 +199,17 @@ export function BackupSafetyModal({
 
       setThankYouSummary(completedItems);
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Permission was cancelled. Please try again.',
-      );
+      const rawMsg = err instanceof Error ? err.message : 'Permission was cancelled. Please try again.';
+      const isUnverified = /access_denied|403|verification|tester|blocked/i.test(rawMsg);
+      if (isUnverified && saveLocallyChecked) {
+        setDriveAutoSyncEnabled(userId, false);
+        setSaveToDriveChecked(false);
+        setErrorMessage(
+          'Google Drive blocked access (Error 403: app is still in Google OAuth Testing mode). We kept Local Auto-Save enabled—click ALLOW again to continue with Local Save, or ask Admin to publish the Google OAuth app.',
+        );
+      } else {
+        setErrorMessage(rawMsg);
+      }
     } finally {
       setBusy(false);
     }
