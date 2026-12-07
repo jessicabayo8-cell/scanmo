@@ -1,6 +1,5 @@
 export interface ScannerPrefs {
   shutterSound: boolean;
-  vibrateOnScan: boolean;
   onePaperPerStudent: boolean;
   showCorrectedAnswers: boolean;
 }
@@ -13,7 +12,6 @@ const SHUTTER_MP3_URL =
 
 const DEFAULT_PREFS: ScannerPrefs = {
   shutterSound: true,
-  vibrateOnScan: true,
   onePaperPerStudent: false,
   showCorrectedAnswers: true,
 };
@@ -160,33 +158,12 @@ export function playShutterSound(): void {
 }
 
 /**
- * Triggers haptic vibration on supported mobile devices (strong 120ms pulse).
- * Returns true if the browser supports navigator.vibrate, false otherwise.
- */
-export function triggerVibrate(pattern: number | number[] = 120): boolean {
-  if (
-    typeof navigator !== 'undefined' &&
-    typeof navigator.vibrate === 'function'
-  ) {
-    try {
-      return navigator.vibrate(pattern);
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-
-/**
- * Triggers shutter sound and/or vibration according to user settings
+ * Triggers shutter sound according to user settings
  * right when the scanned score appears.
  */
 export function triggerScanFeedback(): void {
   const prefs = getScannerPrefs();
   if (prefs.shutterSound) {
     playShutterSound();
-  }
-  if (prefs.vibrateOnScan) {
-    triggerVibrate([110, 40, 80]);
   }
 }

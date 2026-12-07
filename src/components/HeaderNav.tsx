@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { NavTab, QuestionCount } from '../types';
-import { getScannerPrefs, playShutterSound, saveScannerPrefs, ScannerPrefs, triggerVibrate } from '../utils/scannerAudio';
+import { getScannerPrefs, playShutterSound, saveScannerPrefs, ScannerPrefs } from '../utils/scannerAudio';
 import { HelpModal } from './HelpModal';
 import { KeyPopLogo } from './KeyPopLogo';
 
@@ -60,22 +60,12 @@ export function HeaderNav({
   const [sheetView, setSheetView] = useState<'main' | 'settings' | 'credits'>('main');
   const [scannerPrefs, setScannerPrefs] = useState<ScannerPrefs>(() => getScannerPrefs());
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
-  const [vibrateNotice, setVibrateNotice] = useState<string | null>(null);
 
   const togglePref = (key: keyof ScannerPrefs) => {
     const updated = saveScannerPrefs({ [key]: !scannerPrefs[key] });
     setScannerPrefs(updated);
     if (key === 'shutterSound' && updated.shutterSound) {
       playShutterSound();
-    }
-    if (key === 'vibrateOnScan' && updated.vibrateOnScan) {
-      const ok = triggerVibrate([110, 40, 80]);
-      if (!ok) {
-        setVibrateNotice('Vibration is not supported on this browser/device.');
-        window.setTimeout(() => setVibrateNotice(null), 3500);
-      } else {
-        setVibrateNotice(null);
-      }
     }
   };
 
@@ -527,38 +517,6 @@ export function HeaderNav({
                       type="checkbox"
                       checked={scannerPrefs.shutterSound}
                       onChange={() => togglePref('shutterSound')}
-                      style={{ width: 20, height: 20, accentColor: '#15803d', cursor: 'pointer' }}
-                    />
-                  </div>
-                </div>
-
-                <div className="kp-toggle-row">
-                  <div>
-                    <strong>Vibrate On Scan</strong>
-                    <span>
-                      {vibrateNotice || 'Haptic vibration when a sheet is captured'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <button
-                      type="button"
-                      className="btn-outline btn-xs"
-                      onClick={() => {
-                        const ok = triggerVibrate([110, 40, 80]);
-                        if (!ok) {
-                          setVibrateNotice('Vibration is not supported on this browser/device.');
-                          window.setTimeout(() => setVibrateNotice(null), 3500);
-                        } else {
-                          setVibrateNotice(null);
-                        }
-                      }}
-                    >
-                      Test
-                    </button>
-                    <input
-                      type="checkbox"
-                      checked={scannerPrefs.vibrateOnScan}
-                      onChange={() => togglePref('vibrateOnScan')}
                       style={{ width: 20, height: 20, accentColor: '#15803d', cursor: 'pointer' }}
                     />
                   </div>
