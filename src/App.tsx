@@ -140,13 +140,14 @@ export function App() {
   }, [currentUser]);
 
   // Load latest active Admin Announcement every time user opens/focuses the App or Website
+  const lastAnnVersionRef = useRef<string | null>(null);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get('studentQuiz') === '1') return;
     let cancelled = false;
 
-    const loadLatestAnnouncement = async (resetIfNewId = false) => {
+    const loadLatestAnnouncement = async () => {
       try {
         const res = await fetch(`/api/announcements?t=${Date.now()}`, {
           cache: 'no-store',
@@ -156,15 +157,16 @@ export function App() {
         const latestActive = (data.announcements ?? []).find((a) => a.active);
         if (cancelled) return;
         if (!latestActive) {
+          lastAnnVersionRef.current = null;
           setActiveAnnouncement(null);
           return;
         }
-        setActiveAnnouncement((prev) => {
-          if (resetIfNewId && prev?.id !== latestActive.id) {
-            setAnnouncementDismissed(false);
-          }
-          return latestActive;
-        });
+        const versionKey = `${latestActive.id}:${latestActive.updatedAt || latestActive.createdAt}`;
+        if (lastAnnVersionRef.current !== versionKey) {
+          lastAnnVersionRef.current = versionKey;
+          setAnnouncementDismissed(false);
+        }
+        setActiveAnnouncement(latestActive);
         if ('Notification' in window && Notification.permission === 'granted') {
           const lastNotified = localStorage.getItem('keypop.lastNotifiedAnnId');
           if (lastNotified !== latestActive.id) {
@@ -183,20 +185,20 @@ export function App() {
       }
     };
 
-    void loadLatestAnnouncement(true);
+    void loadLatestAnnouncement();
 
     const onFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
-        void loadLatestAnnouncement(true);
+        void loadLatestAnnouncement();
       }
     };
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
     const annPollId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
-        void loadLatestAnnouncement(true);
+        void loadLatestAnnouncement();
       }
-    }, 15000);
+    }, 8000);
 
     return () => {
       cancelled = true;

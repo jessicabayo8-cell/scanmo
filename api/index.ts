@@ -471,15 +471,20 @@ export default async function handler(
             accounts.unshift({ ...dev });
           }
         }
-        return { accounts, licenses: Array.isArray(stored.licenses) ? stored.licenses : [] };
+        return {
+          accounts,
+          licenses: Array.isArray(stored.licenses) ? stored.licenses : [],
+          announcements: Array.isArray(stored.announcements) ? stored.announcements : [],
+        };
       }
       const migrated = await migrateLegacyIfNeeded();
       if (migrated) {
-        return { accounts: migrated.accounts, licenses: migrated.licenses };
+        return { accounts: migrated.accounts, licenses: migrated.licenses, announcements: [] };
       }
       const fresh: MetaSchema = {
         accounts: [...DEVELOPER_ASSIGNED_ACCOUNTS],
         licenses: [],
+        announcements: [],
       };
       await redis.set(REDIS_META_KEY, fresh);
       return fresh;
