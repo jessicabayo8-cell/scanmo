@@ -26,6 +26,12 @@ interface TeacherAccount {
   gradeLevel?: string;
   licenseDuration?: LicenseDuration;
   licenseExpiresAt?: string | null;
+  referralCode?: string;
+  referredByUserId?: string;
+  referredByName?: string;
+  referredByEmail?: string;
+  referredByCode?: string;
+  referredAt?: string;
   createdAt: string;
 }
 
@@ -249,6 +255,14 @@ function getWorkspaceForUser(db: DbSchema, userId: string): UserWorkspaceData {
   return fresh;
 }
 
+function deriveReferralCode(acct: Pick<TeacherAccount, 'id' | 'referralCode'>): string {
+  if (acct.referralCode && acct.referralCode.trim()) {
+    return acct.referralCode.trim().toUpperCase();
+  }
+  const clean = acct.id.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  return `KP-${clean.slice(-6) || 'USER'}`;
+}
+
 function sanitizeUser(acct: TeacherAccount) {
   return {
     id: acct.id,
@@ -260,6 +274,10 @@ function sanitizeUser(acct: TeacherAccount) {
     gradeLevel: acct.gradeLevel,
     licenseDuration: acct.licenseDuration,
     licenseExpiresAt: acct.licenseExpiresAt,
+    referralCode: deriveReferralCode(acct),
+    referredByName: acct.referredByName,
+    referredByEmail: acct.referredByEmail,
+    referredByCode: acct.referredByCode,
     createdAt: acct.createdAt,
   };
 }
@@ -530,6 +548,7 @@ export default async function handler(
         schoolName?: string;
         department?: string;
         gradeLevel?: string;
+        referralCode?: string;
       }>(req);
 
       const normEmail = (body.email ?? '').trim().toLowerCase();
@@ -539,6 +558,7 @@ export default async function handler(
       const schoolName = (body.schoolName ?? '').trim();
       const department = (body.department ?? '').trim();
       const gradeLevel = (body.gradeLevel ?? '').trim();
+      const refInput = (body.referralCode ?? '').trim().toUpperCase();
 
       if (!normEmail || !password || !fullName) {
         sendJson(res, 400, { error: 'Full name, email/username, and password are required.' });
@@ -558,12 +578,22 @@ export default async function handler(
         return;
       }
 
+      const referrer = refInput
+        ? meta.accounts.find(
+            (a) =>
+              deriveReferralCode(a) === refInput ||
+              a.id.toUpperCase() === refInput ||
+              a.email.trim().toUpperCase() === refInput,
+          )
+        : undefined;
+
       const createdAtIso = new Date().toISOString();
       const trialExpiresAt =
         role === 'teacher' ? computeTrialExpiry14Weekdays(createdAtIso) : null;
+      const newId = `acct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
       const created: TeacherAccount = {
-        id: `acct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: newId,
         email: normEmail,
         password,
         fullName,
@@ -573,6 +603,16 @@ export default async function handler(
         gradeLevel: role === 'teacher' ? gradeLevel : undefined,
         licenseDuration: role === 'teacher' ? 'trial' : 'lifetime',
         licenseExpiresAt: trialExpiresAt,
+        referralCode: deriveReferralCode({ id: newId }),
+        ...(referrer && referrer.email.trim().toLowerCase() !== normEmail
+          ? {
+              referredByUserId: referrer.id,
+              referredByName: referrer.fullName,
+              referredByEmail: referrer.email,
+              referredByCode: deriveReferralCode(referrer),
+              referredAt: createdAtIso,
+            }
+          : {}),
         createdAt: createdAtIso,
       };
 
@@ -1381,6 +1421,146 @@ export default async function handler(
           error: 'Google Sheets returned an unexpected response. Make sure the Web App is deployed with "Who has access: Anyone".',
         });
       }
+      return;
+    }
+
+    // GET /api/referral-info?code=... OR ?userId=...
+    if (url === '/api/referral-info' && req.method === 'GET') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const code = (parsed.searchParams.get('code') ?? '').trim().toUpperCase();
+      const userId = (parsed.searchParams.get('userId') ?? '').trim();
+      const meta = await readMeta();
+
+      if (userId) {
+        const me = meta.accounts.find((a) => a.id === userId);
+        const myCode = me ? deriveReferralCode(me) : '';
+        const myReferrals = meta.accounts
+          .filter(
+            (a) =>
+              a.referredByUserId === userId ||
+              (myCode && a.referredByCode?.toUpperCase() === myCode),
+          )
+          .map((a) => ({
+            id: a.id,
+            fullName: a.fullName,
+            email: a.email,
+            schoolName: a.schoolName ?? '',
+            createdAt: a.referredAt || a.createdAt,
+          }))
+          .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        sendJson(res, 200, {
+          referralCode: myCode,
+          totalReferred: myReferrals.length,
+          referrals: myReferrals,
+        });
+        return;
+      }
+
+      if (code) {
+        const ref = meta.accounts.find(
+          (a) =>
+            deriveReferralCode(a) === code ||
+            a.id.toUpperCase() === code ||
+            a.email.trim().toUpperCase() === code,
+        );
+        if (!ref) {
+          sendJson(res, 200, { valid: false });
+          return;
+        }
+        sendJson(res, 200, {
+          valid: true,
+          referrerName: ref.fullName,
+          referralCode: deriveReferralCode(ref),
+        });
+        return;
+      }
+
+      sendJson(res, 400, { error: 'Missing code or userId.' });
+      return;
+    }
+
+    // GET /api/referrals?adminUserId=... (Admin-only grouped referral tracker)
+    if (url === '/api/referrals' && req.method === 'GET') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const adminUserId = (parsed.searchParams.get('adminUserId') ?? '').trim();
+      const meta = await readMeta();
+      const admin = meta.accounts.find((a) => a.id === adminUserId && a.role === 'developer');
+      if (!admin) {
+        sendJson(res, 403, { error: 'Only Admin accounts can view referral records.' });
+        return;
+      }
+
+      const acctById = new Map<string, TeacherAccount>();
+      const acctByCode = new Map<string, TeacherAccount>();
+      for (const a of meta.accounts) {
+        acctById.set(a.id, a);
+        acctByCode.set(deriveReferralCode(a), a);
+      }
+
+      const groups = new Map<
+        string,
+        {
+          referrerId: string;
+          referrerName: string;
+          referrerEmail: string;
+          referrerCode: string;
+          referrerSchool: string;
+          totalReferred: number;
+          referredUsers: Array<{
+            id: string;
+            fullName: string;
+            email: string;
+            schoolName: string;
+            department: string;
+            gradeLevel: string;
+            createdAt: string;
+          }>;
+        }
+      >();
+
+      for (const a of meta.accounts) {
+        if (!a.referredByUserId && !a.referredByCode && !a.referredByEmail) continue;
+        const referrer =
+          (a.referredByUserId ? acctById.get(a.referredByUserId) : undefined) ??
+          (a.referredByCode ? acctByCode.get(a.referredByCode.toUpperCase()) : undefined);
+        const key = referrer?.id || a.referredByUserId || a.referredByEmail || a.referredByCode || 'unknown';
+        const existing = groups.get(key) ?? {
+          referrerId: referrer?.id || key,
+          referrerName: referrer?.fullName || a.referredByName || 'Unknown Teacher',
+          referrerEmail: referrer?.email || a.referredByEmail || '—',
+          referrerCode: referrer ? deriveReferralCode(referrer) : a.referredByCode || '—',
+          referrerSchool: referrer?.schoolName || '',
+          totalReferred: 0,
+          referredUsers: [],
+        };
+        existing.totalReferred += 1;
+        existing.referredUsers.push({
+          id: a.id,
+          fullName: a.fullName,
+          email: a.email,
+          schoolName: a.schoolName || '',
+          department: a.department || '',
+          gradeLevel: a.gradeLevel || '',
+          createdAt: a.referredAt || a.createdAt,
+        });
+        groups.set(key, existing);
+      }
+
+      const referrers = Array.from(groups.values())
+        .map((g) => ({
+          ...g,
+          referredUsers: g.referredUsers.sort((x, y) =>
+            String(y.createdAt).localeCompare(String(x.createdAt)),
+          ),
+        }))
+        .sort((a, b) => b.totalReferred - a.totalReferred);
+
+      sendJson(res, 200, {
+        totalReferrers: referrers.length,
+        totalReferredUsers: referrers.reduce((sum, r) => sum + r.totalReferred, 0),
+        goalReachedCount: referrers.filter((r) => r.totalReferred >= 5).length,
+        referrers,
+      });
       return;
     }
 

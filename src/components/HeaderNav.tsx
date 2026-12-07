@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Gift,
   GraduationCap,
   HelpCircle,
   KeyRound,
@@ -15,6 +16,7 @@ import {
   Printer,
   RefreshCw,
   Settings,
+  Share2,
   TrendingUp,
   User,
   Users,
@@ -26,6 +28,7 @@ import { NavTab, QuestionCount } from '../types';
 import { getScannerPrefs, playShutterSound, saveScannerPrefs, ScannerPrefs } from '../utils/scannerAudio';
 import { HelpModal } from './HelpModal';
 import { KeyPopLogo } from './KeyPopLogo';
+import { getUserReferralCode, getUserReferralLink } from '../utils/referral';
 
 interface HeaderNavProps {
   activeTab: NavTab;
@@ -36,6 +39,8 @@ interface HeaderNavProps {
   keyReadyCount: number;
   studentsCount: number;
   resultsCount: number;
+  currentUserId: string;
+  currentUserReferralCode?: string;
   currentUserEmail: string;
   currentUserName: string;
   onLogout: () => void;
@@ -50,6 +55,8 @@ export function HeaderNav({
   keyReadyCount,
   studentsCount,
   resultsCount,
+  currentUserId,
+  currentUserReferralCode,
   currentUserEmail,
   currentUserName,
   onLogout,
@@ -60,6 +67,26 @@ export function HeaderNav({
   const [sheetView, setSheetView] = useState<'main' | 'settings' | 'credits'>('main');
   const [scannerPrefs, setScannerPrefs] = useState<ScannerPrefs>(() => getScannerPrefs());
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [refCopied, setRefCopied] = useState(false);
+
+  const referralCode = getUserReferralCode({
+    id: currentUserId,
+    referralCode: currentUserReferralCode,
+  });
+  const referralLink = getUserReferralLink({
+    id: currentUserId,
+    referralCode: currentUserReferralCode,
+  });
+
+  const handleCopyReferral = () => {
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(referralLink);
+    } else {
+      window.prompt('Copy your KeyPop referral link:', referralLink);
+    }
+    setRefCopied(true);
+    window.setTimeout(() => setRefCopied(false), 2500);
+  };
 
   const togglePref = (key: keyof ScannerPrefs) => {
     const updated = saveScannerPrefs({ [key]: !scannerPrefs[key] });
@@ -113,6 +140,15 @@ export function HeaderNav({
                   Key {keyReadyCount}/{questionCount}
                 </span>
               )}
+              <button
+                type="button"
+                className="web-logout-btn"
+                onClick={handleCopyReferral}
+                title={`Copy your referral link (${referralCode})`}
+              >
+                <Gift size={15} />
+                <span>{refCopied ? 'Link Copied!' : 'Referral Link'}</span>
+              </button>
               <button
                 type="button"
                 className="web-logout-btn"
@@ -381,6 +417,42 @@ export function HeaderNav({
                       }}
                     >
                       <LogOut size={14} /> Logout
+                    </button>
+                  </div>
+                </div>
+
+                <div className="kp-account-card" style={{ borderColor: '#bbf7d0', background: '#f0fdf4' }}>
+                  <h4 style={{ color: '#14532d', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <Gift size={15} /> My Referral Link ({referralCode})
+                  </h4>
+                  <p style={{ margin: '0 0 0.55rem', fontSize: '0.8rem', color: '#166534' }}>
+                    Share this link with co-teachers. When they sign up, your name is credited automatically!
+                  </p>
+                  <input
+                    type="text"
+                    readOnly
+                    value={referralLink}
+                    className="input"
+                    style={{ fontSize: '0.78rem', background: '#ffffff', marginBottom: '0.55rem' }}
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                  <div className="kp-account-btn-row">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={handleCopyReferral}
+                    >
+                      <Share2 size={14} /> {refCopied ? 'Copied!' : 'Copy Referral Link'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-outline btn-sm"
+                      onClick={() => {
+                        setSettingsOpen(false);
+                        onSelectTab('account');
+                      }}
+                    >
+                      View Referrals
                     </button>
                   </div>
                 </div>

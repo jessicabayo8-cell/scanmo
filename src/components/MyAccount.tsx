@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FileSpreadsheet,
   FolderOpen,
+  Gift,
   HardDrive,
   KeyRound,
   LogOut,
@@ -14,12 +15,15 @@ import {
   Megaphone,
   MessageCircle,
   Plus,
+  RefreshCw,
   Save,
+  Share2,
   Shield,
   Sparkles,
   Trash2,
   Upload,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
@@ -31,6 +35,7 @@ import {
 } from '../config/accounts';
 import { AdminAnnouncement } from './AnnouncementModal';
 import { PublicUser } from './LoginPage';
+import { getUserReferralCode, getUserReferralLink } from '../utils/referral';
 import {
   AnswerKey,
   EcrSectionLink,
@@ -496,6 +501,36 @@ export function MyAccount({
   const [annBody, setAnnBody] = useState('');
   const [annBusy, setAnnBusy] = useState(false);
   const [annMsg, setAnnMsg] = useState<string | null>(null);
+  const [myReferrals, setMyReferrals] = useState<
+    Array<{ id: string; fullName: string; email: string; schoolName: string; createdAt: string }>
+  >([]);
+  const [myRefCopied, setMyRefCopied] = useState(false);
+  const [adminReferralGroups, setAdminReferralGroups] = useState<
+    Array<{
+      referrerId: string;
+      referrerName: string;
+      referrerEmail: string;
+      referrerCode: string;
+      referrerSchool: string;
+      totalReferred: number;
+      referredUsers: Array<{
+        id: string;
+        fullName: string;
+        email: string;
+        schoolName: string;
+        department: string;
+        gradeLevel: string;
+        createdAt: string;
+      }>;
+    }>
+  >([]);
+  const [adminReferralStats, setAdminReferralStats] = useState({
+    totalReferrers: 0,
+    totalReferredUsers: 0,
+    goalReachedCount: 0,
+  });
+  const [referralSearch, setReferralSearch] = useState('');
+  const [referralLoading, setReferralLoading] = useState(false);
 
   const isAdmin = currentUser.role === 'developer';
 
@@ -535,11 +570,61 @@ export function MyAccount({
     }
   }, [isAdmin]);
 
+  const loadMyReferrals = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/referral-info?userId=${encodeURIComponent(currentUser.id)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        referrals?: Array<{
+          id: string;
+          fullName: string;
+          email: string;
+          schoolName: string;
+          createdAt: string;
+        }>;
+      };
+      if (data.referrals) setMyReferrals(data.referrals);
+    } catch {
+      // Ignore
+    }
+  }, [currentUser.id]);
+
+  const loadAdminReferrals = useCallback(async () => {
+    if (!isAdmin) return;
+    setReferralLoading(true);
+    try {
+      const res = await fetch(
+        `/api/referrals?adminUserId=${encodeURIComponent(currentUser.id)}`,
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        totalReferrers?: number;
+        totalReferredUsers?: number;
+        goalReachedCount?: number;
+        referrers?: typeof adminReferralGroups;
+      };
+      if (data.referrers) {
+        setAdminReferralGroups(data.referrers);
+        setAdminReferralStats({
+          totalReferrers: data.totalReferrers ?? data.referrers.length,
+          totalReferredUsers: data.totalReferredUsers ?? 0,
+          goalReachedCount: data.goalReachedCount ?? 0,
+        });
+      }
+    } catch {
+      // Ignore
+    } finally {
+      setReferralLoading(false);
+    }
+  }, [isAdmin, currentUser.id]);
+
   useEffect(() => {
     void loadAccounts();
     void loadLicenses();
     void loadAnnouncements();
-  }, [loadAccounts, loadLicenses, loadAnnouncements]);
+    void loadMyReferrals();
+    void loadAdminReferrals();
+  }, [loadAccounts, loadLicenses, loadAnnouncements, loadMyReferrals, loadAdminReferrals]);
 
   const handlePublishAnnouncement = async (e: FormEvent) => {
     e.preventDefault();
@@ -911,6 +996,115 @@ export function MyAccount({
             <span>Logout of KeyPop</span>
           </button>
         </div>
+
+        {/* ── My Referral Link & Rewards Card (App & Website) ── */}
+        {(() => {
+          const myCode = getUserReferralCode(currentUser);
+          const myLink = getUserReferralLink(currentUser);
+          return (
+            <div className="card" style={{ borderColor: '#bbf7d0', background: 'linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%)' }}>
+              <h2 className="card-title">
+                <span style={{ color: '#14532d' }}>
+                  <Gift size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                  My Referral Link &amp; Rewards
+                </span>
+                <span className="badge badge-blue">{myReferrals.length} Referred</span>
+              </h2>
+              <p style={{ margin: '0 0 0.75rem', fontSize: '0.86rem', color: '#166534' }}>
+                Share your personal KeyPop link with co-teachers. When they register using your link, your full name and referral count are automatically recorded for the Admin!
+              </p>
+
+              <div
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 10,
+                  padding: '0.65rem 0.75rem',
+                  marginBottom: '0.65rem',
+                }}
+              >
+                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569', marginBottom: '0.25rem' }}>
+                  Your Referral Code: <strong style={{ color: '#14532d' }}>{myCode}</strong>
+                </div>
+                <input
+                  type="text"
+                  readOnly
+                  value={myLink}
+                  className="input"
+                  style={{ fontSize: '0.8rem', background: '#f8fafc' }}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    if (navigator.clipboard?.writeText) {
+                      void navigator.clipboard.writeText(myLink);
+                    } else {
+                      window.prompt('Copy your KeyPop referral link:', myLink);
+                    }
+                    setMyRefCopied(true);
+                    window.setTimeout(() => setMyRefCopied(false), 2500);
+                  }}
+                >
+                  <Copy size={14} />
+                  <span>{myRefCopied ? 'Referral Link Copied!' : 'Copy Referral Link'}</span>
+                </button>
+                {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                  <button
+                    type="button"
+                    className="btn btn-soft btn-sm"
+                    onClick={() => {
+                      void navigator.share({
+                        title: 'Join KeyPop OMR',
+                        text: `Sign up on KeyPop using my referral link (${myCode})!`,
+                        url: myLink,
+                      }).catch(() => {});
+                    }}
+                  >
+                    <Share2 size={14} />
+                    <span>Share Link</span>
+                  </button>
+                )}
+              </div>
+
+              {myReferrals.length > 0 && (
+                <div style={{ marginTop: '0.85rem', borderTop: '1px solid #dcfce7', paddingTop: '0.65rem' }}>
+                  <strong style={{ fontSize: '0.8rem', color: '#14532d', display: 'block', marginBottom: '0.35rem' }}>
+                    Teachers Who Joined via Your Link ({myReferrals.length}):
+                  </strong>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                    {myReferrals.map((refUser) => (
+                      <div
+                        key={refUser.id}
+                        style={{
+                          fontSize: '0.78rem',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: '0.5rem',
+                          padding: '0.35rem 0.55rem',
+                          background: '#ffffff',
+                          border: '1px solid #e2e8f0',
+                          borderRadius: 8,
+                        }}
+                      >
+                        <span>
+                          <strong>{refUser.fullName}</strong> ({refUser.email})
+                        </span>
+                        <span style={{ color: '#64748b' }}>
+                          {new Date(refUser.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* ── Redeem License Code Card (ZipGrade-style) ── */}
         <div className="card">
@@ -1552,6 +1746,191 @@ export function MyAccount({
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Admin Referral Program Tracker (Website) */}
+          <div className="card">
+            <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
+              <span>
+                <Users size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                Referral Program Tracker (Admin Only)
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => void loadAdminReferrals()}
+                disabled={referralLoading}
+              >
+                <RefreshCw size={13} className={referralLoading ? 'spin-icon' : ''} />
+                <span>{referralLoading ? 'Refreshing…' : 'Refresh'}</span>
+              </button>
+            </div>
+            <p style={{ margin: '0 0 0.85rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+              Sorted by highest number of referred teachers. See who referred, their email, how many they referred, and every teacher who joined under their link.
+            </p>
+
+            {/* Summary KPIs */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                gap: '0.6rem',
+                marginBottom: '0.85rem',
+              }}
+            >
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '0.65rem 0.8rem' }}>
+                <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 700 }}>Active Referrers</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#0f172a' }}>{adminReferralStats.totalReferrers}</div>
+              </div>
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '0.65rem 0.8rem' }}>
+                <div style={{ fontSize: '0.75rem', color: '#166534', fontWeight: 700 }}>Total Referred Teachers</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#14532d' }}>{adminReferralStats.totalReferredUsers}</div>
+              </div>
+              <div style={{ background: '#fefce8', border: '1px solid #fde047', borderRadius: 10, padding: '0.65rem 0.8rem' }}>
+                <div style={{ fontSize: '0.75rem', color: '#854d0e', fontWeight: 700 }}>5+ Goal Reached</div>
+                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#a16207' }}>{adminReferralStats.goalReachedCount}</div>
+              </div>
+            </div>
+
+            <input
+              type="search"
+              className="input"
+              placeholder="Search referrer or referred teacher by name, email, or code…"
+              value={referralSearch}
+              onChange={(e) => setReferralSearch(e.target.value)}
+              style={{ marginBottom: '0.85rem' }}
+            />
+
+            {(() => {
+              const q = referralSearch.trim().toLowerCase();
+              const filtered = adminReferralGroups.filter(
+                (g) =>
+                  !q ||
+                  g.referrerName.toLowerCase().includes(q) ||
+                  g.referrerEmail.toLowerCase().includes(q) ||
+                  g.referrerCode.toLowerCase().includes(q) ||
+                  g.referredUsers.some(
+                    (u) =>
+                      u.fullName.toLowerCase().includes(q) ||
+                      u.email.toLowerCase().includes(q),
+                  ),
+              );
+
+              if (filtered.length === 0) {
+                return (
+                  <p style={{ margin: '0.5rem 0', fontSize: '0.88rem', color: 'var(--text-muted)', textAlign: 'center' }}>
+                    {adminReferralGroups.length === 0
+                      ? 'No referrals recorded yet. When teachers sign up using a referral link, they will appear here.'
+                      : 'No referral records match your search.'}
+                  </p>
+                );
+              }
+
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  {filtered.map((grp, idx) => (
+                    <div
+                      key={grp.referrerId}
+                      style={{
+                        border: grp.totalReferred >= 5 ? '1.5px solid #22c55e' : '1px solid var(--border)',
+                        borderRadius: 12,
+                        overflow: 'hidden',
+                        background: '#ffffff',
+                      }}
+                    >
+                      {/* Referrer Header */}
+                      <div
+                        style={{
+                          padding: '0.75rem 0.9rem',
+                          background: grp.totalReferred >= 5 ? '#f0fdf4' : '#f8fafc',
+                          borderBottom: '1px solid #e2e8f0',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '0.5rem',
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#64748b' }}>
+                              #{idx + 1}
+                            </span>
+                            <strong style={{ fontSize: '0.96rem', color: '#0f172a' }}>
+                              {grp.referrerName}
+                            </strong>
+                            <span className="badge badge-blue">{grp.referrerCode}</span>
+                            {grp.totalReferred >= 5 && (
+                              <span
+                                style={{
+                                  fontSize: '0.72rem',
+                                  fontWeight: 800,
+                                  padding: '0.18rem 0.55rem',
+                                  borderRadius: 999,
+                                  background: '#fef08a',
+                                  color: '#854d0e',
+                                  border: '1px solid #facc15',
+                                }}
+                              >
+                                5+ Goal Reached!
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '0.15rem' }}>
+                            Email: <strong>{grp.referrerEmail}</strong>
+                            {grp.referrerSchool ? ` • ${grp.referrerSchool}` : ''}
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            textAlign: 'center',
+                            background: grp.totalReferred >= 5 ? '#15803d' : '#1e3a8a',
+                            color: '#ffffff',
+                            borderRadius: 10,
+                            padding: '0.35rem 0.75rem',
+                            minWidth: 92,
+                          }}
+                        >
+                          <div style={{ fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.1 }}>
+                            {grp.totalReferred}
+                          </div>
+                          <div style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase' }}>
+                            Referred
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Referred Teachers Table */}
+                      <div className="table-wrap" style={{ margin: 0 }}>
+                        <table className="results-table" style={{ fontSize: '0.82rem' }}>
+                          <thead>
+                            <tr>
+                              <th>#</th>
+                              <th>Referred Teacher Name</th>
+                              <th>Email / Username</th>
+                              <th>School &amp; Dept</th>
+                              <th>Date Joined</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {grp.referredUsers.map((u, uIdx) => (
+                              <tr key={u.id}>
+                                <td>{uIdx + 1}</td>
+                                <td><strong>{u.fullName}</strong></td>
+                                <td>{u.email}</td>
+                                <td>{[u.schoolName, u.department, u.gradeLevel].filter(Boolean).join(' • ') || '—'}</td>
+                                <td>{new Date(u.createdAt).toLocaleDateString()}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="card">

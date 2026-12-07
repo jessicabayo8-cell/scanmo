@@ -821,6 +821,8 @@ export function App() {
         keyReadyCount={keyReadyCount}
         studentsCount={students.length}
         resultsCount={results.length}
+        currentUserId={currentUser.id}
+        currentUserReferralCode={currentUser.referralCode}
         currentUserEmail={currentUser.email}
         currentUserName={currentUser.fullName}
         onLogout={() => {

@@ -11,7 +11,7 @@ import {
   User,
   UserPlus,
 } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { DEPARTMENT_OPTIONS, GRADE_LEVEL_OPTIONS, TeacherAccount } from '../config/accounts';
 import { KeyPopLogo } from './KeyPopLogo';
 
@@ -43,9 +43,61 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [schoolName, setSchoolName] = useState('');
   const [department, setDepartment] = useState('');
   const [gradeLevel, setGradeLevel] = useState('');
+  const [referralCode, setReferralCode] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    const sp = new URLSearchParams(window.location.search);
+    const refParam = (sp.get('ref') ?? '').trim().toUpperCase();
+    if (refParam) {
+      try {
+        localStorage.setItem('keypop.pendingReferralCode', refParam);
+      } catch {
+        // ignore
+      }
+      return refParam;
+    }
+    try {
+      return localStorage.getItem('keypop.pendingReferralCode') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [referrerName, setReferrerName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('ref')) {
+        setMode('signup');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const code = referralCode.trim().toUpperCase();
+    if (!code) {
+      setReferrerName(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(`/api/referral-info?code=${encodeURIComponent(code)}`);
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { valid?: boolean; referrerName?: string };
+        if (!cancelled) {
+          setReferrerName(data.valid && data.referrerName ? data.referrerName : null);
+        }
+      } catch {
+        // ignore
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [referralCode]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -150,6 +202,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           schoolName: schoolName.trim(),
           department,
           gradeLevel,
+          referralCode: referralCode.trim().toUpperCase() || undefined,
         }),
       });
       const data = await parseApiResponse<{ user?: PublicUser }>(res);
@@ -158,6 +211,11 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         return;
       }
 
+      try {
+        localStorage.removeItem('keypop.pendingReferralCode');
+      } catch {
+        // ignore
+      }
       setNotice(
         'Account created and saved! You can now log in from this device or any other device.',
       );
@@ -398,6 +456,36 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                         ))}
                       </select>
                     </div>
+                  </div>
+
+                  <div className="field">
+                    <label htmlFor="login-referral">
+                      Referral Code <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(Optional)</span>
+                    </label>
+                    <input
+                      id="login-referral"
+                      className="input"
+                      type="text"
+                      placeholder="e.g. KP-ABC123"
+                      value={referralCode}
+                      onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                    />
+                    {referrerName && (
+                      <div
+                        style={{
+                          marginTop: '0.35rem',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          color: '#15803d',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                        }}
+                      >
+                        <CheckCircle2 size={14} />
+                        <span>Referred by {referrerName}</span>
+                      </div>
+                    )}
                   </div>
                 </>
               )}

@@ -50,6 +50,12 @@ export interface TeacherAccount {
   gradeLevel?: string;
   licenseDuration?: LicenseDuration;
   licenseExpiresAt?: string | null;
+  referralCode?: string;
+  referredByUserId?: string;
+  referredByName?: string;
+  referredByEmail?: string;
+  referredByCode?: string;
+  referredAt?: string;
   createdAt: string;
 }
 
