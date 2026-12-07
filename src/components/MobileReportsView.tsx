@@ -1,22 +1,32 @@
-import { Eye, Search } from 'lucide-react';
+import { Eye, Search, UserCheck } from 'lucide-react';
 import { useState } from 'react';
-import { SavedScanResult } from '../types';
+import { SavedScanResult, StudentRecord } from '../types';
+import { AssignStudentModal } from './AssignStudentModal';
 import { GradedSheetModal } from './GradedSheetModal';
 
 interface MobileReportsViewProps {
   results: SavedScanResult[];
+  students?: StudentRecord[];
   onOpenQuizResults: (testTitle: string) => void;
   onUpdateResult?: (updated: SavedScanResult) => void;
 }
 
 export function MobileReportsView({
   results,
+  students = [],
   onOpenQuizResults,
   onUpdateResult,
 }: MobileReportsViewProps) {
   const [searchInput, setSearchInput] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [viewingSheet, setViewingSheet] = useState<SavedScanResult | null>(null);
+  const [assigningResult, setAssigningResult] = useState<SavedScanResult | null>(null);
+
+  const unassignedCount = results.filter(
+    (r) =>
+      (r.quizClass || r.section || 'Unassigned') === 'Unassigned' ||
+      (r.fullName || '').startsWith('Scanned Sheet #'),
+  ).length;
 
   const q = appliedQuery;
   const filteredResults = q
@@ -128,6 +138,39 @@ export function MobileReportsView({
         )}
       </form>
 
+      {/* Unassigned Papers Alert Banner */}
+      {unassignedCount > 0 && (
+        <div
+          style={{
+            background: '#fef3c7',
+            border: '1px solid #fcd34d',
+            borderRadius: 12,
+            padding: '0.65rem 0.85rem',
+            marginBottom: '0.65rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#92400e' }}>
+            {unassignedCount} Unassigned Answer Sheet{unassignedCount === 1 ? '' : 's'}
+          </span>
+          <button
+            type="button"
+            className="btn btn-primary btn-xs"
+            onClick={() => {
+              setSearchInput('Unassigned');
+              setAppliedQuery('unassigned');
+            }}
+          >
+            <UserCheck size={13} />
+            <span>Show Unassigned</span>
+          </button>
+        </div>
+      )}
+
       {/* Card 1: Recent scans */}
       <div className="kp-report-card">
         <h2 className="kp-report-card-title">
@@ -152,10 +195,26 @@ export function MobileReportsView({
                     {new Date(r.timestamp).toLocaleDateString()}
                   </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                   <div className="kp-report-score-pill">
                     {r.score}/{r.total} ({Math.round(r.percentage)}%)
                   </div>
+                  {onUpdateResult && (
+                    <button
+                      type="button"
+                      className={`btn btn-xs ${
+                        (r.quizClass || r.section || 'Unassigned') === 'Unassigned' ||
+                        (r.fullName || '').startsWith('Scanned Sheet #')
+                          ? 'btn-primary'
+                          : 'btn-outline'
+                      }`}
+                      onClick={() => setAssigningResult(r)}
+                      title="Assign student to this answer sheet"
+                      style={{ padding: '0.3rem 0.45rem' }}
+                    >
+                      <UserCheck size={13} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn-soft btn-xs"
@@ -234,6 +293,14 @@ export function MobileReportsView({
                 }
               : undefined
           }
+        />
+      )}
+      {assigningResult && onUpdateResult && (
+        <AssignStudentModal
+          result={assigningResult}
+          students={students}
+          onAssign={(updated) => onUpdateResult(updated)}
+          onClose={() => setAssigningResult(null)}
         />
       )}
     </section>

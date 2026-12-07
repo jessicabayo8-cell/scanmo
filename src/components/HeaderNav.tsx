@@ -443,8 +443,8 @@ export function HeaderNav({
                     }}
                   >
                     <div>
-                      <strong>eCR Google Sheet Link</strong>
-                      <span>Add or update your eCR spreadsheet URL</span>
+                      <strong>eCR Web App URL</strong>
+                      <span>Add or update your eCR Apps Script Web App URL</span>
                     </div>
                     <FileSpreadsheet size={19} style={{ color: '#15803d' }} />
                   </button>

@@ -1,12 +1,7 @@
-import { CheckCircle2, Copy, FileSpreadsheet, HelpCircle, Loader2, LogIn, Send, X } from 'lucide-react';
+import { CheckCircle2, Copy, FileSpreadsheet, HelpCircle, Loader2, Send, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { EcrSectionLink, Quiz, SavedScanResult } from '../types';
 import { ECR_COLUMN_PRESETS, ECR_TERM_TABS, KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
-import {
-  extractSpreadsheetId,
-  requestGoogleSheetsAccessToken,
-  syncScoresDirectToGoogleSheet,
-} from '../utils/googleSheetsDirect';
 
 interface EcrSyncModalProps {
   quiz: Quiz;
@@ -24,12 +19,7 @@ export function EcrSyncModal({
   onClose,
 }: EcrSyncModalProps) {
   const storageKey = `keypop.ecrUrl.${teacherId}`;
-  const sheetUrlStorageKey = `keypop.ecrSheetUrl.${teacherId}`;
   const sectionLinksStorageKey = `keypop.ecrSectionLinks.${teacherId}`;
-  const clientIdStorageKey = 'keypop.googleClientId';
-  const envClientId =
-    (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_GOOGLE_CLIENT_ID?.trim() ??
-    '';
 
   const [ecrSectionLinks, setEcrSectionLinks] = useState<Record<string, EcrSectionLink>>(() => {
     try {
@@ -37,13 +27,6 @@ export function EcrSyncModal({
       return raw ? (JSON.parse(raw) as Record<string, EcrSectionLink>) : {};
     } catch {
       return {};
-    }
-  });
-  const [defaultSheetUrl, setDefaultSheetUrl] = useState<string>(() => {
-    try {
-      return localStorage.getItem(sheetUrlStorageKey) ?? '';
-    } catch {
-      return '';
     }
   });
   const [defaultScriptUrl, setDefaultScriptUrl] = useState<string>(() => {
@@ -82,12 +65,7 @@ export function EcrSyncModal({
     const secLink = sec ? ecrSectionLinks[sec]?.scriptUrl : '';
     return secLink || defaultScriptUrl;
   });
-  const [syncMode, setSyncMode] = useState<'direct' | 'copy' | 'script'>('direct');
-  const [sheetUrl, setSheetUrl] = useState<string>(() => {
-    const sec = activeSectionFilter && activeSectionFilter !== 'ALL' ? activeSectionFilter : '';
-    const secLink = sec ? ecrSectionLinks[sec]?.sheetUrl : '';
-    return secLink || defaultSheetUrl;
-  });
+  const [syncMode, setSyncMode] = useState<'script' | 'copy'>('script');
 
   useEffect(() => {
     if (!teacherId || teacherId === 'default') return;
@@ -96,17 +74,14 @@ export function EcrSyncModal({
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
-        const dSheet = typeof data.ecrSheetUrl === 'string' ? data.ecrSheetUrl : '';
         const dScript = typeof data.ecrScriptUrl === 'string' ? data.ecrScriptUrl : '';
         const sLinks =
           data.ecrSectionLinks && typeof data.ecrSectionLinks === 'object'
             ? (data.ecrSectionLinks as Record<string, EcrSectionLink>)
             : {};
-        setDefaultSheetUrl(dSheet);
         setDefaultScriptUrl(dScript);
         setEcrSectionLinks(sLinks);
         const secLink = selectedSection !== 'ALL' ? sLinks[selectedSection] : undefined;
-        if (secLink?.sheetUrl || dSheet) setSheetUrl(secLink?.sheetUrl || dSheet);
         if (secLink?.scriptUrl || dScript) setScriptUrl(secLink?.scriptUrl || dScript);
       })
       .catch(() => {});
@@ -120,21 +95,12 @@ export function EcrSyncModal({
     setError(null);
     setSyncResult(null);
     if (sec === 'ALL') {
-      setSheetUrl(defaultSheetUrl);
       setScriptUrl(defaultScriptUrl);
     } else {
       const link = ecrSectionLinks[sec];
-      setSheetUrl(link?.sheetUrl || defaultSheetUrl);
       setScriptUrl(link?.scriptUrl || defaultScriptUrl);
     }
   };
-  const [customClientId, setCustomClientId] = useState<string>(() => {
-    try {
-      return localStorage.getItem(clientIdStorageKey) ?? '';
-    } catch {
-      return '';
-    }
-  });
   const [copiedScores, setCopiedScores] = useState<'col' | 'table' | null>(null);
   const [sheetName, setSheetName] = useState<string>('T2');
   const [presetCol, setPresetCol] = useState<string>('AC');
@@ -177,30 +143,18 @@ export function EcrSyncModal({
     window.setTimeout(() => setCopiedScores(null), 3500);
   };
 
-  const persistLinkForCurrentScope = (kind: 'sheet' | 'script', urlVal: string) => {
+  const persistLinkForCurrentScope = (_kind: 'script', urlVal: string) => {
     const clean = urlVal.trim();
     if (!clean) return;
     if (selectedSection === 'ALL') {
-      if (kind === 'sheet') {
-        setDefaultSheetUrl(clean);
-        try { localStorage.setItem(sheetUrlStorageKey, clean); } catch {}
-        if (teacherId && teacherId !== 'default') {
-          void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ecrSheetUrl: clean }),
-          }).catch(() => {});
-        }
-      } else {
-        setDefaultScriptUrl(clean);
-        try { localStorage.setItem(storageKey, clean); } catch {}
-        if (teacherId && teacherId !== 'default') {
-          void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ecrScriptUrl: clean }),
-          }).catch(() => {});
-        }
+      setDefaultScriptUrl(clean);
+      try { localStorage.setItem(storageKey, clean); } catch {}
+      if (teacherId && teacherId !== 'default') {
+        void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ecrScriptUrl: clean }),
+        }).catch(() => {});
       }
       return;
     }
@@ -209,7 +163,7 @@ export function EcrSyncModal({
       ...ecrSectionLinks,
       [selectedSection]: {
         ...(ecrSectionLinks[selectedSection] ?? {}),
-        ...(kind === 'sheet' ? { sheetUrl: clean } : { scriptUrl: clean }),
+        scriptUrl: clean,
       },
     };
     setEcrSectionLinks(nextMap);
@@ -224,102 +178,6 @@ export function EcrSyncModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ecrSectionLinks: nextMap }),
       }).catch(() => {});
-    }
-  };
-
-  const handleDirectGoogleSync = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSyncResult(null);
-
-    const effectiveClientId = envClientId || customClientId.trim();
-    if (!effectiveClientId) {
-      setError('Google Client ID is required (set VITE_GOOGLE_CLIENT_ID in Vercel or paste it below).');
-      return;
-    }
-
-    if (scopedResults.length === 0) {
-      setError('No scanned or submitted scores in the selected section yet.');
-      return;
-    }
-
-    try {
-      if (customClientId.trim()) {
-        localStorage.setItem(clientIdStorageKey, customClientId.trim());
-      }
-    } catch {
-      // ignore
-    }
-
-    // Build section -> spreadsheetId targets
-    const targets: Array<{ label: string; spreadsheetId: string; list: SavedScanResult[] }> = [];
-    if (selectedSection === 'ALL' && Object.keys(ecrSectionLinks).length > 0) {
-      const bySec = new Map<string, SavedScanResult[]>();
-      for (const r of scopedResults) {
-        const sec = (r.quizClass || r.section || 'Unassigned').trim() || 'Unassigned';
-        const arr = bySec.get(sec) ?? [];
-        arr.push(r);
-        bySec.set(sec, arr);
-      }
-      for (const [sec, list] of bySec.entries()) {
-        const url = ecrSectionLinks[sec]?.sheetUrl || sheetUrl;
-        const sid = extractSpreadsheetId(url);
-        if (sid) targets.push({ label: sec, spreadsheetId: sid, list });
-      }
-    } else {
-      const sid = extractSpreadsheetId(sheetUrl);
-      if (sid) {
-        persistLinkForCurrentScope('sheet', sheetUrl);
-        targets.push({ label: selectedSection, spreadsheetId: sid, list: scopedResults });
-      }
-    }
-
-    if (targets.length === 0) {
-      setError('Paste a valid Google Sheets link (https://docs.google.com/spreadsheets/d/.../edit).');
-      return;
-    }
-
-    setSyncing(true);
-    try {
-      const accessToken = await requestGoogleSheetsAccessToken(effectiveClientId);
-      let totalUpdated = 0;
-      let totalUnmatched = 0;
-      const allUnmatched: string[] = [];
-      let lastSheetName = sheetName.trim();
-
-      for (const t of targets) {
-        const rows = t.list.map((r) => ({
-          lrn: r.lrn && r.lrn !== 'Online' ? r.lrn : '',
-          fullName: r.fullName,
-          firstName: r.firstName,
-          lastName: r.lastName,
-          score: r.score,
-        }));
-        const out = await syncScoresDirectToGoogleSheet({
-          accessToken,
-          spreadsheetId: t.spreadsheetId,
-          sheetName: sheetName.trim(),
-          targetColumn,
-          hps: updateHps ? quiz.questionCount : undefined,
-          hpsRow: 8,
-          rows,
-        });
-        totalUpdated += out.updated;
-        totalUnmatched += out.unmatchedCount;
-        if (out.unmatched) allUnmatched.push(...out.unmatched);
-        lastSheetName = out.sheetName;
-      }
-
-      setSyncResult({
-        sheetName: targets.length > 1 ? `${lastSheetName} (${targets.length} sections)` : lastSheetName,
-        updated: totalUpdated,
-        unmatchedCount: totalUnmatched,
-        unmatched: allUnmatched,
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google Sheets sync failed.');
-    } finally {
-      setSyncing(false);
     }
   };
 
@@ -495,7 +353,7 @@ export function EcrSyncModal({
                 }}
               >
                 <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#15803d' }}>
-                  Paste Google Sheet Links for All Sections (Auto-routed on Sync):
+                  Paste Apps Script Web App URLs for All Sections (Auto-routed on Sync):
                 </div>
                 {availableSections.map((sec) => (
                   <div
@@ -506,13 +364,13 @@ export function EcrSyncModal({
                     <input
                       type="url"
                       className="input"
-                      placeholder={`Sheet URL for ${sec}...`}
-                      value={ecrSectionLinks[sec]?.sheetUrl ?? ''}
+                      placeholder={`Web App URL for ${sec} (https://script.google.com/...)`}
+                      value={ecrSectionLinks[sec]?.scriptUrl ?? ''}
                       onChange={(e) => {
                         const val = e.target.value;
                         setEcrSectionLinks((prev) => ({
                           ...prev,
-                          [sec]: { sheetUrl: val, scriptUrl: prev[sec]?.scriptUrl ?? '' },
+                          [sec]: { sheetUrl: prev[sec]?.sheetUrl ?? '', scriptUrl: val },
                         }));
                       }}
                       style={{ fontSize: '0.78rem', padding: '0.32rem 0.5rem' }}
@@ -563,13 +421,13 @@ export function EcrSyncModal({
           </div>
         )}
 
-        <div className="seg-control" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: '0.9rem' }}>
+        <div className="seg-control" style={{ gridTemplateColumns: 'repeat(2, 1fr)', marginBottom: '0.9rem' }}>
           <button
             type="button"
-            className={`seg-btn ${syncMode === 'direct' ? 'active' : ''}`}
-            onClick={() => { setSyncMode('direct'); setError(null); setSyncResult(null); }}
+            className={`seg-btn ${syncMode === 'script' ? 'active' : ''}`}
+            onClick={() => { setSyncMode('script'); setError(null); setSyncResult(null); }}
           >
-            Google Sign-In
+            Web App URL (Apps Script)
           </button>
           <button
             type="button"
@@ -578,145 +436,9 @@ export function EcrSyncModal({
           >
             Copy-Paste
           </button>
-          <button
-            type="button"
-            className={`seg-btn ${syncMode === 'script' ? 'active' : ''}`}
-            onClick={() => { setSyncMode('script'); setError(null); setSyncResult(null); }}
-          >
-            Apps Script
-          </button>
         </div>
 
-        {syncMode === 'direct' ? (
-          <form onSubmit={handleDirectGoogleSync}>
-            <div className="field">
-              <label htmlFor="ecr-sheet-url">Paste Your eCR Google Sheet Link *</label>
-              <input
-                id="ecr-sheet-url"
-                className="input"
-                type="url"
-                placeholder="https://docs.google.com/spreadsheets/d/.../edit"
-                value={sheetUrl}
-                onChange={(e) => setSheetUrl(e.target.value)}
-              />
-            </div>
-
-            {!envClientId && (
-              <div className="field">
-                <label htmlFor="ecr-google-cid">
-                  Google OAuth Client ID (Set <code>VITE_GOOGLE_CLIENT_ID</code> in Vercel to hide this)
-                </label>
-                <input
-                  id="ecr-google-cid"
-                  className="input"
-                  type="text"
-                  placeholder="1234567890-abc...apps.googleusercontent.com"
-                  value={customClientId}
-                  onChange={(e) => setCustomClientId(e.target.value)}
-                />
-              </div>
-            )}
-
-            <div className="field">
-              <label htmlFor="ecr-direct-preset">Target Assessment Column</label>
-              <select
-                id="ecr-direct-preset"
-                className="input"
-                value={presetCol}
-                onChange={(e) => {
-                  setPresetCol(e.target.value);
-                  setCustomCol('');
-                }}
-              >
-                {ECR_COLUMN_PRESETS.map((p) => (
-                  <option key={p.id} value={p.column}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
-              <div className="field">
-                <label htmlFor="ecr-direct-tab">Sheet / Term Tab</label>
-                <input
-                  id="ecr-direct-tab"
-                  list="ecr-tab-list"
-                  className="input"
-                  type="text"
-                  placeholder="e.g., T1, T2, Q1"
-                  value={sheetName}
-                  onChange={(e) => setSheetName(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="ecr-direct-col">Or Custom Column</label>
-                <input
-                  id="ecr-direct-col"
-                  className="input mono-num"
-                  type="text"
-                  maxLength={4}
-                  placeholder={`Default: ${presetCol}`}
-                  value={customCol}
-                  onChange={(e) => setCustomCol(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', marginBottom: '0.9rem', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={updateHps}
-                onChange={(e) => setUpdateHps(e.target.checked)}
-              />
-              <span>Also set Highest Possible Score in Row 8 to <strong>{quiz.questionCount}</strong></span>
-            </label>
-
-            {error && (
-              <div className="alert-box alert-error" style={{ marginBottom: '0.8rem' }}>
-                <span>{error}</span>
-              </div>
-            )}
-
-            {syncResult && (
-              <div
-                className="alert-box"
-                style={{
-                  background: '#dcfce7',
-                  color: '#14532d',
-                  border: '1px solid #86efac',
-                  marginBottom: '0.8rem',
-                  flexDirection: 'column',
-                  alignItems: 'flex-start',
-                  gap: '0.25rem',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700 }}>
-                  <CheckCircle2 size={16} />
-                  <span>
-                    Synced {syncResult.updated} score(s) to {syncResult.sheetName} (Col {targetColumn})!
-                  </span>
-                </div>
-                {syncResult.unmatchedCount > 0 && (
-                  <div style={{ fontSize: '0.8rem', color: '#92400e' }}>
-                    {syncResult.unmatchedCount} unmatched:{' '}
-                    {(syncResult.unmatched ?? []).join(', ')}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-              <button type="button" className="btn btn-secondary" onClick={onClose}>
-                Close
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={syncing}>
-                {syncing ? <Loader2 size={15} className="spin-icon" /> : <LogIn size={15} />}
-                <span>{syncing ? 'Syncing…' : 'Connect Google & Push Scores'}</span>
-              </button>
-            </div>
-          </form>
-        ) : syncMode === 'copy' ? (
+        {syncMode === 'copy' ? (
           <div>
             <div className="field">
               <label htmlFor="ecr-copy-preset">Where will you paste in eCR?</label>

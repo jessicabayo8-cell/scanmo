@@ -1110,6 +1110,7 @@ export function App() {
         {effectiveTab === 'reports' && (
           <MobileReportsView
             results={results}
+            students={students}
             onUpdateResult={(updated) => handleReplaceResult(updated.id, updated)}
             onOpenQuizResults={(testTitle) => {
               const found = visibleQuizzes.find((q) => q.name === testTitle);

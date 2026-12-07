@@ -1,8 +1,9 @@
-import { Download, Eye, EyeOff, FileText, FolderOpen, GraduationCap, Search, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
+import { Download, Eye, EyeOff, FileText, FolderOpen, GraduationCap, Search, Trash2, Upload, UserCheck, UserPlus, Users, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { AnswerKey, QuestionCount, SavedScanResult, StudentRecord } from '../types';
 import { buildSectionScoresDocxBlob } from '../utils/docxExport';
 import { computeQuizStatistics, exportZipGradeCsv } from '../utils/zipgradeExport';
+import { AssignStudentModal } from './AssignStudentModal';
 import { DocxReportModal } from './DocxReportModal';
 import { GradedSheetModal } from './GradedSheetModal';
 
@@ -46,6 +47,7 @@ export function ClassesView({
   const [confirmDeleteStudent, setConfirmDeleteStudent] = useState<StudentRecord | null>(null);
   const [docxOpen, setDocxOpen] = useState(false);
   const [viewingSheet, setViewingSheet] = useState<SavedScanResult | null>(null);
+  const [assigningResult, setAssigningResult] = useState<SavedScanResult | null>(null);
 
   const classGroups = useMemo(() => {
     const map = new Map<
@@ -656,15 +658,33 @@ export function ClassesView({
                             </span>
                           </td>
                           <td style={{ textAlign: 'right' }}>
-                            <button
-                              type="button"
-                              className="btn btn-soft btn-sm"
-                              onClick={() => setViewingSheet(r)}
-                              title="View captured answer sheet & details"
-                            >
-                              <Eye size={13} />
-                              <span>View Sheet</span>
-                            </button>
+                            <div style={{ display: 'inline-flex', gap: '0.35rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                              {onUpdateResult && (
+                                <button
+                                  type="button"
+                                  className={`btn btn-sm ${
+                                    (r.quizClass || r.section || 'Unassigned') === 'Unassigned' ||
+                                    (r.fullName || '').startsWith('Scanned Sheet #')
+                                      ? 'btn-primary'
+                                      : 'btn-outline'
+                                  }`}
+                                  onClick={() => setAssigningResult(r)}
+                                  title="Assign or reassign student to this answer sheet"
+                                >
+                                  <UserCheck size={13} />
+                                  <span>Assign</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-soft btn-sm"
+                                onClick={() => setViewingSheet(r)}
+                                title="View captured answer sheet & details"
+                              >
+                                <Eye size={13} />
+                                <span>View Sheet</span>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -813,6 +833,14 @@ export function ClassesView({
                 }
               : undefined
           }
+        />
+      )}
+      {assigningResult && onUpdateResult && (
+        <AssignStudentModal
+          result={assigningResult}
+          students={students}
+          onAssign={(updated) => onUpdateResult(updated)}
+          onClose={() => setAssigningResult(null)}
         />
       )}
     </section>

@@ -1,11 +1,13 @@
-import { Eye, FileSpreadsheet, Trash2 } from 'lucide-react';
+import { Eye, FileSpreadsheet, Trash2, UserCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { AnswerKey, QuestionCount, SavedScanResult } from '../types';
+import { AnswerKey, QuestionCount, SavedScanResult, StudentRecord } from '../types';
+import { AssignStudentModal } from './AssignStudentModal';
 import { GradedSheetModal } from './GradedSheetModal';
 import { QuizStatisticsCard } from './QuizStatisticsCard';
 
 interface ResultsTableProps {
   results: SavedScanResult[];
+  students?: StudentRecord[];
   questionCount: QuestionCount;
   quizName: string;
   answerKey: AnswerKey;
@@ -29,6 +31,7 @@ function formatTimestamp(iso: string): string {
 
 export function ResultsTable({
   results,
+  students = [],
   questionCount,
   quizName,
   answerKey,
@@ -39,6 +42,7 @@ export function ResultsTable({
 }: ResultsTableProps) {
   const [classFilter, setClassFilter] = useState('ALL');
   const [viewingSheet, setViewingSheet] = useState<SavedScanResult | null>(null);
+  const [assigningResult, setAssigningResult] = useState<SavedScanResult | null>(null);
 
   const classes = useMemo(() => {
     const set = new Set<string>();
@@ -162,6 +166,23 @@ export function ResultsTable({
                         </span>
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {onUpdateResult && (
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${
+                              (r.quizClass || r.section || 'Unassigned') === 'Unassigned' ||
+                              (r.fullName || '').startsWith('Scanned Sheet #')
+                                ? 'btn-primary'
+                                : 'btn-outline'
+                            }`}
+                            style={{ marginRight: 4 }}
+                            title="Assign student to this answer sheet"
+                            onClick={() => setAssigningResult(r)}
+                          >
+                            <UserCheck size={14} />
+                            <span>Assign</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-soft btn-sm"
@@ -201,6 +222,14 @@ export function ResultsTable({
                 }
               : undefined
           }
+        />
+      )}
+      {assigningResult && onUpdateResult && (
+        <AssignStudentModal
+          result={assigningResult}
+          students={students}
+          onAssign={(updated) => onUpdateResult(updated)}
+          onClose={() => setAssigningResult(null)}
         />
       )}
     </div>

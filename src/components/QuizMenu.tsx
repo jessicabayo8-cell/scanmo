@@ -352,6 +352,7 @@ export function QuizMenu({
         </div>
         <ResultsTable
           results={quizResults}
+          students={students}
           questionCount={quiz.questionCount}
           quizName={quiz.name}
           answerKey={quiz.answerKey}

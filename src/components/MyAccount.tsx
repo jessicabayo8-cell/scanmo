@@ -911,10 +911,9 @@ export function MyAccount({
           <h2 className="card-title">
             <span>
               <FileSpreadsheet size={16} style={{ verticalAlign: 'middle', marginRight: 6, color: '#15803d' }} />
-              eCR Google Sheet Link
+              eCR Web App URL (Apps Script)
             </span>
-            {ecrSheetUrl.trim() ||
-            ecrScriptUrl.trim() ||
+            {ecrScriptUrl.trim() ||
             Object.keys(ecrSectionLinks).length > 0 ? (
               <span className="badge badge-blue">
                 {Object.keys(ecrSectionLinks).length > 0
@@ -926,8 +925,7 @@ export function MyAccount({
             )}
           </h2>
           <p style={{ margin: '0 0 0.85rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-            Choose a <strong>Section</strong> below and paste its unique eCR Google Sheet link (or
-            use Default for all sections). Syncs automatically across Website &amp; Mobile.
+            Choose a <strong>Section</strong> below and paste its <strong>Apps Script Web App URL</strong> (or paste all sections at once below). When you sync scores, KeyPop automatically routes each student&apos;s score to their section&apos;s Web App URL.
           </p>
 
           <form onSubmit={handleSaveEcrLinks}>
@@ -949,21 +947,9 @@ export function MyAccount({
             </div>
 
             <div className="field">
-              <label htmlFor="acct-ecr-sheet">
-                Google Sheet Link {selectedEcrSection !== '__default__' ? `(${selectedEcrSection})` : '(Default)'}
+              <label htmlFor="acct-ecr-script">
+                Apps Script Web App URL {selectedEcrSection !== '__default__' ? `(${selectedEcrSection})` : '(Default)'}
               </label>
-              <input
-                id="acct-ecr-sheet"
-                className="input"
-                type="url"
-                placeholder="https://docs.google.com/spreadsheets/d/.../edit"
-                value={ecrSheetUrl}
-                onChange={(e) => setEcrSheetUrl(e.target.value)}
-              />
-            </div>
-
-            <div className="field">
-              <label htmlFor="acct-ecr-script">Apps Script Web App URL (Optional)</label>
               <input
                 id="acct-ecr-script"
                 className="input"
@@ -1015,7 +1001,7 @@ export function MyAccount({
           {sectionOptions.length > 0 && (
             <div style={{ marginTop: '1rem', borderTop: '1px solid var(--border)', paddingTop: '0.85rem' }}>
               <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#15803d', marginBottom: '0.5rem' }}>
-                Bulk Setup — Paste All Section eCR Links at Once
+                Bulk Setup — Paste All Section Web App URLs at Once
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 {sectionOptions.map((sec) => (
@@ -1034,13 +1020,13 @@ export function MyAccount({
                     <input
                       type="url"
                       className="input"
-                      placeholder={`Google Sheet link for ${sec}...`}
-                      value={ecrSectionLinks[sec]?.sheetUrl ?? ''}
+                      placeholder={`Web App URL for ${sec} (https://script.google.com/...)`}
+                      value={ecrSectionLinks[sec]?.scriptUrl ?? ''}
                       onChange={(e) => {
                         const val = e.target.value;
                         setEcrSectionLinks((prev) => ({
                           ...prev,
-                          [sec]: { sheetUrl: val, scriptUrl: prev[sec]?.scriptUrl ?? '' },
+                          [sec]: { sheetUrl: prev[sec]?.sheetUrl ?? '', scriptUrl: val },
                         }));
                       }}
                       style={{ fontSize: '0.8rem', padding: '0.38rem 0.6rem' }}
