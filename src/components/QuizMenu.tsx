@@ -35,6 +35,7 @@ type QuizView = 'menu' | 'edit-key' | 'scan' | 'review' | 'analysis' | 'upload-s
 interface QuizMenuProps {
   quiz: Quiz;
   teacherId?: string;
+  isAdmin?: boolean;
   defaultDepartment?: string;
   defaultGradeLevel?: string;
   defaultTeacherName?: string;
@@ -76,6 +77,7 @@ function getQuizClasses(quiz: Quiz, results: SavedScanResult[]): string[] {
 export function QuizMenu({
   quiz,
   teacherId,
+  isAdmin = false,
   defaultDepartment,
   defaultGradeLevel,
   defaultTeacherName,
@@ -466,6 +468,7 @@ export function QuizMenu({
 
         <div style={{ marginTop: '1rem' }}>
           <SubjectGradeSummaryCard
+            isAdmin={isAdmin}
             defaultSubject={quiz.subject || quiz.department || defaultDepartment}
             schoolName={defaultSchoolName}
             defaultTeacherName={defaultTeacherName}

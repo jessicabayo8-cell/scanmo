@@ -9,6 +9,7 @@ interface MobileReportsViewProps {
   results: SavedScanResult[];
   students?: StudentRecord[];
   quizzes?: Quiz[];
+  isAdmin?: boolean;
   defaultSubject?: string;
   schoolName?: string;
   defaultTeacherName?: string;
@@ -22,6 +23,7 @@ export function MobileReportsView({
   results,
   students = [],
   quizzes = [],
+  isAdmin = false,
   defaultSubject,
   schoolName,
   defaultTeacherName,
@@ -332,6 +334,7 @@ export function MobileReportsView({
       {/* Card 4: Subject Area Grade 7-10 Summary (Mean, Median, Mode, Std Dev, MPS) */}
       <SubjectGradeSummaryCard
         compact
+        isAdmin={isAdmin}
         defaultSubject={defaultSubject}
         schoolName={schoolName}
         defaultTeacherName={defaultTeacherName}

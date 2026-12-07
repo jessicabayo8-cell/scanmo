@@ -1118,6 +1118,7 @@ export function App() {
           <QuizMenu
             quiz={selectedQuiz}
             teacherId={currentUser.id}
+            isAdmin={currentUser.role === 'developer'}
             defaultDepartment={currentUser.department}
             defaultGradeLevel={currentUser.gradeLevel}
             defaultTeacherName={currentUser.fullName}
@@ -1243,6 +1244,7 @@ export function App() {
             results={results}
             students={students}
             quizzes={visibleQuizzes}
+            isAdmin={currentUser.role === 'developer'}
             defaultSubject={currentUser.department}
             schoolName={currentUser.schoolName}
             defaultTeacherName={currentUser.fullName}

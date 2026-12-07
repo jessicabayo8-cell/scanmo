@@ -31,6 +31,7 @@ interface SubjectAnalyticsResponse {
 }
 
 interface SubjectGradeSummaryCardProps {
+  isAdmin?: boolean;
   defaultSubject?: string;
   schoolName?: string;
   defaultTeacherName?: string;
@@ -153,6 +154,7 @@ function computeLocalRow(
 }
 
 export function SubjectGradeSummaryCard({
+  isAdmin = false,
   defaultSubject,
   schoolName = '',
   defaultTeacherName = 'Teacher',
@@ -162,9 +164,8 @@ export function SubjectGradeSummaryCard({
   localStudents = [],
   compact = false,
 }: SubjectGradeSummaryCardProps) {
-  const [selectedSubject, setSelectedSubject] = useState<string>(
-    defaultSubject?.trim() || 'English',
-  );
+  const lockedSubject = defaultSubject?.trim() || 'English';
+  const [selectedSubject, setSelectedSubject] = useState<string>(lockedSubject);
   const [remoteData, setRemoteData] = useState<SubjectAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -175,12 +176,14 @@ export function SubjectGradeSummaryCard({
     }
   }, [defaultSubject]);
 
+  const activeSubject = isAdmin ? selectedSubject : lockedSubject;
+
   const fetchAnalytics = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     try {
       const qs = new URLSearchParams();
-      if (selectedSubject.trim()) qs.set('subject', selectedSubject.trim());
+      if (activeSubject.trim()) qs.set('subject', activeSubject.trim());
       if (schoolName.trim()) qs.set('schoolName', schoolName.trim());
       const res = await fetch(`/api/subject-analytics?${qs.toString()}`);
       if (!res.ok) throw new Error('Unable to load subject summary');
@@ -191,7 +194,7 @@ export function SubjectGradeSummaryCard({
     } finally {
       setLoading(false);
     }
-  }, [selectedSubject, schoolName]);
+  }, [activeSubject, schoolName]);
 
   useEffect(() => {
     void fetchAnalytics();
@@ -212,7 +215,7 @@ export function SubjectGradeSummaryCard({
 
   // Local fallback computation if offline or remote has 0 examinees while local has data
   const localFallback = useMemo(() => {
-    const targetSubj = selectedSubject.trim().toLowerCase();
+    const targetSubj = activeSubject.trim().toLowerCase();
     const quizMap = new Map<string, Quiz>();
     for (const q of localQuizzes) quizMap.set(q.name, q);
 
@@ -282,7 +285,7 @@ export function SubjectGradeSummaryCard({
       overall: computeLocalRow('Overall (Grade 7–10)', all),
     };
   }, [
-    selectedSubject,
+    activeSubject,
     localQuizzes,
     localResults,
     localStudents,
@@ -324,7 +327,7 @@ export function SubjectGradeSummaryCard({
       headers.map(escape).join(','),
       ...allRows.map((row) =>
         [
-          selectedSubject,
+          activeSubject,
           row.gradeLevel,
           row.teachers.join(' | ') || '—',
           row.sections.join(' | ') || '—',
@@ -350,7 +353,7 @@ export function SubjectGradeSummaryCard({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${selectedSubject.replace(/[^a-z0-9_-]+/gi, '_')}_Grade7-10_Summary.csv`;
+    a.download = `${activeSubject.replace(/[^a-z0-9_-]+/gi, '_')}_Grade7-10_Summary.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -373,33 +376,58 @@ export function SubjectGradeSummaryCard({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
             <BarChart3 size={18} style={{ color: '#14532d' }} />
             <h2 style={{ margin: 0, fontSize: compact ? '0.98rem' : '1.08rem', fontWeight: 800, color: '#0f172a' }}>
-              {selectedSubject.toUpperCase()} — Grade 7–10 Summary (Shared by Subject Area)
+              {activeSubject.toUpperCase()} — Grade 7–10 Summary
             </h2>
           </div>
           <p style={{ margin: '0.2rem 0 0', fontSize: '0.79rem', color: '#475569' }}>
             Combined Mean, Median, Mode, Std. Dev. &amp; MPS across all teachers in{' '}
-            <strong>{selectedSubject}</strong>
+            <strong>{activeSubject}</strong>
             {schoolName ? ` (${schoolName})` : ''}.
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-          <select
-            className="input"
-            aria-label="Subject Area"
-            value={selectedSubject}
-            onChange={(e) => setSelectedSubject(e.target.value)}
-            style={{ width: 'auto', minWidth: 145, height: 34, fontSize: '0.84rem', fontWeight: 700 }}
-          >
-            {subjectOptions.map((subj) => (
-              <option key={subj} value={subj}>
-                {subj}
-              </option>
-            ))}
-          </select>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', width: compact ? '100%' : 'auto' }}>
+          {isAdmin ? (
+            <select
+              className="input"
+              aria-label="Subject Area"
+              value={selectedSubject}
+              onChange={(e) => setSelectedSubject(e.target.value)}
+              style={{
+                width: 'auto',
+                minWidth: 140,
+                height: 36,
+                padding: '0 0.7rem',
+                lineHeight: '34px',
+                fontSize: '0.84rem',
+                fontWeight: 700,
+              }}
+            >
+              {subjectOptions.map((subj) => (
+                <option key={subj} value={subj}>
+                  {subj}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span
+              className="badge badge-blue"
+              style={{
+                height: 36,
+                padding: '0 0.75rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+              }}
+            >
+              {activeSubject} Dept.
+            </span>
+          )}
           <button
             type="button"
             className="btn btn-outline btn-sm"
+            style={{ height: 36 }}
             onClick={() => void fetchAnalytics()}
             disabled={loading}
             title="Refresh latest scores from all teachers in this subject area"
@@ -410,6 +438,7 @@ export function SubjectGradeSummaryCard({
           <button
             type="button"
             className="btn btn-primary btn-sm"
+            style={{ height: 36 }}
             disabled={overall.examinees === 0}
             onClick={handleExportCsv}
           >
@@ -425,7 +454,8 @@ export function SubjectGradeSummaryCard({
         </p>
       )}
 
-      <div className="table-wrap">
+      {/* Desktop / Website Full Table */}
+      <div className="table-wrap web-only-section">
         <table className="results-table">
           <thead>
             <tr>
@@ -540,6 +570,95 @@ export function SubjectGradeSummaryCard({
             </tr>
           </tbody>
         </table>
+      </div>
+
+      {/* Mobile App Responsive Fit-to-Screen Grade 7-10 Summary */}
+      <div className="mobile-only-section" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        {[...grades, overall].map((row, idx) => {
+          const isOverall = idx === grades.length;
+          return (
+            <div
+              key={row.gradeLevel}
+              style={{
+                border: isOverall ? '1.5px solid #22c55e' : '1px solid #e2e8f0',
+                background: isOverall ? '#f0fdf4' : '#ffffff',
+                borderRadius: 10,
+                padding: '0.6rem 0.7rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', gap: '0.4rem' }}>
+                <div>
+                  <strong style={{ fontSize: '0.88rem', color: isOverall ? '#14532d' : '#0f172a' }}>
+                    {row.gradeLevel}
+                  </strong>
+                  <span style={{ fontSize: '0.72rem', color: '#64748b', marginLeft: '0.4rem' }}>
+                    N = {row.examinees}
+                  </span>
+                </div>
+                {row.examinees > 0 ? (
+                  <span
+                    style={{
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      padding: '0.14rem 0.45rem',
+                      borderRadius: 999,
+                      background:
+                        row.mps >= 75
+                          ? '#dcfce7'
+                          : row.mps >= 50
+                            ? '#fef3c7'
+                            : '#fee2e2',
+                      color:
+                        row.mps >= 75
+                          ? '#15803d'
+                          : row.mps >= 50
+                            ? '#92400e'
+                            : '#b91c1c',
+                    }}
+                  >
+                    MPS {row.mps.toFixed(1)}% · {describeMps(row.mps)}
+                  </span>
+                ) : (
+                  <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>No scans yet</span>
+                )}
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                  gap: '0.3rem',
+                  fontSize: '0.74rem',
+                }}
+              >
+                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Mean</span>
+                  <strong>{row.examinees > 0 ? row.meanScore.toFixed(2) : '—'}</strong>
+                </div>
+                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Median</span>
+                  <strong>{row.examinees > 0 ? row.medianScore.toFixed(2) : '—'}</strong>
+                </div>
+                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Mode</span>
+                  <strong>{row.modeLabel}</strong>
+                </div>
+                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Std. Dev.</span>
+                  <strong>{row.examinees > 0 ? row.stdDevScore.toFixed(2) : '—'}</strong>
+                </div>
+                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Min – Max</span>
+                  <strong>{row.examinees > 0 ? `${row.minScore} – ${row.maxScore}` : '—'}</strong>
+                </div>
+                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Passing</span>
+                  <strong>{row.examinees > 0 ? `${row.passingRate.toFixed(0)}%` : '—'}</strong>
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
