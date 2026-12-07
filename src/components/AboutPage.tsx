@@ -83,7 +83,7 @@ export function AboutPage() {
               focus on what truly matters: <em>teaching, mentoring, and inspiring students</em>.
             </p>
             <p>
-              Every feature in KeyPop—from flexible 20-, 25-, and 50-item sheets to instant
+              Every feature in KeyPop—from flexible 20-, 25-, 50-, and 60-item sheets to instant
               item analysis and class reports—is built with one purpose at heart:{' '}
               <strong>para sa bata at para sa paaralan</strong>.
             </p>

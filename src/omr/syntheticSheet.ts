@@ -166,7 +166,7 @@ export function generateSyntheticSheetImage(
 
   // ZipGrade-style Rounded Pill Header (matches AnswerSheetGenerator.tsx)
   ctx.save();
-  if (questionCount !== 50) {
+  if (questionCount !== 50 && questionCount !== 60) {
     // 20Q/25Q: full-width 2-row pill (Name + Date|Period)
     const hx = 108, hy = 50, hw = 784, hh = 118, hrx = 16;
     const divY = hy + 59;

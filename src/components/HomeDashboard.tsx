@@ -96,7 +96,7 @@ export function HomeDashboard({
               </div>
               <h3>Scan papers in seconds</h3>
               <p>
-                Point your phone camera at any 20-, 25-, or 50-item KeyPop sheet.
+                Point your phone camera at any 20-, 25-, 50-, or 60-item KeyPop sheet.
                 Scores and Student IDs are detected automatically.
               </p>
               <button
@@ -242,7 +242,7 @@ export function HomeDashboard({
               </div>
               <h3>Flexible Answer Sheets</h3>
               <ul>
-                <li>Standard 20-, 25-, and 50-item KeyPop answer sheets</li>
+                <li>Standard 20-, 25-, 50-, and 60-item KeyPop answer sheets</li>
                 <li>Supports Multiple Choice, True/False, and Matching Type sections</li>
                 <li>Download high-resolution PNG sheets or print directly</li>
               </ul>
@@ -285,7 +285,7 @@ export function HomeDashboard({
             >
               <span className="web-step-num">1</span>
               <h4>Download &amp; Print Sheets</h4>
-              <p>Choose 20, 25, or 50 items and customize sections for your test.</p>
+              <p>Choose 20, 25, 50, or 60 items and customize sections for your test.</p>
               <span className="web-step-link">
                 Go to Answer Sheets <ArrowRight size={14} />
               </span>

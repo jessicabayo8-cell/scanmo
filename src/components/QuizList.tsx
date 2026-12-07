@@ -471,7 +471,7 @@ interface NewQuizModalProps {
   ) => void;
 }
 
-const QC_OPTIONS: QuestionCount[] = [20, 25, 50];
+const QC_OPTIONS: QuestionCount[] = [20, 25, 50, 60];
 
 export function NewQuizModal({
   currentUser,

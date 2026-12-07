@@ -225,7 +225,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                 Check answer sheets in seconds, not hours.
               </h2>
               <p className="login-hero-desc">
-                Print 20, 25, or 50-item sheets, scan papers live with your phone or laptop camera,
+                Print 20, 25, 50, or 60-item sheets, scan papers live with your phone or laptop camera,
                 and review class scores automatically.
               </p>
 

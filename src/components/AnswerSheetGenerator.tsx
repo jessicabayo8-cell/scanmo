@@ -1052,7 +1052,7 @@ export function AnswerSheetGenerator({
             className="btn btn-primary"
             disabled={downloadingFmt !== null}
             onClick={() => void handlePrint()}
-            title="Print 4 answer sheets per A4 page (20, 25, or 50 items)"
+            title="Print 4 answer sheets per A4 page (20, 25, 50, or 60 items)"
           >
             <Printer size={17} />
             <span>
@@ -1397,7 +1397,7 @@ export function AnswerSheetGenerator({
               <FiducialMarkerSvg cx={fiducials.tr.x} cy={fiducials.tr.y} />
               <FiducialMarkerSvg cx={fiducials.bl.x} cy={fiducials.bl.y} />
               <FiducialMarkerSvg cx={fiducials.br.x} cy={fiducials.br.y} />
-              {layout.questionCount !== 50 ? render20QHeader(previewStudent) : render50QHeader(previewStudent)}
+              {layout.questionCount !== 50 && layout.questionCount !== 60 ? render20QHeader(previewStudent) : render50QHeader(previewStudent)}
               {(layout.questionCount === 50 || layout.questionCount === 60) && render50QKeyVersion()}
               {(layout.questionCount === 50 || layout.questionCount === 60) && render50QSideText()}
               {renderIdGrid(previewStudent)}
@@ -1430,7 +1430,7 @@ export function AnswerSheetGenerator({
         <FiducialMarkerSvg cx={fiducials.tr.x} cy={fiducials.tr.y} />
         <FiducialMarkerSvg cx={fiducials.bl.x} cy={fiducials.bl.y} />
         <FiducialMarkerSvg cx={fiducials.br.x} cy={fiducials.br.y} />
-        {layout.questionCount !== 50 ? render20QHeader(batchStudent) : render50QHeader(batchStudent)}
+        {layout.questionCount !== 50 && layout.questionCount !== 60 ? render20QHeader(batchStudent) : render50QHeader(batchStudent)}
         {(layout.questionCount === 50 || layout.questionCount === 60) && render50QKeyVersion()}
         {(layout.questionCount === 50 || layout.questionCount === 60) && render50QSideText()}
         {renderIdGrid(batchStudent)}

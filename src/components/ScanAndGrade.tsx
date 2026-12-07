@@ -363,7 +363,7 @@ export function ScanAndGrade({
         <div>
           <h1 className="section-title">Scan &amp; Grade ({questionCount} Items)</h1>
           <p className="section-desc">
-            Select 20, 25, or 50 items, set your answer key, upload a filled sheet photo (or use a
+            Select 20, 25, 50, or 60 items, set your answer key, upload a filled sheet photo (or use a
             sample sheet), and match students automatically via their KeyPop ID bubbles.
           </p>
         </div>

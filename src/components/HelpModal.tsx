@@ -121,7 +121,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
               <div>
                 <strong>1. Print Answer Sheets</strong>
                 <p>
-                  Choose 20, 25, or 50 items in <strong>Sheets</strong>. Print on clean white paper
+                  Choose 20, 25, 50, or 60 items in <strong>Sheets</strong>. Print on clean white paper
                   and keep all 4 corner squares visible.
                 </p>
               </div>

@@ -160,6 +160,24 @@ export function playShutterSound(): void {
 }
 
 /**
+ * Triggers haptic vibration on supported mobile devices (strong 120ms pulse).
+ * Returns true if the browser supports navigator.vibrate, false otherwise.
+ */
+export function triggerVibrate(pattern: number | number[] = 120): boolean {
+  if (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.vibrate === 'function'
+  ) {
+    try {
+      return navigator.vibrate(pattern);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
  * Triggers shutter sound and/or vibration according to user settings
  * right when the scanned score appears.
  */
@@ -168,15 +186,7 @@ export function triggerScanFeedback(): void {
   if (prefs.shutterSound) {
     playShutterSound();
   }
-  if (
-    prefs.vibrateOnScan &&
-    typeof navigator !== 'undefined' &&
-    typeof navigator.vibrate === 'function'
-  ) {
-    try {
-      navigator.vibrate(45);
-    } catch {
-      // ignore vibration errors
-    }
+  if (prefs.vibrateOnScan) {
+    triggerVibrate([110, 40, 80]);
   }
 }
