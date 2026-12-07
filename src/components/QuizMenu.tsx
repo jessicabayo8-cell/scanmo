@@ -823,7 +823,7 @@ export function QuizMenu({
                     <Layers size={13} />
                     <span>Upload Sheet</span>
                   </button>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setFsOpen(true)}>
+                  <button type="button" className="btn btn-primary btn-sm mobile-only-section" onClick={() => setFsOpen(true)}>
                     <Camera size={13} />
                     <span>Scan</span>
                   </button>

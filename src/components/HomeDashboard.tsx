@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  Camera,
   CheckCircle2,
   ClipboardList,
   Download,
@@ -60,7 +59,7 @@ export function HomeDashboard({
   currentUserName = 'Teacher',
   currentUserEmail = '',
   onSelectTab,
-  onOpenCameraScan,
+  onOpenCameraScan: _onOpenCameraScan,
   onScanQuiz,
   onDownloadQuizSheet,
   onSyncQuizToEcr,
@@ -96,17 +95,26 @@ export function HomeDashboard({
               </div>
               <h3>Scan papers in seconds</h3>
               <p>
-                Point your phone camera at any 20-, 25-, 50-, or 60-item KeyPop sheet.
-                Scores and Student IDs are detected automatically.
+                Point your phone camera at any 20-, 25-, 50-, or 60-item KeyPop sheet using the
+                KeyPop Mobile App. Scores and Student IDs are detected automatically.
               </p>
-              <button
-                type="button"
-                className="web-showcase-btn"
-                onClick={onOpenCameraScan}
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  padding: '0.45rem 0.85rem',
+                  borderRadius: 10,
+                  background: 'rgba(255, 255, 255, 0.14)',
+                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                  color: '#dcfce7',
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                }}
               >
-                <Camera size={16} />
-                <span>Open Scanner</span>
-              </button>
+                <Smartphone size={15} />
+                <span>Scan Papers via KeyPop Mobile App</span>
+              </span>
             </div>
 
             <div className="web-showcase-divider" aria-hidden="true" />

@@ -129,7 +129,7 @@ export function ClassesView({
             <Upload size={16} />
             <span>Import XLSX / CSV / DOCX</span>
           </button>
-          <button type="button" className="btn btn-primary" onClick={onOpenCameraScan}>
+          <button type="button" className="btn btn-primary mobile-only-section" onClick={onOpenCameraScan}>
             <span>Scan Paper to Class</span>
           </button>
         </div>

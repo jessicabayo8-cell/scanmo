@@ -680,6 +680,26 @@ export function MyAccount({
     }
   };
 
+  const handleStopAllAnnouncements = async () => {
+    try {
+      const res = await fetch('/api/announcements', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminUserId: currentUser.id,
+          stopAll: true,
+        }),
+      });
+      const data = (await res.json()) as { announcements?: AdminAnnouncement[] };
+      if (res.ok && data.announcements) {
+        setAnnouncements(data.announcements);
+        setAnnMsg('All announcement pop-ups have been stopped.');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const handleDeleteAnnouncement = async (id: string) => {
     try {
       const res = await fetch(
@@ -1627,20 +1647,32 @@ export function MyAccount({
                 <Megaphone size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                 Global Announcement &amp; Promos (Admin Only)
               </span>
-              <button
-                type="button"
-                className="btn btn-soft btn-sm"
-                onClick={() => {
-                  setAnnBadge('Limited Referral Gift');
-                  setAnnTitle('Win 1-Month, 3-Month, or 1-Year KeyPop Codes!');
-                  setAnnBody(
-                    'Special Teacher Promo!\n\nThe first 5 teachers who recruit 5 of their co-teachers or teacher friends to use KeyPop will receive a special gift + FREE 1-Month, 3-Month, or 1-Year License Code!\n\nMessage Sir Randy after your 5 referrals sign up to claim your reward.',
-                  );
-                }}
-              >
-                <Sparkles size={13} />
-                <span>Fill Sample Promo</span>
-              </button>
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                {announcements.some((a) => a.active) && (
+                  <button
+                    type="button"
+                    className="btn btn-danger-ghost btn-sm"
+                    onClick={() => void handleStopAllAnnouncements()}
+                  >
+                    <X size={13} />
+                    <span>Stop All Pop-Ups</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-soft btn-sm"
+                  onClick={() => {
+                    setAnnBadge('Limited Referral Gift');
+                    setAnnTitle('Win 1-Month, 3-Month, or 1-Year KeyPop Codes!');
+                    setAnnBody(
+                      'Special Teacher Promo!\n\nThe first 5 teachers who recruit 5 of their co-teachers or teacher friends to use KeyPop will receive a special gift + FREE 1-Month, 3-Month, or 1-Year License Code!\n\nMessage Sir Randy after your 5 referrals sign up to claim your reward.',
+                    );
+                  }}
+                >
+                  <Sparkles size={13} />
+                  <span>Fill Sample Promo</span>
+                </button>
+              </div>
             </div>
             <p style={{ margin: '0 0 0.85rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
               Post any announcement here — it will automatically pop up on every teacher&apos;s screen whenever they open the App or Website (users can dismiss with X for that session).
@@ -1731,15 +1763,16 @@ export function MyAccount({
                         className="btn btn-outline btn-xs"
                         onClick={() => void handleToggleAnnouncement(ann)}
                       >
-                        {ann.active ? 'Hide' : 'Show'}
+                        {ann.active ? 'Stop / Hide' : 'Show Again'}
                       </button>
                       <button
                         type="button"
                         className="btn btn-danger-ghost btn-xs"
                         onClick={() => void handleDeleteAnnouncement(ann.id)}
-                        title="Delete announcement"
+                        title="Delete announcement permanently"
                       >
                         <Trash2 size={13} />
+                        <span>Delete</span>
                       </button>
                     </div>
                   </div>

@@ -1618,11 +1618,12 @@ export default async function handler(
       return;
     }
 
-    // PATCH /api/announcements (admin only: toggle active or edit)
+    // PATCH /api/announcements (admin only: toggle active, stopAll, or edit)
     if (url === '/api/announcements' && req.method === 'PATCH') {
       const body = await readJsonBody<{
         adminUserId?: string;
         id?: string;
+        stopAll?: boolean;
         active?: boolean;
         title?: string;
         badgeText?: string;
@@ -1635,6 +1636,13 @@ export default async function handler(
         return;
       }
       const list = Array.isArray(meta.announcements) ? meta.announcements : [];
+      if (body.stopAll) {
+        const now = new Date().toISOString();
+        meta.announcements = list.map((a) => ({ ...a, active: false, updatedAt: now }));
+        await writeMeta(meta);
+        sendJson(res, 200, { announcements: meta.announcements });
+        return;
+      }
       const idx = list.findIndex((a) => a.id === body.id);
       if (idx === -1) {
         sendJson(res, 404, { error: 'Announcement not found.' });
