@@ -1,12 +1,18 @@
 import { Download, Eye, Search, UserCheck } from 'lucide-react';
 import { useState } from 'react';
-import { SavedScanResult, StudentRecord } from '../types';
+import { Quiz, SavedScanResult, StudentRecord } from '../types';
 import { AssignStudentModal } from './AssignStudentModal';
 import { GradedSheetModal } from './GradedSheetModal';
+import { SubjectGradeSummaryCard } from './SubjectGradeSummaryCard';
 
 interface MobileReportsViewProps {
   results: SavedScanResult[];
   students?: StudentRecord[];
+  quizzes?: Quiz[];
+  defaultSubject?: string;
+  schoolName?: string;
+  defaultTeacherName?: string;
+  defaultGradeLevel?: string;
   onOpenQuizResults: (testTitle: string) => void;
   onUpdateResult?: (updated: SavedScanResult) => void;
   onOpenDownloadsHub?: () => void;
@@ -15,6 +21,11 @@ interface MobileReportsViewProps {
 export function MobileReportsView({
   results,
   students = [],
+  quizzes = [],
+  defaultSubject,
+  schoolName,
+  defaultTeacherName,
+  defaultGradeLevel,
   onOpenQuizResults,
   onUpdateResult,
   onOpenDownloadsHub,
@@ -318,6 +329,18 @@ export function MobileReportsView({
           </div>
         )}
       </div>
+      {/* Card 4: Subject Area Grade 7-10 Summary (Mean, Median, Mode, Std Dev, MPS) */}
+      <SubjectGradeSummaryCard
+        compact
+        defaultSubject={defaultSubject}
+        schoolName={schoolName}
+        defaultTeacherName={defaultTeacherName}
+        defaultGradeLevel={defaultGradeLevel}
+        localQuizzes={quizzes}
+        localResults={results}
+        localStudents={students}
+      />
+
       {viewingSheet && (
         <GradedSheetModal
           result={viewingSheet}

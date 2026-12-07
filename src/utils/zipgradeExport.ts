@@ -10,11 +10,14 @@ export interface QuizStatistics {
   maxScore: number;
   avgScore: number;
   medianScore: number;
+  modeLabel: string;
   stdDevScore: number;
+  mps: number;
   minPercent: number;
   maxPercent: number;
   avgPercent: number;
   medianPercent: number;
+  modePercentLabel: string;
   stdDevPercent: number;
 }
 
@@ -33,6 +36,26 @@ function stdDev(values: number[], mean: number): number {
   return Math.sqrt(variance);
 }
 
+function computeModeLabel(values: number[], decimals = 0): string {
+  if (values.length === 0) return '—';
+  const freq = new Map<number, number>();
+  let maxFreq = 0;
+  for (const raw of values) {
+    const v = decimals > 0 ? Number(raw.toFixed(decimals)) : raw;
+    const c = (freq.get(v) ?? 0) + 1;
+    freq.set(v, c);
+    if (c > maxFreq) maxFreq = c;
+  }
+  if (maxFreq <= 1) return 'No Mode';
+  const modes = Array.from(freq.entries())
+    .filter(([, c]) => c === maxFreq)
+    .map(([v]) => v)
+    .sort((a, b) => a - b);
+  return modes.length <= 3
+    ? modes.map((m) => (decimals > 0 ? m.toFixed(decimals) : String(m))).join(', ')
+    : `${modes.slice(0, 3).map((m) => (decimals > 0 ? m.toFixed(decimals) : String(m))).join(', ')} (+${modes.length - 3})`;
+}
+
 export function computeQuizStatistics(
   results: SavedScanResult[],
   questionCount: QuestionCount,
@@ -46,11 +69,14 @@ export function computeQuizStatistics(
       maxScore: 0,
       avgScore: 0,
       medianScore: 0,
+      modeLabel: '—',
       stdDevScore: 0,
+      mps: 0,
       minPercent: 0,
       maxPercent: 0,
       avgPercent: 0,
       medianPercent: 0,
+      modePercentLabel: '—',
       stdDevPercent: 0,
     };
   }
@@ -61,9 +87,11 @@ export function computeQuizStatistics(
     .sort((a, b) => a - b);
 
   const sumS = scores.reduce((a, b) => a + b, 0);
+  const sumTotals = results.reduce((a, r) => a + (r.total > 0 ? r.total : questionCount), 0);
   const sumP = percents.reduce((a, b) => a + b, 0);
   const avgScore = sumS / scores.length;
   const avgPercent = sumP / percents.length;
+  const mps = sumTotals > 0 ? (sumS / sumTotals) * 100 : 0;
 
   return {
     paperCount: results.length,
@@ -73,11 +101,14 @@ export function computeQuizStatistics(
     maxScore: scores[scores.length - 1],
     avgScore,
     medianScore: median(scores),
+    modeLabel: computeModeLabel(scores, 0),
     stdDevScore: stdDev(scores, avgScore),
+    mps,
     minPercent: percents[0],
     maxPercent: percents[percents.length - 1],
     avgPercent,
     medianPercent: median(percents),
+    modePercentLabel: computeModeLabel(percents, 1),
     stdDevPercent: stdDev(percents, avgPercent),
   };
 }

@@ -1131,6 +1131,11 @@ export function App() {
           <MobileReportsView
             results={results}
             students={students}
+            quizzes={visibleQuizzes}
+            defaultSubject={currentUser.department}
+            schoolName={currentUser.schoolName}
+            defaultTeacherName={currentUser.fullName}
+            defaultGradeLevel={currentUser.gradeLevel}
             onUpdateResult={(updated) => handleReplaceResult(updated.id, updated)}
             onOpenDownloadsHub={() => {
               setDownloadsInitQuiz(undefined);

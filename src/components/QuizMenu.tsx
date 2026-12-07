@@ -28,6 +28,7 @@ import { FullScreenScanner } from './FullScreenScanner';
 import { QuizStatisticsCard } from './QuizStatisticsCard';
 import { ResultsTable } from './ResultsTable';
 import { ScanAndGrade } from './ScanAndGrade';
+import { SubjectGradeSummaryCard } from './SubjectGradeSummaryCard';
 
 type QuizView = 'menu' | 'edit-key' | 'scan' | 'review' | 'analysis' | 'upload-scan';
 
@@ -462,6 +463,18 @@ export function QuizMenu({
           answerKey={quiz.answerKey}
           quizCreated={quiz.createdAt}
         />
+
+        <div style={{ marginTop: '1rem' }}>
+          <SubjectGradeSummaryCard
+            defaultSubject={quiz.subject || quiz.department || defaultDepartment}
+            schoolName={defaultSchoolName}
+            defaultTeacherName={defaultTeacherName}
+            defaultGradeLevel={quiz.gradeLevel || defaultGradeLevel}
+            localQuizzes={[quiz]}
+            localResults={results}
+            localStudents={students}
+          />
+        </div>
 
         {docxModalOpen && (
           <DocxReportModal

@@ -109,19 +109,29 @@ export function QuizStatisticsCard({
             <td className="mono-num">{stats.paperCount ? stats.maxPercent.toFixed(1) : '—'}</td>
           </tr>
           <tr>
-            <td>Average</td>
-            <td className="mono-num">{stats.paperCount ? stats.avgScore.toFixed(1) : '—'}</td>
-            <td className="mono-num">{stats.paperCount ? stats.avgPercent.toFixed(1) : '—'}</td>
+            <td>Mean (Average)</td>
+            <td className="mono-num">{stats.paperCount ? stats.avgScore.toFixed(2) : '—'}</td>
+            <td className="mono-num">{stats.paperCount ? `${stats.avgPercent.toFixed(1)}%` : '—'}</td>
           </tr>
           <tr>
             <td>Median</td>
-            <td className="mono-num">{stats.paperCount ? stats.medianScore.toFixed(1) : '—'}</td>
-            <td className="mono-num">{stats.paperCount ? stats.medianPercent.toFixed(1) : '—'}</td>
+            <td className="mono-num">{stats.paperCount ? stats.medianScore.toFixed(2) : '—'}</td>
+            <td className="mono-num">{stats.paperCount ? `${stats.medianPercent.toFixed(1)}%` : '—'}</td>
           </tr>
           <tr>
-            <td>Std. Dev.</td>
+            <td>Mode</td>
+            <td className="mono-num">{stats.paperCount ? stats.modeLabel : '—'}</td>
+            <td className="mono-num">{stats.paperCount ? stats.modePercentLabel : '—'}</td>
+          </tr>
+          <tr>
+            <td>Std. Dev. (SD)</td>
             <td className="mono-num">{stats.paperCount ? stats.stdDevScore.toFixed(2) : '—'}</td>
-            <td className="mono-num">{stats.paperCount ? stats.stdDevPercent.toFixed(1) : '—'}</td>
+            <td className="mono-num">{stats.paperCount ? `${stats.stdDevPercent.toFixed(1)}%` : '—'}</td>
+          </tr>
+          <tr>
+            <td>MPS (%)</td>
+            <td className="mono-num">—</td>
+            <td className="mono-num"><strong>{stats.paperCount ? `${stats.mps.toFixed(2)}%` : '—'}</strong></td>
           </tr>
         </tbody>
       </table>

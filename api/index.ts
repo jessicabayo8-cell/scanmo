@@ -1110,6 +1110,223 @@ export default async function handler(
       return;
     }
 
+    // GET /api/subject-analytics?subject=English&schoolName=...
+    // Aggregates Grade 7-10 statistics (Mean, Median, Mode, Std Dev, MPS, Passing Rate)
+    // across all teachers in the same subject area (department) & school.
+    if (url === '/api/subject-analytics' && req.method === 'GET') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const targetSubjectRaw = (parsed.searchParams.get('subject') ?? '').trim();
+      const targetSubject = targetSubjectRaw.toLowerCase();
+      const targetSchool = (parsed.searchParams.get('schoolName') ?? '').trim().toLowerCase();
+
+      const normalizeGrade = (raw?: string): string => {
+        const s = String(raw ?? '').trim().toLowerCase();
+        if (!s) return '';
+        if (/\b10\b|grade\s*10|gr\.?\s*10|\bg10\b/.test(s)) return 'Grade 10';
+        if (/\b9\b|grade\s*9|gr\.?\s*9|\bg9\b/.test(s)) return 'Grade 9';
+        if (/\b8\b|grade\s*8|gr\.?\s*8|\bg8\b/.test(s)) return 'Grade 8';
+        if (/\b7\b|grade\s*7|gr\.?\s*7|\bg7\b/.test(s)) return 'Grade 7';
+        return raw?.trim() || '';
+      };
+
+      const computeGradeStats = (
+        gradeLabel: string,
+        entries: Array<{
+          score: number;
+          total: number;
+          pct: number;
+          section: string;
+          teacherName: string;
+          quizName: string;
+        }>,
+      ) => {
+        const n = entries.length;
+        const teachers = Array.from(new Set(entries.map((e) => e.teacherName).filter(Boolean)));
+        const sections = Array.from(new Set(entries.map((e) => e.section).filter((s) => s && s !== 'Unassigned')));
+        const quizzes = Array.from(new Set(entries.map((e) => e.quizName).filter(Boolean)));
+        if (n === 0) {
+          return {
+            gradeLevel: gradeLabel,
+            examinees: 0,
+            meanScore: 0,
+            medianScore: 0,
+            modeLabel: '—',
+            stdDevScore: 0,
+            mps: 0,
+            minScore: 0,
+            maxScore: 0,
+            passingCount: 0,
+            passingRate: 0,
+            meanTotal: 0,
+            teachers,
+            sections,
+            quizCount: 0,
+          };
+        }
+
+        const scores = entries.map((e) => e.score).sort((a, b) => a - b);
+        const totals = entries.map((e) => e.total);
+        const pcts = entries.map((e) => e.pct);
+        const sumScores = scores.reduce((a, b) => a + b, 0);
+        const sumTotals = totals.reduce((a, b) => a + b, 0);
+        const meanScore = sumScores / n;
+        const meanTotal = sumTotals / n;
+        const mid = Math.floor(n / 2);
+        const medianScore = n % 2 !== 0 ? scores[mid] : (scores[mid - 1] + scores[mid]) / 2;
+
+        // Mode calculation (supports unimodal, multimodal up to 3 values, or "No Mode")
+        const freq = new Map<number, number>();
+        let maxFreq = 0;
+        for (const s of scores) {
+          const c = (freq.get(s) ?? 0) + 1;
+          freq.set(s, c);
+          if (c > maxFreq) maxFreq = c;
+        }
+        let modeLabel = 'No Mode';
+        if (maxFreq > 1) {
+          const modes = Array.from(freq.entries())
+            .filter(([, c]) => c === maxFreq)
+            .map(([val]) => val)
+            .sort((a, b) => a - b);
+          modeLabel =
+            modes.length <= 3
+              ? modes.join(', ')
+              : `${modes.slice(0, 3).join(', ')} (+${modes.length - 3})`;
+        }
+
+        const variance = scores.reduce((acc, s) => acc + (s - meanScore) ** 2, 0) / n;
+        const stdDevScore = Math.sqrt(variance);
+        const mps = sumTotals > 0 ? (sumScores / sumTotals) * 100 : 0;
+        const passingCount = pcts.filter((p) => p >= 75).length;
+        const passingRate = (passingCount / n) * 100;
+
+        return {
+          gradeLevel: gradeLabel,
+          examinees: n,
+          meanScore,
+          medianScore,
+          modeLabel,
+          stdDevScore,
+          mps,
+          minScore: scores[0],
+          maxScore: scores[scores.length - 1],
+          passingCount,
+          passingRate,
+          meanTotal,
+          teachers,
+          sections,
+          quizCount: quizzes.length,
+        };
+      };
+
+      const meta = await readMeta();
+      const matchingAccounts = meta.accounts.filter((acct) => {
+        if (targetSchool && acct.schoolName) {
+          if (acct.schoolName.trim().toLowerCase() !== targetSchool) return false;
+        }
+        return true;
+      });
+
+      const workspaces = await Promise.all(
+        matchingAccounts.map(async (acct) => ({
+          acct,
+          ws: await readWorkspace(acct.id),
+        })),
+      );
+
+      const gradeBuckets = new Map<
+        string,
+        Array<{
+          score: number;
+          total: number;
+          pct: number;
+          section: string;
+          teacherName: string;
+          quizName: string;
+        }>
+      >([
+        ['Grade 7', []],
+        ['Grade 8', []],
+        ['Grade 9', []],
+        ['Grade 10', []],
+      ]);
+
+      const availableSubjects = new Set<string>();
+
+      for (const { acct, ws } of workspaces) {
+        if (acct.department?.trim()) availableSubjects.add(acct.department.trim());
+        const acctDept = (acct.department ?? '').trim().toLowerCase();
+        const quizByName = new Map<
+          string,
+          { subject?: string; department?: string; gradeLevel?: string }
+        >();
+        for (const q of ws.quizzes ?? []) {
+          if (q.subject?.trim()) availableSubjects.add(q.subject.trim());
+          if (q.department?.trim()) availableSubjects.add(q.department.trim());
+          quizByName.set(q.name, q);
+        }
+
+        const studentGradeById = new Map<string, string>();
+        const studentGradeByName = new Map<string, string>();
+        for (const st of ws.students ?? []) {
+          if (st.gradeLevel) {
+            if (st.scanmoId) studentGradeById.set(st.scanmoId.trim(), st.gradeLevel);
+            if (st.fullName) studentGradeByName.set(st.fullName.trim().toLowerCase(), st.gradeLevel);
+          }
+        }
+
+        for (const r of ws.results ?? []) {
+          const qMeta = quizByName.get(r.testTitle);
+          const quizSubj = (qMeta?.subject || qMeta?.department || acctDept || '').trim().toLowerCase();
+          if (targetSubject && quizSubj !== targetSubject) continue;
+
+          const resolvedGrade = normalizeGrade(
+            qMeta?.gradeLevel ||
+              (r.scanmoId ? studentGradeById.get(r.scanmoId.trim()) : undefined) ||
+              (r.fullName ? studentGradeByName.get(r.fullName.trim().toLowerCase()) : undefined) ||
+              acct.gradeLevel,
+          );
+          if (!['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10'].includes(resolvedGrade)) {
+            continue;
+          }
+
+          const total = Math.max(1, Number(r.total || r.questionCount || 20));
+          const score = Number(r.score || 0);
+          const pct = Number.isFinite(r.percentage) ? Number(r.percentage) : (score / total) * 100;
+
+          gradeBuckets.get(resolvedGrade)!.push({
+            score,
+            total,
+            pct,
+            section: r.quizClass || r.section || 'Unassigned',
+            teacherName: acct.fullName,
+            quizName: r.testTitle,
+          });
+        }
+      }
+
+      const grades = ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10'].map((g) =>
+        computeGradeStats(g, gradeBuckets.get(g) ?? []),
+      );
+      const allEntries = [
+        ...(gradeBuckets.get('Grade 7') ?? []),
+        ...(gradeBuckets.get('Grade 8') ?? []),
+        ...(gradeBuckets.get('Grade 9') ?? []),
+        ...(gradeBuckets.get('Grade 10') ?? []),
+      ];
+      const overall = computeGradeStats('Overall (Grade 7–10)', allEntries);
+
+      sendJson(res, 200, {
+        subject: targetSubjectRaw || 'All Subjects',
+        schoolName: targetSchool ? parsed.searchParams.get('schoolName') : '',
+        availableSubjects: Array.from(availableSubjects).sort((a, b) => a.localeCompare(b)),
+        grades,
+        overall,
+        updatedAt: new Date().toISOString(),
+      });
+      return;
+    }
+
     // POST /api/ecr-sync (server-side proxy to Google Apps Script Web App to avoid browser CORS)
     if (url === '/api/ecr-sync' && req.method === 'POST') {
       const body = await readJsonBody<{
