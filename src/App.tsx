@@ -16,6 +16,7 @@ import { LoginPage, PublicUser } from './components/LoginPage';
 import { MobileReportsView } from './components/MobileReportsView';
 import { MyAccount } from './components/MyAccount';
 import { NewQuizModal, QuizList } from './components/QuizList';
+import { NotificationPermissionModal } from './components/NotificationPermissionModal';
 import { QuizMenu } from './components/QuizMenu';
 import { SplashScreen } from './components/SplashScreen';
 import { StudentOnlineSheet } from './components/StudentOnlineSheet';
@@ -102,6 +103,15 @@ export function App() {
   const [downloadsInitSection, setDownloadsInitSection] = useState<string>('ALL');
   const [activeAnnouncement, setActiveAnnouncement] = useState<AdminAnnouncement | null>(null);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const [showNotifPrompt, setShowNotifPrompt] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return false;
+    if (Notification.permission !== 'default') return false;
+    try {
+      return localStorage.getItem('keypop.notifPromptSeen.v1') !== '1';
+    } catch {
+      return false;
+    }
+  });
 
   // ── Offline-first network & pending sync state ────────────────────
   const [isOnline, setIsOnline] = useState<boolean>(
@@ -182,11 +192,17 @@ export function App() {
     };
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
+    const annPollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadLatestAnnouncement(true);
+      }
+    }, 15000);
 
     return () => {
       cancelled = true;
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(annPollId);
     };
   }, [currentUser?.id]);
 
@@ -1547,6 +1563,23 @@ export function App() {
           onClose={() => setAnnouncementDismissed(true)}
         />
       )}
+
+      {showNotifPrompt &&
+        !showSplash &&
+        !showInstallGuide &&
+        !showBackupSafety &&
+        !(activeAnnouncement && !announcementDismissed) && (
+          <NotificationPermissionModal
+            onClose={() => {
+              try {
+                localStorage.setItem('keypop.notifPromptSeen.v1', '1');
+              } catch {
+                // ignore
+              }
+              setShowNotifPrompt(false);
+            }}
+          />
+        )}
 
       {/* ── First-Time Mobile Phone Install Walkthrough Guide ── */}
       {showInstallGuide && (
