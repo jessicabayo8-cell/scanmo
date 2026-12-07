@@ -13,8 +13,8 @@ export const SHEET_WIDTH = 1000;
 export const SHEET_HEIGHT = 1500;
 
 export function getSheetHeight(questionCount: QuestionCount): number {
-  if (questionCount === 20) return 1120;
-  if (questionCount === 25) return 1220;
+  if (questionCount === 20) return 1340;
+  if (questionCount === 25) return 1360;
   if (questionCount === 60) return 1480;
   return 1360;
 }
@@ -168,11 +168,11 @@ export function getSheetLayout(
   if (questionCount === 20 || questionCount === 25) {
     const sheetHeight = getSheetHeight(questionCount);
 
-    // Left column (x=130..335): proportional 5-digit Student KeyPop ID + compact Directions box
+    // Left column (x=130..335): proportional 5-digit Student KeyPop ID + readable Directions box
     const idColXs = [170, 204, 238, 272, 306] as const;
-    const idBubbleRadius = 13;
-    const idStepY = questionCount === 20 ? 44 : 46;
-    const idGrid = buildIdGrid(idColXs, 314, idStepY, idBubbleRadius);
+    const idBubbleRadius = 14;
+    const idStepY = 54;
+    const idGrid = buildIdGrid(idColXs, 332, idStepY, idBubbleRadius);
 
     // Right area (x=368..858): 2 narrower non-overlapping question columns
     const colXs = [368, 622] as const;
@@ -214,8 +214,8 @@ export function getSheetLayout(
       return gaps;
     };
 
-    const firstRowY = 304;
-    const maxBottomY = sheetHeight - 104;
+    const firstRowY = 324;
+    const maxBottomY = sheetHeight - 108;
     const availH = maxBottomY - firstRowY;
 
     const maxUnits = Math.max(
@@ -227,7 +227,7 @@ export function getSheetLayout(
 
     const rowStepY = Math.max(
       34,
-      Math.min(questionCount === 20 ? 68 : 60, Math.floor((availH - Math.max(...colQuestionLists.map(countMidGaps)) * MID_SEC_GAP) / Math.max(1, Math.max(...colQuestionLists.map((q) => q.length)) - 1))),
+      Math.min(questionCount === 20 ? 84 : 68, Math.floor((availH - Math.max(...colQuestionLists.map(countMidGaps)) * MID_SEC_GAP) / Math.max(1, Math.max(...colQuestionLists.map((q) => q.length)) - 1))),
     );
     void maxUnits;
 
@@ -341,12 +341,12 @@ export function getSheetLayout(
       idColXs,
       idGrid,
       idBubbleRadius,
-      idTitleY: 242,
-      idBoxY: 252,
-      idBoxHeight: 38,
+      idTitleY: 250,
+      idBoxY: 262,
+      idBoxHeight: 42,
       idCenterX: 238,
-      idLabelX: 138,
-      idLabelFontSize: 14,
+      idLabelX: 136,
+      idLabelFontSize: 15,
     };
   }
 

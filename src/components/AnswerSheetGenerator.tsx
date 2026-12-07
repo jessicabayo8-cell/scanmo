@@ -402,8 +402,8 @@ export function AnswerSheetGenerator({
    *   Row2: Subject: | Exam: | Score:
    */
   const render20QHeader = (student?: StudentRecord | null) => {
-    const hx = 128, hy = 88, hw = 744, hh = 114, hrx = 12;
-    const row1H = 54;
+    const hx = 128, hy = 92, hw = 744, hh = 120, hrx = 12;
+    const row1H = 56;
     const divY = hy + row1H;
     const nameRightX = hx + 474;
     const subjRightX = hx + 260;
@@ -817,54 +817,54 @@ export function AnswerSheetGenerator({
           }),
         )}
 
-        {/* Directions below ScanMO ID on 20Q & 25Q (compact, tight spacing) */}
+        {/* Directions below ScanMO ID on 20Q & 25Q (readable, balanced, organized) */}
         {!is50Q && (() => {
-          const dirY = gridBottom + 14;
-          const dirH = 102;
-          const dirLineGap = 17;
-          const dirFirstLineY = dirY + 41;
+          const dirY = gridBottom + 16;
+          const dirH = 160;
+          const dirLineGap = 28;
+          const dirFirstLineY = dirY + 56;
           return (
             <g>
-              {/* Compact Directions Card */}
+              {/* Organized Directions Card */}
               <rect
                 x={gridLeft}
                 y={dirY}
                 width={cardW}
                 height={dirH}
-                rx={6}
+                rx={7}
                 fill="#f8fafc"
                 stroke="#cbd5e1"
-                strokeWidth={1.3}
+                strokeWidth={1.5}
               />
               <text
                 x={layout.idCenterX}
-                y={dirY + 17}
+                y={dirY + 22}
                 textAnchor="middle"
                 fill="#0f172a"
-                fontSize={10.5}
+                fontSize={12.5}
                 fontWeight={800}
                 fontFamily="Arial, sans-serif"
               >
                 DIRECTIONS
               </text>
               <line
-                x1={gridLeft + 10}
-                y1={dirY + 24}
-                x2={gridRight - 10}
-                y2={dirY + 24}
+                x1={gridLeft + 12}
+                y1={dirY + 31}
+                x2={gridRight - 12}
+                y2={dirY + 31}
                 stroke="#cbd5e1"
-                strokeWidth={1}
+                strokeWidth={1.2}
               />
-              <text x={gridLeft + 10} y={dirFirstLineY} fill="#334155" fontSize={9.6} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 12} y={dirFirstLineY} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
                 • Use dark pencil or black pen.
               </text>
-              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap} fill="#334155" fontSize={9.6} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 12} y={dirFirstLineY + dirLineGap} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
                 • Shade entire circle darkly.
               </text>
-              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap * 2} fill="#334155" fontSize={9.6} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 12} y={dirFirstLineY + dirLineGap * 2} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
                 • Erase stray marks completely.
               </text>
-              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap * 3} fill="#334155" fontSize={9.6} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 12} y={dirFirstLineY + dirLineGap * 3} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
                 • Keep corner squares clear.
               </text>
             </g>
