@@ -95,10 +95,22 @@ export function requestGoogleDriveAccessToken(
       reject(new Error('Google OAuth Client ID is required to connect Google Drive.'));
       return;
     }
-    const tokenClient = oauth2.initTokenClient({
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Google Drive permission timed out. Please allow pop-ups and try again.'));
+    }, 60_000);
+
+    const tokenClient = (oauth2.initTokenClient as unknown as (cfg: Record<string, unknown>) => {
+      requestAccessToken: (opts: { prompt: string }) => void;
+    })({
       client_id: clientId.trim(),
       scope: DRIVE_SCOPE,
-      callback: (resp) => {
+      callback: (resp: { error?: string; error_description?: string; access_token?: string }) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
         if (resp.error || !resp.access_token) {
           reject(new Error(resp.error_description || resp.error || 'Google Drive sign-in was cancelled.'));
           return;
@@ -108,6 +120,18 @@ export function requestGoogleDriveAccessToken(
           expiresAt: Date.now() + 50 * 60 * 1000,
         };
         resolve(resp.access_token);
+      },
+      error_callback: (err: { type?: string; message?: string }) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
+        const msg =
+          err?.type === 'popup_failed_to_open'
+            ? 'Google sign-in pop-up was blocked by your browser. Please allow pop-ups and try again.'
+            : err?.type === 'popup_closed'
+              ? 'Google Drive permission window was closed before completing.'
+              : err?.message || 'Google Drive permission was cancelled.';
+        reject(new Error(msg));
       },
     });
     tokenClient.requestAccessToken({ prompt: forcePrompt ? 'consent' : '' });
