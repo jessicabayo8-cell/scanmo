@@ -247,7 +247,10 @@ export function App() {
         return;
       }
       const seen = localStorage.getItem(`keypop.installGuideSeen.v1.${currentUser.id}`);
-      if (seen !== '1') {
+      const createdMs = currentUser.createdAt ? Date.parse(currentUser.createdAt) : NaN;
+      const isNewAccount =
+        Number.isFinite(createdMs) && Date.now() - createdMs <= 48 * 60 * 60 * 1000;
+      if (isNewAccount && seen !== '1') {
         setShowInstallGuide(true);
       }
     } catch {
@@ -825,6 +828,7 @@ export function App() {
           setDownloadsInitSection('ALL');
           setDownloadsHubOpen(true);
         }}
+        onOpenInstallGuide={() => setShowInstallGuide(true)}
         questionCount={questionCount}
         keyReadyCount={keyReadyCount}
         studentsCount={students.length}

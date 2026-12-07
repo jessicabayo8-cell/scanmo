@@ -1748,8 +1748,8 @@ export function MyAccount({
             )}
           </div>
 
-          {/* Admin Referral Program Tracker (Website) */}
-          <div className="card">
+          {/* Admin Referral Program Tracker (Website Only) */}
+          <div className="card web-only-section">
             <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
               <span>
                 <Users size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />

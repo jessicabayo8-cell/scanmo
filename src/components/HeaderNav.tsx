@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Settings,
   Share2,
+  Smartphone,
   TrendingUp,
   User,
   Users,
@@ -35,6 +36,7 @@ interface HeaderNavProps {
   onSelectTab: (tab: NavTab) => void;
   onOpenCameraScan: () => void;
   onOpenDownloadsHub: () => void;
+  onOpenInstallGuide?: () => void;
   questionCount: QuestionCount;
   keyReadyCount: number;
   studentsCount: number;
@@ -51,6 +53,7 @@ export function HeaderNav({
   onSelectTab,
   onOpenCameraScan,
   onOpenDownloadsHub,
+  onOpenInstallGuide,
   questionCount,
   keyReadyCount,
   studentsCount,
@@ -517,6 +520,23 @@ export function HeaderNav({
                 </div>
 
                 <div className="kp-settings-list" style={{ marginTop: '0.5rem' }}>
+                  {onOpenInstallGuide && (
+                    <button
+                      type="button"
+                      className="kp-settings-row"
+                      onClick={() => {
+                        setSettingsOpen(false);
+                        onOpenInstallGuide();
+                      }}
+                    >
+                      <div>
+                        <strong>Install App Guide (Walkthrough)</strong>
+                        <span>Step-by-step tutorial to add KeyPop on your phone</span>
+                      </div>
+                      <Smartphone size={19} style={{ color: '#15803d' }} />
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     className="kp-settings-row"

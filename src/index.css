@@ -4601,12 +4601,14 @@ table.results-table {
   display: none;
 }
 
-.desktop-only-about {
+.desktop-only-about,
+.web-only-section {
   display: block;
 }
 
 @media (max-width: 768px) {
-  .desktop-only-about {
+  .desktop-only-about,
+  .web-only-section {
     display: none !important;
   }
 
