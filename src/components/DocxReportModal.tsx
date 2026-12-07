@@ -542,7 +542,13 @@ export function DocxReportModal({
     >
       <div
         className="card"
-        style={{ maxWidth: 680, width: '94%', maxHeight: '90vh', overflowY: 'auto', padding: '1.25rem' }}
+        style={{
+          maxWidth: isMobileViewport ? '100%' : 'min(1080px, 95vw)',
+          width: isMobileViewport ? '100%' : '95%',
+          maxHeight: '90vh',
+          overflowY: 'auto',
+          padding: '1.25rem 1.4rem',
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
@@ -577,9 +583,9 @@ export function DocxReportModal({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-            gap: '0.55rem',
-            marginBottom: '0.85rem',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+            gap: '0.6rem',
+            marginBottom: '0.65rem',
           }}
         >
           <div className="field" style={{ marginBottom: 0 }}>
@@ -636,18 +642,29 @@ export function DocxReportModal({
               placeholder="2026–2027"
             />
           </div>
-          <div className="field" style={{ marginBottom: 0 }}>
-            <label htmlFor="docx-school">School Name</label>
-            <input
-              id="docx-school"
-              className="input"
-              type="text"
-              value={schoolName}
-              onChange={(e) => setSchoolName(e.target.value)}
-              onBlur={() => persistQuizMeta({ schoolName })}
-              placeholder="e.g., Sample National HS"
-            />
-          </div>
+        </div>
+
+        <div className="field" style={{ marginBottom: '0.65rem' }}>
+          <label htmlFor="docx-school">School Name</label>
+          <input
+            id="docx-school"
+            className="input"
+            type="text"
+            value={schoolName}
+            onChange={(e) => setSchoolName(e.target.value)}
+            onBlur={() => persistQuizMeta({ schoolName })}
+            placeholder="e.g., Las Piñas CAA National High School"
+          />
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+            gap: '0.6rem',
+            marginBottom: '0.85rem',
+          }}
+        >
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="docx-teacher">Subject Teacher</label>
             <input

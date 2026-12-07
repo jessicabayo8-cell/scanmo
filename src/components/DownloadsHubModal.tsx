@@ -340,7 +340,7 @@ export function DownloadsHubModal({
       <div
         className="card"
         style={{
-          maxWidth: 740,
+          maxWidth: 'min(980px, 95vw)',
           width: '95%',
           maxHeight: '88vh',
           overflowY: 'auto',

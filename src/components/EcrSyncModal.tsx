@@ -287,7 +287,7 @@ export function EcrSyncModal({
     >
       <div
         className="card"
-        style={{ maxWidth: 520, width: '94%', maxHeight: '88vh', overflowY: 'auto', padding: '1.25rem' }}
+        style={{ maxWidth: 'min(820px, 95vw)', width: '95%', maxHeight: '88vh', overflowY: 'auto', padding: '1.25rem' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
