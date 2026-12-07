@@ -79,9 +79,21 @@ const REDIS_DB_KEY = 'scanmo:db:v1';
 const REDIS_META_KEY = 'keypop:meta:v1';
 const wsKey = (userId?: string) => `keypop:ws:${(userId || 'shared').trim()}`;
 
+export interface AdminAnnouncement {
+  id: string;
+  title: string;
+  badgeText?: string;
+  body: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt?: string;
+  createdBy?: string;
+}
+
 interface MetaSchema {
   accounts: TeacherAccount[];
   licenses: LicenseCodeRecord[];
+  announcements?: AdminAnnouncement[];
 }
 
 function slimWorkspaceForCloud(ws: UserWorkspaceData): UserWorkspaceData {
@@ -1369,6 +1381,108 @@ export default async function handler(
           error: 'Google Sheets returned an unexpected response. Make sure the Web App is deployed with "Who has access: Anyone".',
         });
       }
+      return;
+    }
+
+    // GET /api/announcements (public: returns active & all announcements)
+    if (url === '/api/announcements' && req.method === 'GET') {
+      const meta = await readMeta();
+      const list = Array.isArray(meta.announcements) ? meta.announcements : [];
+      const sorted = [...list].sort((a, b) =>
+        String(b.createdAt).localeCompare(String(a.createdAt)),
+      );
+      sendJson(res, 200, { announcements: sorted });
+      return;
+    }
+
+    // POST /api/announcements (admin only: create & publish a new announcement)
+    if (url === '/api/announcements' && req.method === 'POST') {
+      const body = await readJsonBody<{
+        adminUserId?: string;
+        title?: string;
+        badgeText?: string;
+        body?: string;
+        active?: boolean;
+      }>(req);
+      const meta = await readMeta();
+      const admin = meta.accounts.find((a) => a.id === body.adminUserId && a.role === 'developer');
+      if (!admin) {
+        sendJson(res, 403, { error: 'Only Admin accounts can post announcements.' });
+        return;
+      }
+      const title = (body.title ?? '').trim();
+      const msgBody = (body.body ?? '').trim();
+      if (!title || !msgBody) {
+        sendJson(res, 400, { error: 'Title and announcement message are required.' });
+        return;
+      }
+      const next: AdminAnnouncement = {
+        id: `ann-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        title,
+        badgeText: (body.badgeText ?? '').trim() || 'Admin Announcement',
+        body: msgBody,
+        active: body.active !== false,
+        createdAt: new Date().toISOString(),
+        createdBy: admin.fullName,
+      };
+      const existing = Array.isArray(meta.announcements) ? meta.announcements : [];
+      meta.announcements = [next, ...existing].slice(0, 25);
+      await writeMeta(meta);
+      sendJson(res, 200, { announcement: next, announcements: meta.announcements });
+      return;
+    }
+
+    // PATCH /api/announcements (admin only: toggle active or edit)
+    if (url === '/api/announcements' && req.method === 'PATCH') {
+      const body = await readJsonBody<{
+        adminUserId?: string;
+        id?: string;
+        active?: boolean;
+        title?: string;
+        badgeText?: string;
+        body?: string;
+      }>(req);
+      const meta = await readMeta();
+      const admin = meta.accounts.find((a) => a.id === body.adminUserId && a.role === 'developer');
+      if (!admin) {
+        sendJson(res, 403, { error: 'Only Admin accounts can update announcements.' });
+        return;
+      }
+      const list = Array.isArray(meta.announcements) ? meta.announcements : [];
+      const idx = list.findIndex((a) => a.id === body.id);
+      if (idx === -1) {
+        sendJson(res, 404, { error: 'Announcement not found.' });
+        return;
+      }
+      list[idx] = {
+        ...list[idx],
+        ...(body.active !== undefined ? { active: Boolean(body.active) } : {}),
+        ...(body.title !== undefined ? { title: body.title.trim() } : {}),
+        ...(body.badgeText !== undefined ? { badgeText: body.badgeText.trim() } : {}),
+        ...(body.body !== undefined ? { body: body.body.trim() } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      meta.announcements = list;
+      await writeMeta(meta);
+      sendJson(res, 200, { announcement: list[idx], announcements: list });
+      return;
+    }
+
+    // DELETE /api/announcements?id=...&adminUserId=...
+    if (url === '/api/announcements' && req.method === 'DELETE') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const id = (parsed.searchParams.get('id') ?? '').trim();
+      const adminUserId = (parsed.searchParams.get('adminUserId') ?? '').trim();
+      const meta = await readMeta();
+      const admin = meta.accounts.find((a) => a.id === adminUserId && a.role === 'developer');
+      if (!admin) {
+        sendJson(res, 403, { error: 'Only Admin accounts can delete announcements.' });
+        return;
+      }
+      const list = Array.isArray(meta.announcements) ? meta.announcements : [];
+      meta.announcements = list.filter((a) => a.id !== id);
+      await writeMeta(meta);
+      sendJson(res, 200, { announcements: meta.announcements });
       return;
     }
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Lock, RefreshCw, Unlock, WifiOff, X } from 'lucide-react';
 import { AboutPage } from './components/AboutPage';
+import { AdminAnnouncement, AnnouncementModal } from './components/AnnouncementModal';
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { ClassesView } from './components/ClassesView';
 import { DocxReportModal } from './components/DocxReportModal';
@@ -97,6 +98,8 @@ export function App() {
   const [downloadsHubOpen, setDownloadsHubOpen] = useState(false);
   const [downloadsInitQuiz, setDownloadsInitQuiz] = useState<string | undefined>(undefined);
   const [downloadsInitSection, setDownloadsInitSection] = useState<string>('ALL');
+  const [activeAnnouncement, setActiveAnnouncement] = useState<AdminAnnouncement | null>(null);
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
 
   // ── Offline-first network & pending sync state ────────────────────
   const [isOnline, setIsOnline] = useState<boolean>(
@@ -123,6 +126,42 @@ export function App() {
       // ignore
     }
   }, [currentUser]);
+
+  // Load latest active Admin Announcement every time user opens the App or Website
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('studentQuiz') === '1') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/announcements');
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { announcements?: AdminAnnouncement[] };
+        const latestActive = (data.announcements ?? []).find((a) => a.active);
+        if (!latestActive || cancelled) return;
+        setActiveAnnouncement(latestActive);
+        if ('Notification' in window && Notification.permission === 'granted') {
+          const lastNotified = localStorage.getItem('keypop.lastNotifiedAnnId');
+          if (lastNotified !== latestActive.id) {
+            localStorage.setItem('keypop.lastNotifiedAnnId', latestActive.id);
+            try {
+              new Notification(latestActive.title, {
+                body: latestActive.body.slice(0, 140),
+              });
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } catch {
+        // ignore offline
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Refresh currentUser from server on mount/login so role, department, and gradeLevel stay up-to-date
   useEffect(() => {
@@ -523,6 +562,12 @@ export function App() {
       <>
         {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
         <LoginPage onLoginSuccess={(user) => setCurrentUser(user)} />
+        {!showSplash && activeAnnouncement && !announcementDismissed && (
+          <AnnouncementModal
+            announcement={activeAnnouncement}
+            onClose={() => setAnnouncementDismissed(true)}
+          />
+        )}
       </>
     );
   }
@@ -1426,6 +1471,13 @@ export function App() {
             })()}
           </div>
         </div>
+      )}
+
+      {activeAnnouncement && !announcementDismissed && (
+        <AnnouncementModal
+          announcement={activeAnnouncement}
+          onClose={() => setAnnouncementDismissed(true)}
+        />
       )}
 
       {/* ── Polite One-Time Database Upgrade & Recovery Notice Modal ── */}

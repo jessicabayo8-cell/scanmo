@@ -647,9 +647,11 @@ select {
   background: #ffffff;
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
-  padding: 1rem 1.1rem max(1.1rem, env(safe-area-inset-bottom));
+  padding: 0.75rem 0.9rem max(0.85rem, env(safe-area-inset-bottom));
   box-shadow: 0 -10px 35px rgba(2, 6, 23, 0.45);
-  max-height: 82dvh;
+  max-height: 94dvh;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
 }
 
@@ -706,17 +708,24 @@ select {
 }
 
 .fs-paper-preview {
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.6rem;
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
-  max-height: 36dvh;
-  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 52dvh;
+  max-height: 68dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f8fafc;
 }
 
 .fs-paper-preview img {
   width: 100%;
   height: auto;
+  max-height: 68dvh;
+  object-fit: contain;
   display: block;
 }
 

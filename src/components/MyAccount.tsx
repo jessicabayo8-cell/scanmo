@@ -11,6 +11,7 @@ import {
   KeyRound,
   LogOut,
   Mail,
+  Megaphone,
   MessageCircle,
   Plus,
   Save,
@@ -28,6 +29,7 @@ import {
   LicenseCodeRecord,
   LicenseDuration,
 } from '../config/accounts';
+import { AdminAnnouncement } from './AnnouncementModal';
 import { PublicUser } from './LoginPage';
 import {
   AnswerKey,
@@ -488,6 +490,12 @@ export function MyAccount({
   const [showAccountsList, setShowAccountsList] = useState(false);
   const [showLicensesList, setShowLicensesList] = useState(false);
   const [accountSearch, setAccountSearch] = useState('');
+  const [announcements, setAnnouncements] = useState<AdminAnnouncement[]>([]);
+  const [annTitle, setAnnTitle] = useState('');
+  const [annBadge, setAnnBadge] = useState('Limited Promo');
+  const [annBody, setAnnBody] = useState('');
+  const [annBusy, setAnnBusy] = useState(false);
+  const [annMsg, setAnnMsg] = useState<string | null>(null);
 
   const isAdmin = currentUser.role === 'developer';
 
@@ -515,10 +523,90 @@ export function MyAccount({
     }
   }, [isAdmin]);
 
+  const loadAnnouncements = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      const res = await fetch('/api/announcements');
+      if (!res.ok) return;
+      const data = (await res.json()) as { announcements?: AdminAnnouncement[] };
+      if (data.announcements) setAnnouncements(data.announcements);
+    } catch {
+      // Ignore
+    }
+  }, [isAdmin]);
+
   useEffect(() => {
     void loadAccounts();
     void loadLicenses();
-  }, [loadAccounts, loadLicenses]);
+    void loadAnnouncements();
+  }, [loadAccounts, loadLicenses, loadAnnouncements]);
+
+  const handlePublishAnnouncement = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!annTitle.trim() || !annBody.trim()) {
+      setAnnMsg('Please enter both a title and announcement message.');
+      return;
+    }
+    setAnnBusy(true);
+    setAnnMsg(null);
+    try {
+      const res = await fetch('/api/announcements', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminUserId: currentUser.id,
+          title: annTitle.trim(),
+          badgeText: annBadge.trim() || 'Admin Announcement',
+          body: annBody.trim(),
+          active: true,
+        }),
+      });
+      const data = (await res.json()) as { announcements?: AdminAnnouncement[]; error?: string };
+      if (!res.ok) {
+        setAnnMsg(data.error ?? 'Could not post announcement.');
+        return;
+      }
+      if (data.announcements) setAnnouncements(data.announcements);
+      setAnnTitle('');
+      setAnnBody('');
+      setAnnMsg('Announcement published! It will appear on all users’ screens when they open KeyPop.');
+    } catch {
+      setAnnMsg('Cannot reach server to publish announcement.');
+    } finally {
+      setAnnBusy(false);
+    }
+  };
+
+  const handleToggleAnnouncement = async (ann: AdminAnnouncement) => {
+    try {
+      const res = await fetch('/api/announcements', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminUserId: currentUser.id,
+          id: ann.id,
+          active: !ann.active,
+        }),
+      });
+      const data = (await res.json()) as { announcements?: AdminAnnouncement[] };
+      if (res.ok && data.announcements) setAnnouncements(data.announcements);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDeleteAnnouncement = async (id: string) => {
+    try {
+      const res = await fetch(
+        `/api/announcements?id=${encodeURIComponent(id)}&adminUserId=${encodeURIComponent(currentUser.id)}`,
+        { method: 'DELETE' },
+      );
+      const data = (await res.json()) as { announcements?: AdminAnnouncement[] };
+      if (res.ok && data.announcements) setAnnouncements(data.announcements);
+    } catch {
+      // ignore
+    }
+  };
 
   const handleGenerateLicense = async () => {
     if (generatingLicense) return;
@@ -1335,9 +1423,137 @@ export function MyAccount({
         </div>
       )}
 
-      {/* ── Admin Only: License Code Generator & Teacher Assignment ── */}
+      {/* ── Admin Only: Announcements, License Code Generator & Teacher Assignment ── */}
       {isAdmin && (
         <div className="account-admin-stack" style={{ marginTop: '1.25rem' }}>
+          {/* Global Announcement Broadcaster */}
+          <div className="card">
+            <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
+              <span>
+                <Megaphone size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                Global Announcement &amp; Promos (Admin Only)
+              </span>
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                onClick={() => {
+                  setAnnBadge('Limited Referral Gift');
+                  setAnnTitle('Win 1-Month, 3-Month, or 1-Year KeyPop Codes!');
+                  setAnnBody(
+                    'Special Teacher Promo!\n\nThe first 5 teachers who recruit 5 of their co-teachers or teacher friends to use KeyPop will receive a special gift + FREE 1-Month, 3-Month, or 1-Year License Code!\n\nMessage Sir Randy after your 5 referrals sign up to claim your reward.',
+                  );
+                }}
+              >
+                <Sparkles size={13} />
+                <span>Fill Sample Promo</span>
+              </button>
+            </div>
+            <p style={{ margin: '0 0 0.85rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+              Post any announcement here — it will automatically pop up on every teacher&apos;s screen whenever they open the App or Website (users can dismiss with X for that session).
+            </p>
+
+            {annMsg && (
+              <div
+                className="alert-box"
+                style={{
+                  background: 'var(--accent-soft)',
+                  color: 'var(--accent)',
+                  border: '1px solid var(--accent-border)',
+                  marginBottom: '0.85rem',
+                }}
+              >
+                <Megaphone size={15} />
+                <span>{annMsg}</span>
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handlePublishAnnouncement(e)} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.6rem' }}>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Announcement Title (e.g. Teacher Referral Promo)"
+                  value={annTitle}
+                  onChange={(e) => setAnnTitle(e.target.value)}
+                />
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Badge Tag (e.g. Limited Promo)"
+                  value={annBadge}
+                  onChange={(e) => setAnnBadge(e.target.value)}
+                />
+              </div>
+              <textarea
+                className="input"
+                rows={4}
+                placeholder="Write any announcement message for all teachers..."
+                value={annBody}
+                onChange={(e) => setAnnBody(e.target.value)}
+                style={{ resize: 'vertical', minHeight: 92 }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={annBusy}>
+                  <Megaphone size={14} />
+                  <span>{annBusy ? 'Publishing…' : 'Publish to All Users'}</span>
+                </button>
+              </div>
+            </form>
+
+            {announcements.length > 0 && (
+              <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                <strong style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                  Posted Announcements ({announcements.length})
+                </strong>
+                {announcements.map((ann) => (
+                  <div
+                    key={ann.id}
+                    style={{
+                      border: '1px solid var(--border)',
+                      borderRadius: 10,
+                      padding: '0.65rem 0.8rem',
+                      background: ann.active ? '#f0fdf4' : '#f8fafc',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'flex-start',
+                      gap: '0.65rem',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 200 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: '0.9rem' }}>{ann.title}</strong>
+                        <span className={`badge ${ann.active ? 'badge-blue' : 'badge-amber'}`}>
+                          {ann.active ? 'Showing to All Users' : 'Hidden'}
+                        </span>
+                      </div>
+                      <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: '#475569', whiteSpace: 'pre-wrap' }}>
+                        {ann.body}
+                      </p>
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-xs"
+                        onClick={() => void handleToggleAnnouncement(ann)}
+                      >
+                        {ann.active ? 'Hide' : 'Show'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger-ghost btn-xs"
+                        onClick={() => void handleDeleteAnnouncement(ann.id)}
+                        title="Delete announcement"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="card">
             <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
               <span>
