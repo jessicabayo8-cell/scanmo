@@ -49,12 +49,6 @@ import {
   saveAllCapturedSheetsLocal,
   saveCapturedSheetLocal,
 } from './utils/localSheetDb';
-import {
-  getDriveAutoSyncEnabled,
-  getGoogleClientId,
-  isDriveConnectedInSession,
-  syncWorkspaceToGoogleDrive,
-} from './utils/googleDriveDb';
 
 const STORAGE_KEY_USER = 'scanmo.currentUser.v3';
 
@@ -713,39 +707,12 @@ export function App() {
     void pushSync({ results: next });
   };
 
-  // ── Results CRUD (offline-safe with pending queue + IndexedDB + Drive Auto-Sync) ────
-  const triggerDriveAutoUpload = (nextResults: SavedScanResult[]) => {
-    const clientId = getGoogleClientId();
-    if (!clientId || !getDriveAutoSyncEnabled(currentUser.id) || !isDriveConnectedInSession()) {
-      return;
-    }
-    void syncWorkspaceToGoogleDrive(
-      clientId,
-      {
-        version: 1,
-        updatedAt: new Date().toISOString(),
-        userId: currentUser.id,
-        userEmail: currentUser.email,
-        students,
-        results: nextResults,
-        sheetMeta,
-        answerKey,
-        quizzes,
-        ecrSheetUrl,
-        ecrScriptUrl,
-        ecrSectionLinks,
-      },
-      { forcePrompt: false, includeImages: true },
-    ).catch(() => {});
-  };
-
+  // ── Results CRUD (offline-safe with pending queue + IndexedDB) ────
   const handleSaveResult = (result: SavedScanResult) => {
-    const nextResults = [result, ...results];
-    setResults(nextResults);
+    setResults((prev) => [result, ...prev]);
     void saveCapturedSheetLocal(currentUser.id, result);
     void autoSaveCapturedSheetToConnectedFolder(currentUser.id, result);
     void requestPersistentStoragePermission();
-    triggerDriveAutoUpload(nextResults);
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const next = enqueuePendingItem(currentUser.id, {
         id: `res-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -787,7 +754,6 @@ export function App() {
     setResults(next);
     void saveCapturedSheetLocal(currentUser.id, newResult);
     void autoSaveCapturedSheetToConnectedFolder(currentUser.id, newResult);
-    triggerDriveAutoUpload(next);
     void pushSync({ results: next });
   };
 
