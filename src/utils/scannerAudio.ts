@@ -7,9 +7,9 @@ export interface ScannerPrefs {
 
 const PREFS_KEY = 'keypop_scanner_prefs_v1';
 
-// Direct-stream Dropbox MP3 URL (?raw=1 serves raw audio bytes)
+// Exact Dropbox shutter MP3 URL (?raw=1 serves direct MP3 audio stream)
 const SHUTTER_MP3_URL =
-  'https://www.dropbox.com/scl/fi/c1fq5qlatdp9gakhjhros/kave_msri-camera-shutter-314056.mp3?rlkey=u4dm4v525ld9auna21oddldv7&st=p017b6cs&raw=1';
+  'https://www.dropbox.com/scl/fi/c1fq5qlatdp9gakhjhros/kave_msri-camera-shutter-314056.mp3?rlkey=u4dm4v525ld9auna21oddldv7&st=0ds3avkj&raw=1';
 
 const DEFAULT_PREFS: ScannerPrefs = {
   shutterSound: true,
@@ -22,6 +22,17 @@ let sharedAudioCtx: AudioContext | null = null;
 let decodedShutterBuffer: AudioBuffer | null = null;
 let bufferFetchStarted = false;
 let gestureListenersAttached = false;
+let preloadedHtmlAudio: HTMLAudioElement | null = null;
+
+function getHtmlAudio(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!preloadedHtmlAudio) {
+    preloadedHtmlAudio = new Audio(SHUTTER_MP3_URL);
+    preloadedHtmlAudio.preload = 'auto';
+    preloadedHtmlAudio.volume = 1.0;
+  }
+  return preloadedHtmlAudio;
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -46,6 +57,7 @@ function attachUnlockListeners(): void {
     if (ctx && ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
+    getHtmlAudio();
     void preloadDecodedShutterBuffer();
   };
   window.addEventListener('touchstart', unlock, { passive: true });
@@ -64,7 +76,6 @@ async function preloadDecodedShutterBuffer(): Promise<void> {
     const arr = await res.arrayBuffer();
     decodedShutterBuffer = await ctx.decodeAudioData(arr);
   } catch {
-    // Allow retry next warm-up if network was temporarily unavailable
     bufferFetchStarted = false;
   }
 }
@@ -90,120 +101,59 @@ export function saveScannerPrefs(next: Partial<ScannerPrefs>): ScannerPrefs {
 }
 
 /**
- * Unlocks AudioContext on user gesture and pre-decodes the shutter MP3 into memory
- * so playShutterSound() fires with 0ms latency at the exact moment a sheet is read.
+ * Unlocks AudioContext on user gesture and preloads the exact Dropbox shutter MP3
+ * into memory so playShutterSound() fires loudly with 0ms lag when a sheet is scanned.
  */
 export function warmUpScannerAudio(): void {
   attachUnlockListeners();
   getAudioContext();
+  const el = getHtmlAudio();
+  if (el && el.readyState === 0) {
+    try {
+      el.load();
+    } catch {
+      // ignore
+    }
+  }
   void preloadDecodedShutterBuffer();
 }
 
-/** Crisp 2-stage mechanical camera shutter click fallback (works 100% offline, 0ms latency) */
-function playFallbackShutterClick(ctx: AudioContext): void {
-  try {
-    const now = ctx.currentTime;
-
-    const triggerBurst = (offset: number, freq: number, gainPeak: number) => {
-      const bufferSize = Math.floor(ctx.sampleRate * 0.032);
-      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        const env = Math.exp((-i / bufferSize) * 8.5);
-        data[i] = (Math.random() * 2 - 1) * env;
-      }
-
-      const noise = ctx.createBufferSource();
-      noise.buffer = noiseBuffer;
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(freq, now + offset);
-      filter.Q.setValueAtTime(1.4, now + offset);
-
-      const noiseGain = ctx.createGain();
-      noiseGain.gain.setValueAtTime(gainPeak, now + offset);
-      noiseGain.gain.exponentialRampToValueAtTime(0.01, now + offset + 0.032);
-
-      noise.connect(filter);
-      filter.connect(noiseGain);
-      noiseGain.connect(ctx.destination);
-      noise.start(now + offset);
-    };
-
-    // Classic 2-click mechanical shutter ("ka-chik")
-    triggerBurst(0, 2600, 0.65);
-    triggerBurst(0.042, 1900, 0.5);
-  } catch {
-    // ignore audio failures on restricted devices
-  }
-}
-
 /**
- * Plays the shutter sound with 0ms latency right when the scanned sheet is read.
+ * Plays the exact Dropbox camera shutter MP3 loudly with zero lag
+ * right when the scanned answer sheet is read.
  */
 export function playShutterSound(): void {
   try {
     const ctx = getAudioContext();
-    if (!ctx) return;
 
-    const fire = () => {
-      if (decodedShutterBuffer) {
+    if (ctx && decodedShutterBuffer) {
+      const fireBuffer = () => {
+        if (!decodedShutterBuffer) return;
         const src = ctx.createBufferSource();
         src.buffer = decodedShutterBuffer;
         const gain = ctx.createGain();
-        gain.gain.value = 1.0;
+        gain.gain.value = 1.65; // Loud & crisp on mobile speakers
         src.connect(gain);
         gain.connect(ctx.destination);
         src.start(0);
+      };
+
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(fireBuffer).catch(() => fireBuffer());
       } else {
-        playFallbackShutterClick(ctx);
-        void preloadDecodedShutterBuffer();
+        fireBuffer();
       }
-    };
-
-    if (ctx.state === 'suspended') {
-      ctx.resume().then(fire).catch(() => fire());
-    } else {
-      fire();
+      return;
     }
-  } catch {
-    // ignore
-  }
-}
 
-/**
- * Plays a crisp, welcoming KeyPop startup chime on app launch.
- */
-export function playStartupChime(): void {
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-
-    const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
-    const fire = () => {
-      const now = ctx.currentTime;
-      notes.forEach((freq, idx) => {
-        const start = now + idx * 0.085;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.001, start);
-        gain.gain.linearRampToValueAtTime(0.11, start + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.35);
-      });
-    };
-
-    if (ctx.state === 'suspended') {
-      ctx.resume().then(fire).catch(() => {});
-    } else {
-      fire();
+    // Fallback to preloaded HTMLAudioElement playing the exact same Dropbox MP3
+    const el = getHtmlAudio();
+    if (el) {
+      el.volume = 1.0;
+      el.currentTime = 0;
+      el.play().catch(() => {});
     }
+    void preloadDecodedShutterBuffer();
   } catch {
     // ignore
   }
