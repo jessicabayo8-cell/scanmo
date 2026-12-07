@@ -819,10 +819,10 @@ export function AnswerSheetGenerator({
 
         {/* Directions below ScanMO ID on 20Q & 25Q (compact, tight spacing) */}
         {!is50Q && (() => {
-          const dirY = gridBottom + 12;
-          const dirH = 88;
-          const dirLineGap = 15;
-          const dirFirstLineY = dirY + 37;
+          const dirY = gridBottom + 14;
+          const dirH = 102;
+          const dirLineGap = 17;
+          const dirFirstLineY = dirY + 41;
           return (
             <g>
               {/* Compact Directions Card */}
@@ -838,7 +838,7 @@ export function AnswerSheetGenerator({
               />
               <text
                 x={layout.idCenterX}
-                y={dirY + 16}
+                y={dirY + 17}
                 textAnchor="middle"
                 fill="#0f172a"
                 fontSize={10.5}
@@ -849,22 +849,22 @@ export function AnswerSheetGenerator({
               </text>
               <line
                 x1={gridLeft + 10}
-                y1={dirY + 22}
+                y1={dirY + 24}
                 x2={gridRight - 10}
-                y2={dirY + 22}
+                y2={dirY + 24}
                 stroke="#cbd5e1"
                 strokeWidth={1}
               />
-              <text x={gridLeft + 10} y={dirFirstLineY} fill="#334155" fontSize={9.2} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 10} y={dirFirstLineY} fill="#334155" fontSize={9.6} fontFamily="Arial, sans-serif">
                 • Use dark pencil or black pen.
               </text>
-              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap} fill="#334155" fontSize={9.2} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap} fill="#334155" fontSize={9.6} fontFamily="Arial, sans-serif">
                 • Shade entire circle darkly.
               </text>
-              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap * 2} fill="#334155" fontSize={9.2} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap * 2} fill="#334155" fontSize={9.6} fontFamily="Arial, sans-serif">
                 • Erase stray marks completely.
               </text>
-              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap * 3} fill="#334155" fontSize={9.2} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap * 3} fill="#334155" fontSize={9.6} fontFamily="Arial, sans-serif">
                 • Keep corner squares clear.
               </text>
             </g>

@@ -470,8 +470,8 @@ export function FullScreenScanner({
       const fidH = canonical.bl.y - canonical.tl.y;
       const fidAspect = fidH / Math.max(1, fidW);
 
-      const maxGuideW = visW * 0.76;
-      const maxGuideH = visH * 0.60;
+      const maxGuideW = visW * 0.78;
+      const maxGuideH = visH * 0.64;
       let guideW = maxGuideW;
       let guideH = guideW * fidAspect;
       if (guideH > maxGuideH) {
@@ -480,13 +480,13 @@ export function FullScreenScanner({
       }
       const guideLeft = (dw - guideW) / 2;
       const guideTop = (dh - guideH) / 2;
-      const boxHalfD = Math.min(guideW, guideH) * 0.115;
+      const boxHalfD = Math.min(guideW, guideH) * 0.125;
       const guideBox = {
         tl: { x: guideLeft, y: guideTop },
         tr: { x: guideLeft + guideW, y: guideTop },
         bl: { x: guideLeft, y: guideTop + guideH },
         br: { x: guideLeft + guideW, y: guideTop + guideH },
-        toleranceRadius: boxHalfD * 1.45,
+        toleranceRadius: boxHalfD * 1.55,
       };
 
       const detection = detectFiducialCornersGuided(detectData, guideBox);
