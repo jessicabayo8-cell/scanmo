@@ -13,8 +13,8 @@ export const SHEET_WIDTH = 1000;
 export const SHEET_HEIGHT = 1500;
 
 export function getSheetHeight(questionCount: QuestionCount): number {
-  if (questionCount === 20) return 1080;
-  if (questionCount === 25) return 1200;
+  if (questionCount === 20) return 910;
+  if (questionCount === 25) return 1020;
   if (questionCount === 60) return 1480;
   return 1360;
 }
@@ -164,19 +164,19 @@ export function getSheetLayout(
 ): SheetLayoutSpec {
   const options = getAnswerOptions(includeOptionE);
 
-  // ─────────────────────────── 20 & 25 QUESTIONS (WITH SCANMO ID + NON-OVERLAPPING 2-COL) ───────────────────────────
+  // ─────────────────────────── 20 & 25 QUESTIONS (COMPACT, NARROWER + NO WASTED BOTTOM SPACE) ───────────────────────────
   if (questionCount === 20 || questionCount === 25) {
     const sheetHeight = getSheetHeight(questionCount);
 
-    // Left column (x=112..330): 5-digit Student ScanMO ID + Directions below
-    const idColXs = [150, 188, 226, 264, 302] as const;
-    const idBubbleRadius = questionCount === 20 ? 12.5 : 13;
-    const idStepY = questionCount === 20 ? 38 : 42;
-    const idGrid = buildIdGrid(idColXs, 322, idStepY, idBubbleRadius);
+    // Left column (x=130..335): compact 5-digit Student KeyPop ID + tight Directions box
+    const idColXs = [170, 204, 238, 272, 306] as const;
+    const idBubbleRadius = 12;
+    const idStepY = questionCount === 20 ? 35 : 38;
+    const idGrid = buildIdGrid(idColXs, 314, idStepY, idBubbleRadius);
 
-    // Right area (x=354..892): 2 spacious non-overlapping question columns
-    const colXs = [354, 632] as const;
-    const colWidth = 258;
+    // Right area (x=368..858): 2 narrower non-overlapping question columns
+    const colXs = [368, 622] as const;
+    const colWidth = 236;
     const midSplit = questionCount === 20 ? 10 : 13;
 
     // Choose split point: if sections exist, pick section boundary closest to midSplit (within [6..16])
@@ -214,7 +214,7 @@ export function getSheetLayout(
       return gaps;
     };
 
-    const firstRowY = 306;
+    const firstRowY = 294;
     const maxBottomY = sheetHeight - 98;
     const availH = maxBottomY - firstRowY;
 
@@ -227,7 +227,7 @@ export function getSheetLayout(
 
     const rowStepY = Math.max(
       34,
-      Math.min(questionCount === 20 ? 54 : 49, Math.floor((availH - Math.max(...colQuestionLists.map(countMidGaps)) * MID_SEC_GAP) / Math.max(1, Math.max(...colQuestionLists.map((q) => q.length)) - 1))),
+      Math.min(questionCount === 20 ? 47 : 46, Math.floor((availH - Math.max(...colQuestionLists.map(countMidGaps)) * MID_SEC_GAP) / Math.max(1, Math.max(...colQuestionLists.map((q) => q.length)) - 1))),
     );
     void maxUnits;
 
@@ -241,8 +241,8 @@ export function getSheetLayout(
     );
 
     const makeColBubbleXs = (colX: number, nOpts: number): number[] => {
-      const firstBx = colX + 54;
-      const stepX = nOpts >= 6 ? 37 : nOpts === 5 ? 43 : nOpts === 2 ? 52 : 48;
+      const firstBx = colX + 48;
+      const stepX = nOpts >= 6 ? 35 : nOpts === 5 ? 40 : nOpts === 2 ? 48 : 44;
       return Array.from({ length: nOpts }, (_, i) => firstBx + i * stepX);
     };
 
@@ -341,12 +341,12 @@ export function getSheetLayout(
       idColXs,
       idGrid,
       idBubbleRadius,
-      idTitleY: 248,
-      idBoxY: 258,
-      idBoxHeight: 40,
-      idCenterX: 226,
-      idLabelX: 118,
-      idLabelFontSize: 15,
+      idTitleY: 242,
+      idBoxY: 252,
+      idBoxHeight: 38,
+      idCenterX: 238,
+      idLabelX: 138,
+      idLabelFontSize: 14,
     };
   }
 

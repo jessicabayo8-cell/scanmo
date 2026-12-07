@@ -402,12 +402,12 @@ export function AnswerSheetGenerator({
    *   Row2: Subject: | Exam: | Score:
    */
   const render20QHeader = (student?: StudentRecord | null) => {
-    const hx = 112, hy = 92, hw = 776, hh = 122, hrx = 12;
-    const row1H = 56;
+    const hx = 128, hy = 88, hw = 744, hh = 114, hrx = 12;
+    const row1H = 54;
     const divY = hy + row1H;
-    const nameRightX = hx + 500;
-    const subjRightX = hx + 275;
-    const examRightX = hx + 625;
+    const nameRightX = hx + 474;
+    const subjRightX = hx + 260;
+    const examRightX = hx + 595;
     const stuName = student?.fullName?.trim() || '';
     const displayStuName = stuName.length > 34 ? `${stuName.slice(0, 33)}…` : stuName;
 
@@ -817,15 +817,15 @@ export function AnswerSheetGenerator({
           }),
         )}
 
-        {/* Directions below ScanMO ID on 20Q & 25Q (dynamically anchored below ID grid) */}
+        {/* Directions below ScanMO ID on 20Q & 25Q (compact, tight spacing) */}
         {!is50Q && (() => {
-          const dirY = gridBottom + 16;
-          const dirH = Math.max(105, layout.sheetHeight - 92 - dirY);
-          const dirLineGap = Math.max(18, Math.floor((dirH - 42) / 4));
-          const dirFirstLineY = dirY + 46;
+          const dirY = gridBottom + 12;
+          const dirH = 88;
+          const dirLineGap = 15;
+          const dirFirstLineY = dirY + 37;
           return (
             <g>
-              {/* Directions Card */}
+              {/* Compact Directions Card */}
               <rect
                 x={gridLeft}
                 y={dirY}
@@ -833,38 +833,38 @@ export function AnswerSheetGenerator({
                 height={dirH}
                 rx={6}
                 fill="#f8fafc"
-                stroke="#cccccc"
-                strokeWidth={1.5}
+                stroke="#cbd5e1"
+                strokeWidth={1.3}
               />
               <text
                 x={layout.idCenterX}
-                y={dirY + 20}
+                y={dirY + 16}
                 textAnchor="middle"
-                fill="#000000"
-                fontSize={12.5}
+                fill="#0f172a"
+                fontSize={10.5}
                 fontWeight={800}
                 fontFamily="Arial, sans-serif"
               >
                 DIRECTIONS
               </text>
               <line
-                x1={gridLeft + 14}
-                y1={dirY + 28}
-                x2={gridRight - 14}
-                y2={dirY + 28}
+                x1={gridLeft + 10}
+                y1={dirY + 22}
+                x2={gridRight - 10}
+                y2={dirY + 22}
                 stroke="#cbd5e1"
-                strokeWidth={1.2}
+                strokeWidth={1}
               />
-              <text x={gridLeft + 14} y={dirFirstLineY} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 10} y={dirFirstLineY} fill="#334155" fontSize={9.2} fontFamily="Arial, sans-serif">
                 • Use dark pencil or black pen.
               </text>
-              <text x={gridLeft + 14} y={dirFirstLineY + dirLineGap} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
-                • Shade the entire circle darkly.
+              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap} fill="#334155" fontSize={9.2} fontFamily="Arial, sans-serif">
+                • Shade entire circle darkly.
               </text>
-              <text x={gridLeft + 14} y={dirFirstLineY + dirLineGap * 2} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap * 2} fill="#334155" fontSize={9.2} fontFamily="Arial, sans-serif">
                 • Erase stray marks completely.
               </text>
-              <text x={gridLeft + 14} y={dirFirstLineY + dirLineGap * 3} fill="#334155" fontSize={11.5} fontFamily="Arial, sans-serif">
+              <text x={gridLeft + 10} y={dirFirstLineY + dirLineGap * 3} fill="#334155" fontSize={9.2} fontFamily="Arial, sans-serif">
                 • Keep corner squares clear.
               </text>
             </g>
@@ -1382,7 +1382,10 @@ export function AnswerSheetGenerator({
         <div className={`sheet-preview-stage${print4UpUrls.length > 0 ? ' no-print' : ''}`}>
           <div
             className="printable-sheet-frame"
-            style={{ aspectRatio: `1000 / ${layout.sheetHeight}` }}
+            style={{
+              aspectRatio: `1000 / ${layout.sheetHeight}`,
+              maxWidth: layout.questionCount === 20 || layout.questionCount === 25 ? 490 : 600,
+            }}
           >
             <svg
               ref={svgRef}
