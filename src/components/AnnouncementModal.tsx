@@ -58,13 +58,13 @@ export function AnnouncementModal({ announcement, onClose }: AnnouncementModalPr
       role="dialog"
       aria-modal="true"
       aria-label="Admin Announcement"
-      style={{ zIndex: 130 }}
+      style={{ zIndex: 260 }}
     >
       <div
         className="modal-card"
         style={{
-          maxWidth: 480,
-          width: '94%',
+          maxWidth: 460,
+          width: '100%',
           padding: 0,
           overflow: 'hidden',
           border: '1px solid #bbf7d0',

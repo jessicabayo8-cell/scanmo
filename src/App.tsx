@@ -129,20 +129,32 @@ export function App() {
     }
   }, [currentUser]);
 
-  // Load latest active Admin Announcement every time user opens the App or Website
+  // Load latest active Admin Announcement every time user opens/focuses the App or Website
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get('studentQuiz') === '1') return;
     let cancelled = false;
-    void (async () => {
+
+    const loadLatestAnnouncement = async (resetIfNewId = false) => {
       try {
-        const res = await fetch('/api/announcements');
+        const res = await fetch(`/api/announcements?t=${Date.now()}`, {
+          cache: 'no-store',
+        });
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { announcements?: AdminAnnouncement[] };
         const latestActive = (data.announcements ?? []).find((a) => a.active);
-        if (!latestActive || cancelled) return;
-        setActiveAnnouncement(latestActive);
+        if (cancelled) return;
+        if (!latestActive) {
+          setActiveAnnouncement(null);
+          return;
+        }
+        setActiveAnnouncement((prev) => {
+          if (resetIfNewId && prev?.id !== latestActive.id) {
+            setAnnouncementDismissed(false);
+          }
+          return latestActive;
+        });
         if ('Notification' in window && Notification.permission === 'granted') {
           const lastNotified = localStorage.getItem('keypop.lastNotifiedAnnId');
           if (lastNotified !== latestActive.id) {
@@ -159,11 +171,24 @@ export function App() {
       } catch {
         // ignore offline
       }
-    })();
+    };
+
+    void loadLatestAnnouncement(true);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void loadLatestAnnouncement(true);
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
-  }, []);
+  }, [currentUser?.id]);
 
   // Refresh currentUser from server on mount/login so role, department, and gradeLevel stay up-to-date
   useEffect(() => {

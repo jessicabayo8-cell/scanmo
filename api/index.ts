@@ -1564,8 +1564,9 @@ export default async function handler(
       return;
     }
 
-    // GET /api/announcements (public: returns active & all announcements)
+    // GET /api/announcements (public: returns active & all announcements, never cached)
     if (url === '/api/announcements' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       const meta = await readMeta();
       const list = Array.isArray(meta.announcements) ? meta.announcements : [];
       const sorted = [...list].sort((a, b) =>
