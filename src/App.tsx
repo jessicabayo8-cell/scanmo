@@ -10,6 +10,7 @@ import { EcrSyncModal } from './components/EcrSyncModal';
 import { FullScreenScanner } from './components/FullScreenScanner';
 import { HeaderNav } from './components/HeaderNav';
 import { HomeDashboard } from './components/HomeDashboard';
+import { InstallWalkthroughModal } from './components/InstallWalkthroughModal';
 import { LoginPage, PublicUser } from './components/LoginPage';
 import { MobileReportsView } from './components/MobileReportsView';
 import { MyAccount } from './components/MyAccount';
@@ -229,33 +230,40 @@ export function App() {
     [currentUser?.id],
   );
 
-  const [showUpgradeNotice, setShowUpgradeNotice] = useState(false);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
 
   useEffect(() => {
     if (!currentUser?.id) {
-      setShowUpgradeNotice(false);
+      setShowInstallGuide(false);
       return;
     }
     try {
-      const seen = localStorage.getItem(`keypop.upgradeNoticeSeen.v1.${currentUser.id}`);
+      const isStandalone =
+        typeof window !== 'undefined' &&
+        (window.matchMedia('(display-mode: standalone)').matches ||
+          Boolean((navigator as { standalone?: boolean }).standalone));
+      if (isStandalone) {
+        setShowInstallGuide(false);
+        return;
+      }
+      const seen = localStorage.getItem(`keypop.installGuideSeen.v1.${currentUser.id}`);
       if (seen !== '1') {
-        setShowUpgradeNotice(true);
+        setShowInstallGuide(true);
       }
     } catch {
       // ignore
     }
   }, [currentUser?.id]);
 
-  const dismissUpgradeNotice = (nextTab?: NavTab) => {
+  const dismissInstallGuide = () => {
     if (currentUser?.id) {
       try {
-        localStorage.setItem(`keypop.upgradeNoticeSeen.v1.${currentUser.id}`, '1');
+        localStorage.setItem(`keypop.installGuideSeen.v1.${currentUser.id}`, '1');
       } catch {
         // ignore
       }
     }
-    setShowUpgradeNotice(false);
-    if (nextTab) setActiveTab(nextTab);
+    setShowInstallGuide(false);
   };
 
   // Track online/offline status & auto-flush pending queue when connection returns
@@ -1482,73 +1490,9 @@ export function App() {
         />
       )}
 
-      {/* ── Polite One-Time Database Upgrade & Recovery Notice Modal ── */}
-      {showUpgradeNotice && (
-        <div
-          className="modal-backdrop no-print"
-          role="dialog"
-          aria-modal="true"
-          aria-label="System Upgrade Notice"
-          style={{ zIndex: 120 }}
-        >
-          <div className="modal-card" style={{ maxWidth: 500, padding: '1.35rem 1.4rem' }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.75rem', marginBottom: '0.75rem' }}>
-              <div>
-                <span className="badge badge-blue" style={{ marginBottom: '0.4rem' }}>
-                  System Update Notice
-                </span>
-                <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: '#0f172a' }}>
-                  Welcome to the Upgraded KeyPop!
-                </h2>
-              </div>
-              <button
-                type="button"
-                className="btn btn-outline btn-xs"
-                onClick={() => dismissUpgradeNotice()}
-                aria-label="Close notice"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <div style={{ fontSize: '0.9rem', color: '#334155', lineHeight: 1.6, display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              <p style={{ margin: 0 }}>
-                Dear Teacher, thank you for your patience and continued support! Our previous free database recently reached its monthly capacity limit, so we have upgraded KeyPop to a <strong>larger, faster cloud database</strong> with automatic local device storage.
-              </p>
-              <p style={{ margin: 0 }}>
-                Because of this migration, your previously uploaded student lists, answer keys, and saved scans are temporarily not visible on the new server. <strong>Please rest assured that your previous data was not deleted</strong> — it can still be recovered once the previous database&apos;s monthly quota resets.
-              </p>
-              <p style={{ margin: 0 }}>
-                In the meantime, if you need to check papers right away, please kindly <strong>re-upload your Student List</strong> (CSV / Excel / DOCX) and <strong>re-create your Exam &amp; Answer Key</strong>. You may also connect a device folder under <strong>My Account</strong> so your scanned sheets are always backed up locally.
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1.1rem' }}>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={() => dismissUpgradeNotice('quizzes')}
-              >
-                Create Answer Key
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => dismissUpgradeNotice('students')}
-              >
-                Re-upload Students
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => dismissUpgradeNotice()}
-              >
-                <CheckCircle2 size={15} />
-                <span>I Understand</span>
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* ── First-Time Mobile Phone Install Walkthrough Guide ── */}
+      {showInstallGuide && (
+        <InstallWalkthroughModal onDone={dismissInstallGuide} />
       )}
     </div>
   );
