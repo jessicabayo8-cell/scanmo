@@ -3,8 +3,8 @@ import {
   Award,
   Camera,
   CheckCircle2,
+  Download,
   FileSpreadsheet,
-  FileText,
   GraduationCap,
   HelpCircle,
   KeyRound,
@@ -31,6 +31,7 @@ interface HeaderNavProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   onOpenCameraScan: () => void;
+  onOpenDownloadsHub: () => void;
   questionCount: QuestionCount;
   keyReadyCount: number;
   studentsCount: number;
@@ -44,6 +45,7 @@ export function HeaderNav({
   activeTab,
   onSelectTab,
   onOpenCameraScan,
+  onOpenDownloadsHub,
   questionCount,
   keyReadyCount,
   studentsCount,
@@ -111,6 +113,15 @@ export function HeaderNav({
                   Key {keyReadyCount}/{questionCount}
                 </span>
               )}
+              <button
+                type="button"
+                className="web-logout-btn"
+                onClick={onOpenDownloadsHub}
+                title="All Downloads (Reports, CSV, Answer Sheets & Backups)"
+              >
+                <Download size={15} />
+                <span>Downloads</span>
+              </button>
               <button
                 type="button"
                 className="web-logout-btn"
@@ -417,11 +428,11 @@ export function HeaderNav({
                     className="kp-quick-btn"
                     onClick={() => {
                       setSettingsOpen(false);
-                      onSelectTab('sheets');
+                      onOpenDownloadsHub();
                     }}
                   >
-                    <FileText size={18} />
-                    <span>Blank Sheets</span>
+                    <Download size={18} />
+                    <span>Downloads</span>
                   </button>
                   <button
                     type="button"

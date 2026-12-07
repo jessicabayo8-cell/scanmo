@@ -54,6 +54,7 @@ interface QuizMenuProps {
   onClearResults: (quizId: string) => void;
   onDeleteQuiz: (quizId: string) => void;
   onLoadSampleRoster: () => void;
+  onOpenDownloadsHub?: (section?: string) => void;
 }
 
 function formatDate(iso: string): string {
@@ -94,6 +95,7 @@ export function QuizMenu({
   onClearResults,
   onDeleteQuiz,
   onLoadSampleRoster,
+  onOpenDownloadsHub,
 }: QuizMenuProps) {
   const [view, setView] = useState<QuizView>('menu');
   const [detailTab, setDetailTab] = useState<'details' | 'statistics'>('details');
@@ -793,11 +795,13 @@ export function QuizMenu({
                   <button
                     type="button"
                     className="btn btn-soft btn-sm"
-                    onClick={() => handleDownloadScoresDocx()}
-                    title="Download Student Scores A4 DOCX for this section"
+                    onClick={() =>
+                      onOpenDownloadsHub ? onOpenDownloadsHub(sectionFilter) : handleDownloadScoresDocx()
+                    }
+                    title="Open Downloads Center for this quiz"
                   >
                     <Download size={13} />
-                    <span>Scores A4 DOCX</span>
+                    <span>Downloads</span>
                   </button>
                   <button type="button" className="btn btn-soft btn-sm" onClick={() => setView('upload-scan')}>
                     <Layers size={13} />
@@ -1053,10 +1057,12 @@ export function QuizMenu({
         <button
           type="button"
           className="quiz-action-btn"
-          onClick={() => handleDownloadScoresDocx()}
+          onClick={() =>
+            onOpenDownloadsHub ? onOpenDownloadsHub(sectionFilter) : handleDownloadScoresDocx()
+          }
         >
           <div className="quiz-action-icon"><Download size={22} /></div>
-          <span>SCORES A4 DOCX</span>
+          <span>DOWNLOADS</span>
         </button>
 
         <button

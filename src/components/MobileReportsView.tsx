@@ -1,4 +1,4 @@
-import { Eye, Search, UserCheck } from 'lucide-react';
+import { Download, Eye, Search, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { SavedScanResult, StudentRecord } from '../types';
 import { AssignStudentModal } from './AssignStudentModal';
@@ -9,6 +9,7 @@ interface MobileReportsViewProps {
   students?: StudentRecord[];
   onOpenQuizResults: (testTitle: string) => void;
   onUpdateResult?: (updated: SavedScanResult) => void;
+  onOpenDownloadsHub?: () => void;
 }
 
 export function MobileReportsView({
@@ -16,6 +17,7 @@ export function MobileReportsView({
   students = [],
   onOpenQuizResults,
   onUpdateResult,
+  onOpenDownloadsHub,
 }: MobileReportsViewProps) {
   const [searchInput, setSearchInput] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -137,6 +139,41 @@ export function MobileReportsView({
           </button>
         )}
       </form>
+
+      {/* Unified Downloads Center Card */}
+      {onOpenDownloadsHub && (
+        <div
+          style={{
+            background: '#f0fdf4',
+            border: '1px solid #bbf7d0',
+            borderRadius: 12,
+            padding: '0.65rem 0.85rem',
+            marginBottom: '0.65rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.6rem',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <strong style={{ display: 'block', fontSize: '0.86rem', color: '#14532d' }}>
+              All Downloads in One Place
+            </strong>
+            <span style={{ display: 'block', fontSize: '0.75rem', color: '#166534' }}>
+              Scores DOCX, MPS/LMS, CSV, Answer Sheets &amp; Backups
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-xs"
+            style={{ flexShrink: 0 }}
+            onClick={onOpenDownloadsHub}
+          >
+            <Download size={13} />
+            <span>Downloads</span>
+          </button>
+        </div>
+      )}
 
       {/* Unassigned Papers Alert Banner */}
       {unassignedCount > 0 && (

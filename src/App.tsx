@@ -4,6 +4,7 @@ import { AboutPage } from './components/AboutPage';
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { ClassesView } from './components/ClassesView';
 import { DocxReportModal } from './components/DocxReportModal';
+import { DownloadsHubModal } from './components/DownloadsHubModal';
 import { EcrSyncModal } from './components/EcrSyncModal';
 import { FullScreenScanner } from './components/FullScreenScanner';
 import { HeaderNav } from './components/HeaderNav';
@@ -92,6 +93,10 @@ export function App() {
   const [lockSearch, setLockSearch] = useState('');
   const [ecrModalQuiz, setEcrModalQuiz] = useState<Quiz | null>(null);
   const [docxModalQuiz, setDocxModalQuiz] = useState<Quiz | null>(null);
+  const [docxModalSection, setDocxModalSection] = useState<string>('ALL');
+  const [downloadsHubOpen, setDownloadsHubOpen] = useState(false);
+  const [downloadsInitQuiz, setDownloadsInitQuiz] = useState<string | undefined>(undefined);
+  const [downloadsInitSection, setDownloadsInitSection] = useState<string>('ALL');
 
   // ── Offline-first network & pending sync state ────────────────────
   const [isOnline, setIsOnline] = useState<boolean>(
@@ -762,6 +767,11 @@ export function App() {
           }
           openNavCameraScanner();
         }}
+        onOpenDownloadsHub={() => {
+          setDownloadsInitQuiz(selectedQuiz?.name);
+          setDownloadsInitSection('ALL');
+          setDownloadsHubOpen(true);
+        }}
         questionCount={questionCount}
         keyReadyCount={keyReadyCount}
         studentsCount={students.length}
@@ -1017,6 +1027,11 @@ export function App() {
             onClearResults={handleClearResults}
             onDeleteQuiz={handleDeleteQuiz}
             onLoadSampleRoster={handleLoadSampleRoster}
+            onOpenDownloadsHub={(section) => {
+              setDownloadsInitQuiz(selectedQuiz.name);
+              setDownloadsInitSection(section || 'ALL');
+              setDownloadsHubOpen(true);
+            }}
           />
         )}
 
@@ -1030,6 +1045,11 @@ export function App() {
             answerKey={answerKey}
             onGoToStudents={() => setActiveTab('students')}
             onOpenCameraScan={openNavCameraScanner}
+            onOpenDownloadsHub={(section) => {
+              setDownloadsInitQuiz(undefined);
+              setDownloadsInitSection(section || 'ALL');
+              setDownloadsHubOpen(true);
+            }}
             onDeleteClass={(quizClass) => {
               const nextStudents = students.filter(
                 (s) => (s.quizClass || s.section || 'Unassigned') !== quizClass,
@@ -1112,6 +1132,11 @@ export function App() {
             results={results}
             students={students}
             onUpdateResult={(updated) => handleReplaceResult(updated.id, updated)}
+            onOpenDownloadsHub={() => {
+              setDownloadsInitQuiz(undefined);
+              setDownloadsInitSection('ALL');
+              setDownloadsHubOpen(true);
+            }}
             onOpenQuizResults={(testTitle) => {
               const found = visibleQuizzes.find((q) => q.name === testTitle);
               if (found) {
@@ -1216,10 +1241,42 @@ export function App() {
           questionCount={docxModalQuiz.questionCount}
           answerKey={docxModalQuiz.answerKey}
           results={results.filter((r) => r.testTitle === docxModalQuiz.name)}
-          initialSection="ALL"
+          initialSection={docxModalSection}
           teacherId={currentUser.id}
           onSaveQuizCurriculum={handleUpdateQuizMeta}
-          onClose={() => setDocxModalQuiz(null)}
+          onClose={() => {
+            setDocxModalQuiz(null);
+            setDocxModalSection('ALL');
+          }}
+        />
+      )}
+
+      {downloadsHubOpen && (
+        <DownloadsHubModal
+          userId={currentUser.id}
+          teacherName={currentUser.fullName}
+          schoolName={currentUser.schoolName}
+          department={currentUser.department}
+          gradeLevel={currentUser.gradeLevel}
+          quizzes={visibleQuizzes}
+          results={results}
+          students={students}
+          sheetMeta={sheetMeta}
+          answerKey={answerKey}
+          ecrSheetUrl={ecrSheetUrl}
+          ecrScriptUrl={ecrScriptUrl}
+          ecrSectionLinks={ecrSectionLinks}
+          initialQuizName={downloadsInitQuiz}
+          initialSection={downloadsInitSection}
+          onOpenMpsDocxModal={(quiz, section) => {
+            setDocxModalSection(section || 'ALL');
+            setDocxModalQuiz(quiz);
+          }}
+          onGoToAnswerSheets={() => {
+            setSelectedQuiz(null);
+            setActiveTab('sheets');
+          }}
+          onClose={() => setDownloadsHubOpen(false)}
         />
       )}
 
