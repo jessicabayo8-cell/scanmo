@@ -670,6 +670,29 @@ export function HeaderNav({
                     style={{ width: 20, height: 20, accentColor: '#15803d', cursor: 'pointer' }}
                   />
                 </div>
+
+                {onOpenInstallGuide && (
+                  <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.4rem' }}>
+                      App Installation
+                    </div>
+                    <button
+                      type="button"
+                      className="kp-settings-row"
+                      style={{ width: '100%' }}
+                      onClick={() => {
+                        setSettingsOpen(false);
+                        onOpenInstallGuide();
+                      }}
+                    >
+                      <div>
+                        <strong>Install App Guide (Phone Walkthrough)</strong>
+                        <span>View step-by-step Android &amp; iOS Home Screen tutorial</span>
+                      </div>
+                      <Smartphone size={20} style={{ color: '#15803d' }} />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

@@ -1583,13 +1583,8 @@ export function App() {
           />
         )}
 
-      {/* ── First-Time Mobile Phone Install Walkthrough Guide ── */}
-      {showInstallGuide && (
-        <InstallWalkthroughModal onDone={dismissInstallGuide} />
-      )}
-
-      {/* ── Required Backup & Local Scanned Sheet Save Modal ── */}
-      {!showInstallGuide && showBackupSafety && (
+      {/* ── Required Local Scanned Sheet Save Modal (shows first) ── */}
+      {showBackupSafety && (
         <BackupSafetyModal
           userId={currentUser.id}
           userEmail={currentUser.email}
@@ -1618,6 +1613,11 @@ export function App() {
             if (!backupSafetyRequired) setShowBackupSafety(false);
           }}
         />
+      )}
+
+      {/* ── First-Time Mobile Phone Install Walkthrough Guide (shows once AFTER Save Locally) ── */}
+      {!showBackupSafety && showInstallGuide && (
+        <InstallWalkthroughModal onDone={dismissInstallGuide} />
       )}
     </div>
   );
