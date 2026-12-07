@@ -3,6 +3,7 @@ import { CheckCircle2, Lock, RefreshCw, Unlock, WifiOff, X } from 'lucide-react'
 import { AboutPage } from './components/AboutPage';
 import { AdminAnnouncement, AnnouncementModal } from './components/AnnouncementModal';
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
+import { BackupSafetyModal } from './components/BackupSafetyModal';
 import { ClassesView } from './components/ClassesView';
 import { DocxReportModal } from './components/DocxReportModal';
 import { DownloadsHubModal } from './components/DownloadsHubModal';
@@ -231,6 +232,28 @@ export function App() {
   );
 
   const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [showBackupSafety, setShowBackupSafety] = useState(false);
+  const [backupSafetyRequired, setBackupSafetyRequired] = useState(false);
+
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setShowBackupSafety(false);
+      setBackupSafetyRequired(false);
+      return;
+    }
+    try {
+      const lastIso = localStorage.getItem(`keypop.backupSafetyDoneAt.v1.${currentUser.id}`);
+      const lastMs = lastIso ? Date.parse(lastIso) : NaN;
+      const stale =
+        !Number.isFinite(lastMs) || Date.now() - lastMs > 7 * 24 * 60 * 60 * 1000;
+      if (stale) {
+        setBackupSafetyRequired(true);
+        setShowBackupSafety(true);
+      }
+    } catch {
+      // ignore
+    }
+  }, [currentUser?.id]);
 
   useEffect(() => {
     if (!currentUser?.id) {
@@ -829,6 +852,10 @@ export function App() {
           setDownloadsHubOpen(true);
         }}
         onOpenInstallGuide={() => setShowInstallGuide(true)}
+        onOpenBackupSafety={() => {
+          setBackupSafetyRequired(false);
+          setShowBackupSafety(true);
+        }}
         questionCount={questionCount}
         keyReadyCount={keyReadyCount}
         studentsCount={students.length}
@@ -1497,6 +1524,37 @@ export function App() {
       {/* ── First-Time Mobile Phone Install Walkthrough Guide ── */}
       {showInstallGuide && (
         <InstallWalkthroughModal onDone={dismissInstallGuide} />
+      )}
+
+      {/* ── Required Backup & Local Scanned Sheet Save Modal ── */}
+      {!showInstallGuide && showBackupSafety && (
+        <BackupSafetyModal
+          userId={currentUser.id}
+          students={students}
+          results={results}
+          sheetMeta={sheetMeta}
+          answerKey={answerKey}
+          quizzes={visibleQuizzes}
+          ecrSheetUrl={ecrSheetUrl}
+          ecrScriptUrl={ecrScriptUrl}
+          ecrSectionLinks={ecrSectionLinks}
+          required={backupSafetyRequired}
+          onComplete={() => {
+            try {
+              localStorage.setItem(
+                `keypop.backupSafetyDoneAt.v1.${currentUser.id}`,
+                new Date().toISOString(),
+              );
+            } catch {
+              // ignore
+            }
+            setBackupSafetyRequired(false);
+            setShowBackupSafety(false);
+          }}
+          onClose={() => {
+            if (!backupSafetyRequired) setShowBackupSafety(false);
+          }}
+        />
       )}
     </div>
   );

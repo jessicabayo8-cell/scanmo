@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Settings,
   Share2,
+  ShieldCheck,
   Smartphone,
   TrendingUp,
   User,
@@ -37,6 +38,7 @@ interface HeaderNavProps {
   onOpenCameraScan: () => void;
   onOpenDownloadsHub: () => void;
   onOpenInstallGuide?: () => void;
+  onOpenBackupSafety?: () => void;
   questionCount: QuestionCount;
   keyReadyCount: number;
   studentsCount: number;
@@ -54,6 +56,7 @@ export function HeaderNav({
   onOpenCameraScan,
   onOpenDownloadsHub,
   onOpenInstallGuide,
+  onOpenBackupSafety,
   questionCount,
   keyReadyCount,
   studentsCount,
@@ -161,6 +164,17 @@ export function HeaderNav({
                 <Download size={15} />
                 <span>Downloads</span>
               </button>
+              {onOpenBackupSafety && (
+                <button
+                  type="button"
+                  className="web-logout-btn"
+                  onClick={onOpenBackupSafety}
+                  title="Back Up Files & Save Scanned Sheets Locally"
+                >
+                  <ShieldCheck size={15} />
+                  <span>Backup</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="web-logout-btn"
@@ -520,6 +534,23 @@ export function HeaderNav({
                 </div>
 
                 <div className="kp-settings-list" style={{ marginTop: '0.5rem' }}>
+                  {onOpenBackupSafety && (
+                    <button
+                      type="button"
+                      className="kp-settings-row"
+                      onClick={() => {
+                        setSettingsOpen(false);
+                        onOpenBackupSafety();
+                      }}
+                    >
+                      <div>
+                        <strong>Backup &amp; Save Scanned Sheets</strong>
+                        <span>Protect scanned paper photos &amp; download backup</span>
+                      </div>
+                      <ShieldCheck size={19} style={{ color: '#15803d' }} />
+                    </button>
+                  )}
+
                   {onOpenInstallGuide && (
                     <button
                       type="button"
