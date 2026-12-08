@@ -496,6 +496,7 @@ export function MyAccount({
   const [showLicensesList, setShowLicensesList] = useState(false);
   const [accountSearch, setAccountSearch] = useState('');
   const [announcements, setAnnouncements] = useState<AdminAnnouncement[]>([]);
+  const [eosyBackupReminderActive, setEosyBackupReminderActive] = useState(false);
   const [annTitle, setAnnTitle] = useState('');
   const [annBadge, setAnnBadge] = useState('Limited Promo');
   const [annBody, setAnnBody] = useState('');
@@ -563,8 +564,14 @@ export function MyAccount({
     try {
       const res = await fetch('/api/announcements');
       if (!res.ok) return;
-      const data = (await res.json()) as { announcements?: AdminAnnouncement[] };
+      const data = (await res.json()) as {
+        announcements?: AdminAnnouncement[];
+        eosyBackupReminderActive?: boolean;
+      };
       if (data.announcements) setAnnouncements(data.announcements);
+      if (data.eosyBackupReminderActive !== undefined) {
+        setEosyBackupReminderActive(Boolean(data.eosyBackupReminderActive));
+      }
     } catch {
       // Ignore
     }
@@ -694,6 +701,32 @@ export function MyAccount({
       if (res.ok && data.announcements) {
         setAnnouncements(data.announcements);
         setAnnMsg('All announcement pop-ups have been stopped.');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleToggleEosyBackupReminder = async () => {
+    try {
+      const next = !eosyBackupReminderActive;
+      const res = await fetch('/api/announcements', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          adminUserId: currentUser.id,
+          eosyBackupReminderActive: next,
+        }),
+      });
+      const data = (await res.json()) as { eosyBackupReminderActive?: boolean };
+      if (res.ok) {
+        const active = Boolean(data.eosyBackupReminderActive);
+        setEosyBackupReminderActive(active);
+        setAnnMsg(
+          active
+            ? 'End-of-Year Backup & Clean-Up Pop-Up is now ON for all teachers (re-prompts on Cancel until backed up).'
+            : 'End-of-Year Backup & Clean-Up Pop-Up manual override is now OFF (auto-runs Feb 15 – May 31).',
+        );
       }
     } catch {
       // ignore
@@ -1648,6 +1681,17 @@ export function MyAccount({
                 Global Announcement &amp; Promos (Admin Only)
               </span>
               <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={eosyBackupReminderActive ? 'btn btn-primary btn-sm' : 'btn btn-soft btn-sm'}
+                  onClick={() => void handleToggleEosyBackupReminder()}
+                  title="Force-show the End-of-School-Year Backup & Clean-Up pop-up on all teachers' screens (auto-runs Feb 15 – May 31)"
+                >
+                  <Download size={13} />
+                  <span>
+                    EOSY Backup Reminder: {eosyBackupReminderActive ? 'ON' : 'OFF'}
+                  </span>
+                </button>
                 {announcements.some((a) => a.active) && (
                   <button
                     type="button"

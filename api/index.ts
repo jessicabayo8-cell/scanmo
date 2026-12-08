@@ -100,6 +100,7 @@ interface MetaSchema {
   accounts: TeacherAccount[];
   licenses: LicenseCodeRecord[];
   announcements?: AdminAnnouncement[];
+  eosyBackupReminderActive?: boolean;
 }
 
 function slimWorkspaceForCloud(ws: UserWorkspaceData): UserWorkspaceData {
@@ -486,6 +487,7 @@ export default async function handler(
           accounts,
           licenses: Array.isArray(stored.licenses) ? stored.licenses : [],
           announcements: Array.isArray(stored.announcements) ? stored.announcements : [],
+          eosyBackupReminderActive: Boolean(stored.eosyBackupReminderActive),
         };
       }
       const migrated = await migrateLegacyIfNeeded();
@@ -1701,7 +1703,10 @@ export default async function handler(
       const sorted = [...list].sort((a, b) =>
         String(b.createdAt).localeCompare(String(a.createdAt)),
       );
-      sendJson(res, 200, { announcements: sorted });
+      sendJson(res, 200, {
+        announcements: sorted,
+        eosyBackupReminderActive: Boolean(meta.eosyBackupReminderActive),
+      });
       return;
     }
 
@@ -1742,12 +1747,13 @@ export default async function handler(
       return;
     }
 
-    // PATCH /api/announcements (admin only: toggle active, stopAll, or edit)
+    // PATCH /api/announcements (admin only: toggle active, stopAll, eosyBackupReminderActive, or edit)
     if (url === '/api/announcements' && req.method === 'PATCH') {
       const body = await readJsonBody<{
         adminUserId?: string;
         id?: string;
         stopAll?: boolean;
+        eosyBackupReminderActive?: boolean;
         active?: boolean;
         title?: string;
         badgeText?: string;
@@ -1760,6 +1766,15 @@ export default async function handler(
         return;
       }
       const list = Array.isArray(meta.announcements) ? meta.announcements : [];
+      if (body.eosyBackupReminderActive !== undefined) {
+        meta.eosyBackupReminderActive = Boolean(body.eosyBackupReminderActive);
+        await writeMeta(meta);
+        sendJson(res, 200, {
+          eosyBackupReminderActive: meta.eosyBackupReminderActive,
+          announcements: list,
+        });
+        return;
+      }
       if (body.stopAll) {
         const now = new Date().toISOString();
         meta.announcements = list.map((a) => ({ ...a, active: false, updatedAt: now }));

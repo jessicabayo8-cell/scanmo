@@ -8,6 +8,7 @@ import { ClassesView } from './components/ClassesView';
 import { DocxReportModal } from './components/DocxReportModal';
 import { DownloadsHubModal } from './components/DownloadsHubModal';
 import { EcrSyncModal } from './components/EcrSyncModal';
+import { EndOfYearBackupModal } from './components/EndOfYearBackupModal';
 import { FullScreenScanner } from './components/FullScreenScanner';
 import { HeaderNav } from './components/HeaderNav';
 import { HomeDashboard } from './components/HomeDashboard';
@@ -107,6 +108,10 @@ export function App() {
   const [downloadsInitSection, setDownloadsInitSection] = useState<string>('ALL');
   const [activeAnnouncement, setActiveAnnouncement] = useState<AdminAnnouncement | null>(null);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const [eosyForceActive, setEosyForceActive] = useState(false);
+  const [eosySnoozed, setEosySnoozed] = useState(false);
+  const [eosyBackupCompletedYear, setEosyBackupCompletedYear] = useState<string | null>(null);
+  const eosyRePromptTimerRef = useRef<number | null>(null);
   const [showNotifPrompt, setShowNotifPrompt] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) return false;
     if (Notification.permission !== 'default') return false;
@@ -157,9 +162,13 @@ export function App() {
           cache: 'no-store',
         });
         if (!res.ok || cancelled) return;
-        const data = (await res.json()) as { announcements?: AdminAnnouncement[] };
-        const latestActive = (data.announcements ?? []).find((a) => a.active);
+        const data = (await res.json()) as {
+          announcements?: AdminAnnouncement[];
+          eosyBackupReminderActive?: boolean;
+        };
         if (cancelled) return;
+        setEosyForceActive(Boolean(data.eosyBackupReminderActive));
+        const latestActive = (data.announcements ?? []).find((a) => a.active);
         if (!latestActive) {
           lastAnnVersionRef.current = null;
           setActiveAnnouncement(null);
@@ -1695,6 +1704,84 @@ export function App() {
           }}
         />
       )}
+
+      {/* ── End-of-School-Year Required Backup & Storage Clean-Up Modal ── */}
+      {(() => {
+        if (!currentUser || showBackupSafety) return null;
+        const nowDate = new Date();
+        const month = nowDate.getMonth() + 1;
+        const day = nowDate.getDate();
+        const currentYear = String(nowDate.getFullYear());
+        const isPreGraduationWindow =
+          (month === 2 && day >= 15) || (month >= 3 && month <= 5);
+        const hasDataForEosyBackup =
+          students.length > 0 || results.length > 0 || quizzes.length > 0;
+        let doneInStorage = false;
+        try {
+          doneInStorage = Boolean(
+            localStorage.getItem(`keypop.eosyBackupDone.${currentYear}.${currentUser.id}`),
+          );
+        } catch {
+          doneInStorage = false;
+        }
+        const isEosyDoneThisYear =
+          eosyBackupCompletedYear === currentYear || doneInStorage;
+        const shouldShowEosy =
+          hasDataForEosyBackup &&
+          !isEosyDoneThisYear &&
+          (isPreGraduationWindow || eosyForceActive) &&
+          !eosySnoozed;
+        if (!shouldShowEosy) return null;
+
+        const markEosyDone = () => {
+          try {
+            localStorage.setItem(
+              `keypop.eosyBackupDone.${currentYear}.${currentUser.id}`,
+              '1',
+            );
+          } catch {
+            // ignore
+          }
+          if (eosyRePromptTimerRef.current) {
+            window.clearTimeout(eosyRePromptTimerRef.current);
+            eosyRePromptTimerRef.current = null;
+          }
+          setEosyBackupCompletedYear(currentYear);
+          setEosySnoozed(false);
+        };
+
+        return (
+          <EndOfYearBackupModal
+            userId={currentUser.id}
+            userEmail={currentUser.email}
+            students={students}
+            results={results}
+            sheetMeta={sheetMeta}
+            answerKey={answerKey}
+            quizzes={quizzes}
+            ecrSheetUrl={ecrSheetUrl}
+            ecrScriptUrl={ecrScriptUrl}
+            ecrSectionLinks={ecrSectionLinks}
+            onCancelAndRePrompt={() => {
+              setEosySnoozed(true);
+              if (eosyRePromptTimerRef.current) {
+                window.clearTimeout(eosyRePromptTimerRef.current);
+              }
+              eosyRePromptTimerRef.current = window.setTimeout(() => {
+                setEosySnoozed(false);
+              }, 20_000);
+            }}
+            onFinishKeepData={markEosyDone}
+            onDeleteOldDataForNextSy={async () => {
+              setStudents([]);
+              setResults([]);
+              setQuizzes([]);
+              await pushSync({ students: [], results: [], quizzes: [] });
+              markEosyDone();
+            }}
+          />
+        );
+      })()}
 
       {/* ── First-Time Mobile Phone Install Walkthrough Guide (shows once AFTER Save Locally) ── */}
       {!showBackupSafety && showInstallGuide && (
