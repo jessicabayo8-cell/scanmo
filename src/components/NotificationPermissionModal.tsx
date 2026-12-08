@@ -12,24 +12,29 @@ export function NotificationPermissionModal({ onClose }: NotificationPermissionM
   const handleAllow = async () => {
     setBusy(true);
     try {
+      try {
+        localStorage.setItem('keypop.inAppAlertsAllowed', '1');
+      } catch {
+        // ignore
+      }
       if (typeof window !== 'undefined' && 'Notification' in window) {
-        const perm = await Notification.requestPermission();
-        if (perm === 'granted') {
-          setDoneMsg('Thank you! Live notifications are now enabled.');
-          try {
-            new Notification('KeyPop Notifications Enabled', {
-              body: 'You will now receive live updates and announcements from KeyPop Admin.',
-            });
-          } catch {
-            // ignore in restricted mobile webviews
+        try {
+          const perm = await Notification.requestPermission();
+          if (perm === 'granted') {
+            try {
+              new Notification('KeyPop Notifications Enabled', {
+                body: 'You will now receive live updates and announcements from KeyPop Admin.',
+              });
+            } catch {
+              // ignore in restricted mobile webviews
+            }
           }
-          window.setTimeout(onClose, 1100);
-          return;
+        } catch {
+          // ignore if WebView blocks native prompt; in-app live alerts still work
         }
       }
-      onClose();
-    } catch {
-      onClose();
+      setDoneMsg('Thank you! Live KeyPop notifications are now enabled.');
+      window.setTimeout(onClose, 1100);
     } finally {
       setBusy(false);
     }

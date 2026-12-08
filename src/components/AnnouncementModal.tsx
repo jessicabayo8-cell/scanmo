@@ -18,38 +18,54 @@ interface AnnouncementModalProps {
 }
 
 export function AnnouncementModal({ announcement, onClose }: AnnouncementModalProps) {
-  const [notifStatus, setNotifStatus] = useState<'default' | 'granted' | 'denied' | 'unsupported'>(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      return 'unsupported';
+  const [notifStatus, setNotifStatus] = useState<'default' | 'granted' | 'denied'>(() => {
+    try {
+      if (localStorage.getItem('keypop.inAppAlertsAllowed') === '1') {
+        return 'granted';
+      }
+    } catch {
+      // ignore
     }
-    return Notification.permission;
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'granted') return 'granted';
+    }
+    return 'default';
   });
   const [notifFeedback, setNotifFeedback] = useState<string | null>(null);
 
   const handleEnableNotifications = async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      setNotifStatus('unsupported');
-      setNotifFeedback('Browser notifications are not supported on this device.');
-      return;
-    }
+    // Always enable KeyPop live in-app pop-up alerts (works in Messenger, iPhone Safari, Android Chrome & PWA)
     try {
-      const perm = await Notification.requestPermission();
-      setNotifStatus(perm);
-      if (perm === 'granted') {
-        setNotifFeedback('Notifications enabled! You will be alerted for future admin announcements.');
-        try {
-          new Notification(announcement.title, {
-            body: announcement.body.slice(0, 140),
-          });
-        } catch {
-          // ignore if Notification constructor is restricted in mobile webview
-        }
-      } else if (perm === 'denied') {
-        setNotifFeedback('Notification permission was blocked in browser settings.');
-      }
+      localStorage.setItem('keypop.inAppAlertsAllowed', '1');
     } catch {
-      setNotifFeedback('Could not request notification permission.');
+      // ignore
     }
+
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          try {
+            new Notification(announcement.title, {
+              body: announcement.body.slice(0, 140),
+            });
+          } catch {
+            // ignore in restricted webviews
+          }
+        }
+      } catch {
+        // ignore if WebView blocks native prompt; in-app live alerts still work
+      }
+    }
+
+    setNotifStatus('granted');
+    const isMessenger =
+      typeof navigator !== 'undefined' && /FBAN|FBAV|Messenger/i.test(navigator.userAgent);
+    setNotifFeedback(
+      isMessenger
+        ? 'Notifications enabled! You will receive live KeyPop alerts here. For best experience, tap ⋮ / Share → Open in Chrome or Safari.'
+        : 'Notifications enabled! You will receive live pop-up alerts for future admin announcements.',
+    );
   };
 
   return (
