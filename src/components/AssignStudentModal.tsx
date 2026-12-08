@@ -37,7 +37,11 @@ export function AssignStudentModal({
             (s.quizClass || s.section || '').toLowerCase().includes(q),
         )
       : students;
-    return list.slice(0, 60);
+    return [...list]
+      .sort((a, b) =>
+        (a.fullName || '').localeCompare(b.fullName || '', undefined, { sensitivity: 'base' }),
+      )
+      .slice(0, 60);
   }, [students, query]);
 
   const assignToStudentRecord = (s: StudentRecord) => {

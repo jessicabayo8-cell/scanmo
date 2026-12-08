@@ -54,8 +54,17 @@ export function ResultsTable({
   }, [results]);
 
   const filteredResults = useMemo(() => {
-    if (classFilter === 'ALL') return results;
-    return results.filter((r) => (r.quizClass || r.section) === classFilter);
+    const base =
+      classFilter === 'ALL'
+        ? results
+        : results.filter((r) => (r.quizClass || r.section) === classFilter);
+    return [...base].sort((a, b) =>
+      (a.fullName || `${a.firstName} ${a.lastName}` || '').localeCompare(
+        b.fullName || `${b.firstName} ${b.lastName}` || '',
+        undefined,
+        { sensitivity: 'base' },
+      ),
+    );
   }, [results, classFilter]);
 
   return (

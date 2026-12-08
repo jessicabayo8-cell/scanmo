@@ -195,10 +195,19 @@ export function QuizMenu({
       : [...assignedClasses, sec];
     onUpdateQuiz(quiz.id, { assignedClasses: next.length > 0 ? next : undefined });
   };
-  const filteredResults =
+  const filteredResults = (
     sectionFilter === 'ALL'
       ? quizResults
-      : quizResults.filter((r) => (r.quizClass || r.section) === sectionFilter);
+      : quizResults.filter((r) => (r.quizClass || r.section) === sectionFilter)
+  )
+    .slice()
+    .sort((a, b) =>
+      (a.fullName || `${a.firstName} ${a.lastName}` || '').localeCompare(
+        b.fullName || `${b.firstName} ${b.lastName}` || '',
+        undefined,
+        { sensitivity: 'base' },
+      ),
+    );
   const keyReadyCount = Object.values(quiz.answerKey).filter(Boolean).length;
 
   // Desktop summary statistics

@@ -551,14 +551,20 @@ export function ClassesView({
                       </button>
                     </div>
                   ) : (() => {
-                    const filteredStudents = activeGroup.students.filter((s) => {
-                      if (!appliedStudentQuery) return true;
-                      return (
-                        s.fullName.toLowerCase().includes(appliedStudentQuery) ||
-                        s.scanmoId.toLowerCase().includes(appliedStudentQuery) ||
-                        (s.lrn || '').toLowerCase().includes(appliedStudentQuery)
+                    const filteredStudents = activeGroup.students
+                      .filter((s) => {
+                        if (!appliedStudentQuery) return true;
+                        return (
+                          s.fullName.toLowerCase().includes(appliedStudentQuery) ||
+                          s.scanmoId.toLowerCase().includes(appliedStudentQuery) ||
+                          (s.lrn || '').toLowerCase().includes(appliedStudentQuery)
+                        );
+                      })
+                      .sort((a, b) =>
+                        (a.fullName || '').localeCompare(b.fullName || '', undefined, {
+                          sensitivity: 'base',
+                        }),
                       );
-                    });
                     if (filteredStudents.length === 0) {
                       return (
                         <div className="empty-state" style={{ padding: '1.25rem 0.5rem' }}>
@@ -653,6 +659,13 @@ export function ClassesView({
                             (r.lrn || '').toLowerCase().includes(appliedStudentQuery)
                           );
                         })
+                        .sort((a, b) =>
+                          (a.fullName || `${a.firstName} ${a.lastName}` || '').localeCompare(
+                            b.fullName || `${b.firstName} ${b.lastName}` || '',
+                            undefined,
+                            { sensitivity: 'base' },
+                          ),
+                        )
                         .map((r) => (
                         <tr key={r.id}>
                           <td>

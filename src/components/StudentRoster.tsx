@@ -404,17 +404,21 @@ export function StudentRoster({
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return students.filter((s) => {
-      if (classFilter !== 'ALL' && s.quizClass !== classFilter) return false;
-      if (!q) return true;
-      return (
-        s.scanmoId.toLowerCase().includes(q) ||
-        s.lrn.toLowerCase().includes(q) ||
-        s.fullName.toLowerCase().includes(q) ||
-        s.quizClass.toLowerCase().includes(q) ||
-        s.gradeLevel.toLowerCase().includes(q)
+    return students
+      .filter((s) => {
+        if (classFilter !== 'ALL' && s.quizClass !== classFilter) return false;
+        if (!q) return true;
+        return (
+          s.scanmoId.toLowerCase().includes(q) ||
+          s.lrn.toLowerCase().includes(q) ||
+          s.fullName.toLowerCase().includes(q) ||
+          s.quizClass.toLowerCase().includes(q) ||
+          s.gradeLevel.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) =>
+        (a.fullName || '').localeCompare(b.fullName || '', undefined, { sensitivity: 'base' }),
       );
-    });
   }, [students, searchQuery, classFilter]);
 
   const mergeIncomingStudents = (incoming: StudentRecord[]) => {
