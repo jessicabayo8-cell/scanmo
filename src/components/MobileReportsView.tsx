@@ -1,4 +1,4 @@
-import { Download, Eye, Search, UserCheck } from 'lucide-react';
+import { Download, Eye, FileSpreadsheet, Search, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Quiz, SavedScanResult, StudentRecord } from '../types';
 import { AssignStudentModal } from './AssignStudentModal';
@@ -17,6 +17,7 @@ interface MobileReportsViewProps {
   onOpenQuizResults: (testTitle: string) => void;
   onUpdateResult?: (updated: SavedScanResult) => void;
   onOpenDownloadsHub?: () => void;
+  onSyncQuizToEcr?: (testTitle: string) => void;
 }
 
 export function MobileReportsView({
@@ -31,6 +32,7 @@ export function MobileReportsView({
   onOpenQuizResults,
   onUpdateResult,
   onOpenDownloadsHub,
+  onSyncQuizToEcr,
 }: MobileReportsViewProps) {
   const [searchInput, setSearchInput] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -291,20 +293,41 @@ export function MobileReportsView({
         ) : (
           <div className="kp-report-list">
             {examSummaryList.map((g) => (
-              <button
+              <div
                 key={g.title}
-                type="button"
-                className="kp-report-row kp-report-row-btn"
-                onClick={() => onOpenQuizResults(g.title)}
+                className="kp-report-row"
+                style={{ gap: '0.5rem', alignItems: 'center' }}
               >
-                <div style={{ textAlign: 'left' }}>
-                  <strong>{g.title}</strong>
-                  <span>{g.count} paper{g.count === 1 ? '' : 's'} scanned</span>
-                </div>
-                <div className="kp-report-avg">
-                  Avg {Math.round(g.totalPct / g.count)}%
-                </div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenQuizResults(g.title)}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    color: 'inherit',
+                  }}
+                >
+                  <strong style={{ display: 'block' }}>{g.title}</strong>
+                  <span>{g.count} paper{g.count === 1 ? '' : 's'} scanned · Avg {Math.round(g.totalPct / g.count)}%</span>
+                </button>
+                {onSyncQuizToEcr && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-xs"
+                    onClick={() => onSyncQuizToEcr(g.title)}
+                    title="Sync scores to Google Sheets eCR"
+                    style={{ flexShrink: 0 }}
+                  >
+                    <FileSpreadsheet size={13} />
+                    <span>Sync eCR</span>
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         )}

@@ -1309,6 +1309,10 @@ export function App() {
               setDownloadsInitSection('ALL');
               setDownloadsHubOpen(true);
             }}
+            onSyncQuizToEcr={(quizTitle) => {
+              const target = visibleQuizzes.find((q) => q.name === quizTitle);
+              if (target) setEcrModalQuiz(target);
+            }}
             onOpenQuizResults={(testTitle) => {
               const found = visibleQuizzes.find((q) => q.name === testTitle);
               if (found) {
@@ -1512,6 +1516,12 @@ export function App() {
           teacherId={currentUser.id}
           results={results.filter((r) => r.testTitle === ecrModalQuiz.name)}
           activeSectionFilter="ALL"
+          initialScriptUrl={ecrScriptUrl}
+          initialSectionLinks={ecrSectionLinks}
+          onEcrLinksUpdated={(next) => {
+            if (next.ecrScriptUrl !== undefined) setEcrScriptUrl(next.ecrScriptUrl);
+            if (next.ecrSectionLinks !== undefined) setEcrSectionLinks(next.ecrSectionLinks);
+          }}
           onClose={() => setEcrModalQuiz(null)}
         />
       )}

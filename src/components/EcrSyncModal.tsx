@@ -1,13 +1,45 @@
-import { CheckCircle2, Copy, FileSpreadsheet, HelpCircle, Loader2, Send, X } from 'lucide-react';
+import { CheckCircle2, Code2, Copy, Edit2, FileSpreadsheet, HelpCircle, Loader2, Send, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { EcrSectionLink, Quiz, SavedScanResult } from '../types';
 import { ECR_COLUMN_PRESETS, ECR_TERM_TABS, KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
+
+function copyTextReliable(text: string): boolean {
+  try {
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(text);
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 interface EcrSyncModalProps {
   quiz: Quiz;
   teacherId?: string;
   results: SavedScanResult[];
   activeSectionFilter: string;
+  initialScriptUrl?: string;
+  initialSectionLinks?: Record<string, EcrSectionLink>;
+  onEcrLinksUpdated?: (next: {
+    ecrScriptUrl?: string;
+    ecrSectionLinks?: Record<string, EcrSectionLink>;
+  }) => void;
   onClose: () => void;
 }
 
@@ -16,24 +48,29 @@ export function EcrSyncModal({
   teacherId = 'default',
   results,
   activeSectionFilter,
+  initialScriptUrl = '',
+  initialSectionLinks,
+  onEcrLinksUpdated,
   onClose,
 }: EcrSyncModalProps) {
   const storageKey = `keypop.ecrUrl.${teacherId}`;
   const sectionLinksStorageKey = `keypop.ecrSectionLinks.${teacherId}`;
 
   const [ecrSectionLinks, setEcrSectionLinks] = useState<Record<string, EcrSectionLink>>(() => {
+    let stored: Record<string, EcrSectionLink> = {};
     try {
       const raw = localStorage.getItem(sectionLinksStorageKey);
-      return raw ? (JSON.parse(raw) as Record<string, EcrSectionLink>) : {};
+      stored = raw ? (JSON.parse(raw) as Record<string, EcrSectionLink>) : {};
     } catch {
-      return {};
+      stored = {};
     }
+    return { ...stored, ...(initialSectionLinks ?? {}) };
   });
   const [defaultScriptUrl, setDefaultScriptUrl] = useState<string>(() => {
     try {
-      return localStorage.getItem(storageKey) ?? '';
+      return initialScriptUrl?.trim() || (localStorage.getItem(storageKey) ?? '');
     } catch {
-      return '';
+      return initialScriptUrl?.trim() || '';
     }
   });
 
@@ -94,6 +131,7 @@ export function EcrSyncModal({
     setSelectedSection(sec);
     setError(null);
     setSyncResult(null);
+    setShowUrlEditor(false);
     if (sec === 'ALL') {
       setScriptUrl(defaultScriptUrl);
     } else {
@@ -106,8 +144,28 @@ export function EcrSyncModal({
   const [presetCol, setPresetCol] = useState<string>('AC');
   const [customCol, setCustomCol] = useState<string>('');
   const [updateHps, setUpdateHps] = useState<boolean>(true);
-  const [showGuide, setShowGuide] = useState<boolean>(() => !scriptUrl.trim());
+  const [showGuide, setShowGuide] = useState<boolean>(false);
+  const [showScriptCode, setShowScriptCode] = useState<boolean>(false);
+  const [showUrlEditor, setShowUrlEditor] = useState<boolean>(false);
   const [copiedScript, setCopiedScript] = useState(false);
+
+  const isCurrentScopeLinked = useMemo(() => {
+    if (selectedSection === 'ALL') {
+      const hasAnySecLink = Object.values(ecrSectionLinks).some((l) =>
+        (l.scriptUrl || '').trim().startsWith('https://script.google.com/'),
+      );
+      return hasAnySecLink || defaultScriptUrl.trim().startsWith('https://script.google.com/');
+    }
+    return scriptUrl.trim().startsWith('https://script.google.com/');
+  }, [selectedSection, ecrSectionLinks, defaultScriptUrl, scriptUrl]);
+
+  const linkedSectionsCount = useMemo(
+    () =>
+      Object.values(ecrSectionLinks).filter((l) =>
+        (l.scriptUrl || '').trim().startsWith('https://script.google.com/'),
+      ).length,
+    [ecrSectionLinks],
+  );
 
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,9 +179,7 @@ export function EcrSyncModal({
   const targetColumn = (customCol.trim() || presetCol).toUpperCase();
 
   const handleCopyScript = () => {
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(KEYPOP_ECR_APPS_SCRIPT);
-    }
+    copyTextReliable(KEYPOP_ECR_APPS_SCRIPT);
     setCopiedScript(true);
     window.setTimeout(() => setCopiedScript(false), 2600);
   };
@@ -136,9 +192,7 @@ export function EcrSyncModal({
       kind === 'col'
         ? sorted.map((r) => String(r.score)).join('\n')
         : sorted.map((r) => `${r.lrn || ''}\t${r.fullName}\t${r.score}`).join('\n');
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(text);
-    }
+    copyTextReliable(text);
     setCopiedScores(kind);
     window.setTimeout(() => setCopiedScores(null), 3500);
   };
@@ -149,6 +203,7 @@ export function EcrSyncModal({
     if (selectedSection === 'ALL') {
       setDefaultScriptUrl(clean);
       try { localStorage.setItem(storageKey, clean); } catch {}
+      onEcrLinksUpdated?.({ ecrScriptUrl: clean });
       if (teacherId && teacherId !== 'default') {
         void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
           method: 'PUT',
@@ -172,6 +227,7 @@ export function EcrSyncModal({
     } catch {
       // ignore
     }
+    onEcrLinksUpdated?.({ ecrSectionLinks: nextMap });
     if (teacherId && teacherId !== 'default') {
       void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
         method: 'PUT',
@@ -201,7 +257,7 @@ export function EcrSyncModal({
         bySec.set(sec, arr);
       }
       for (const [sec, list] of bySec.entries()) {
-        const u = (ecrSectionLinks[sec]?.scriptUrl || scriptUrl).trim();
+        const u = (ecrSectionLinks[sec]?.scriptUrl || defaultScriptUrl || scriptUrl).trim();
         if (u.startsWith('https://script.google.com/')) {
           targets.push({ label: sec, url: u, list });
         }
@@ -397,6 +453,7 @@ export function EcrSyncModal({
                       } catch {
                         // ignore
                       }
+                      onEcrLinksUpdated?.({ ecrSectionLinks: cleaned });
                       if (teacherId && teacherId !== 'default') {
                         void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
                           method: 'PUT',
@@ -523,17 +580,30 @@ export function EcrSyncModal({
           </div>
         ) : (
           <>
-        <button
-          type="button"
-          className="btn btn-soft btn-sm"
-          style={{ marginBottom: '0.85rem' }}
-          onClick={() => setShowGuide((v) => !v)}
-        >
-          <HelpCircle size={14} />
-          <span>{showGuide ? 'Hide 1-Time Setup Guide' : 'Show 1-Time Google Sheet Setup'}</span>
-        </button>
+        <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.85rem', alignItems: 'center' }}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleCopyScript}>
+            <Copy size={14} />
+            <span>{copiedScript ? 'Apps Script Copied!' : 'Copy Google Apps Script Code'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={() => setShowScriptCode((v) => !v)}
+          >
+            <Code2 size={14} />
+            <span>{showScriptCode ? 'Hide Code' : 'View Script Code'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={() => setShowGuide((v) => !v)}
+          >
+            <HelpCircle size={14} />
+            <span>{showGuide ? 'Hide Setup Guide' : '1-Time Setup Guide'}</span>
+          </button>
+        </div>
 
-        {showGuide && (
+        {(showGuide || !isCurrentScopeLinked) && (
           <div
             style={{
               background: '#f0fdf4',
@@ -546,34 +616,92 @@ export function EcrSyncModal({
             }}
           >
             <strong>1-Time Setup (30 seconds per eCR file):</strong>
-            <ol style={{ margin: '0.4rem 0 0.65rem', paddingLeft: '1.15rem', lineHeight: 1.55 }}>
+            <ol style={{ margin: '0.4rem 0 0', paddingLeft: '1.15rem', lineHeight: 1.55 }}>
               <li>Open your eCR in <strong>Google Sheets</strong>.</li>
               <li>Click <strong>Extensions &rarr; Apps Script</strong>.</li>
-              <li>Delete existing code, paste the script below, and click <strong>Save</strong>.</li>
+              <li>Delete existing code, click <strong>Copy Google Apps Script Code</strong> above, paste it, and click <strong>Save</strong>.</li>
               <li>
                 Click <strong>Deploy &rarr; New deployment &rarr; Web app</strong> (Execute as:{' '}
-                <em>Me</em>, Who has access: <em>Anyone</em>), then copy &amp; paste the Web App URL below.
+                <em>Me</em>, Who has access: <em>Anyone</em>), then paste the Web App URL below.
               </li>
             </ol>
-            <button type="button" className="btn btn-primary btn-sm" onClick={handleCopyScript}>
-              <Copy size={13} />
-              <span>{copiedScript ? 'Apps Script Copied!' : 'Copy Google Apps Script'}</span>
-            </button>
+          </div>
+        )}
+
+        {showScriptCode && (
+          <div style={{ marginBottom: '0.95rem' }}>
+            <textarea
+              readOnly
+              rows={8}
+              className="input mono-num"
+              value={KEYPOP_ECR_APPS_SCRIPT}
+              onFocus={(e) => e.currentTarget.select()}
+              style={{ fontSize: '0.74rem', lineHeight: 1.4, background: '#0f172a', color: '#e2e8f0' }}
+            />
           </div>
         )}
 
         <form onSubmit={handleSync}>
-          <div className="field">
-            <label htmlFor="ecr-url">eCR Google Apps Script Web App URL *</label>
-            <input
-              id="ecr-url"
-              className="input"
-              type="url"
-              placeholder="https://script.google.com/macros/s/.../exec"
-              value={scriptUrl}
-              onChange={(e) => setScriptUrl(e.target.value)}
-            />
-          </div>
+          {isCurrentScopeLinked && !showUrlEditor ? (
+            <div
+              style={{
+                background: '#f0fdf4',
+                border: '1px solid #86efac',
+                borderRadius: 12,
+                padding: '0.75rem 0.9rem',
+                marginBottom: '0.85rem',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.6rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#14532d', fontSize: '0.85rem', fontWeight: 700 }}>
+                <CheckCircle2 size={17} style={{ color: '#15803d', flexShrink: 0 }} />
+                <span>
+                  {selectedSection === 'ALL'
+                    ? linkedSectionsCount > 0
+                      ? `Apps Script Linked (${linkedSectionsCount} section${linkedSectionsCount === 1 ? '' : 's'} ready to auto-route)`
+                      : 'Default Google Apps Script Linked ✓'
+                    : `${selectedSection} — Google Apps Script Linked ✓`}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => setShowUrlEditor(true)}
+              >
+                <Edit2 size={12} />
+                <span>Change URL</span>
+              </button>
+            </div>
+          ) : (
+            <div className="field">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                <label htmlFor="ecr-url" style={{ margin: 0 }}>
+                  eCR Google Apps Script Web App URL *
+                </label>
+                {isCurrentScopeLinked && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => setShowUrlEditor(false)}
+                  >
+                    Done Editing
+                  </button>
+                )}
+              </div>
+              <input
+                id="ecr-url"
+                className="input"
+                type="url"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                value={scriptUrl}
+                onChange={(e) => setScriptUrl(e.target.value)}
+              />
+            </div>
+          )}
 
           <div className="field">
             <label htmlFor="ecr-preset">Target Assessment Column</label>

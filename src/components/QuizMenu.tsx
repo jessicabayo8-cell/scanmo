@@ -1140,7 +1140,7 @@ export function QuizMenu({
         <EcrSyncModal
           quiz={quiz}
           teacherId={teacherId}
-          results={filteredResults}
+          results={quizResults}
           activeSectionFilter={sectionFilter}
           onClose={() => setEcrModalOpen(false)}
         />

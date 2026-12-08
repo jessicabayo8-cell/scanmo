@@ -34,6 +34,7 @@ import {
   LicenseDuration,
 } from '../config/accounts';
 import { AdminAnnouncement } from './AnnouncementModal';
+import { KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
 import { PublicUser } from './LoginPage';
 import { getUserReferralCode, getUserReferralLink } from '../utils/referral';
 import {
@@ -201,6 +202,8 @@ export function MyAccount({
     }
   });
   const [ecrSavedToast, setEcrSavedToast] = useState(false);
+  const [copiedAppsScript, setCopiedAppsScript] = useState(false);
+  const [showAppsScriptCode, setShowAppsScriptCode] = useState(false);
 
   // Device Local Storage & 1-click Backup/Restore state
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1259,9 +1262,59 @@ export function MyAccount({
               <span className="badge badge-amber">Not Linked</span>
             )}
           </h2>
-          <p style={{ margin: '0 0 0.85rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+          <p style={{ margin: '0 0 0.75rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
             Choose a <strong>Section</strong> below and paste its <strong>Apps Script Web App URL</strong> (or paste all sections at once below). When you sync scores, KeyPop automatically routes each student&apos;s score to their section&apos;s Web App URL.
           </p>
+
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.85rem' }}>
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              onClick={() => {
+                try {
+                  if (navigator.clipboard?.writeText) {
+                    void navigator.clipboard.writeText(KEYPOP_ECR_APPS_SCRIPT);
+                  }
+                  const ta = document.createElement('textarea');
+                  ta.value = KEYPOP_ECR_APPS_SCRIPT;
+                  ta.setAttribute('readonly', '');
+                  ta.style.position = 'fixed';
+                  ta.style.opacity = '0';
+                  document.body.appendChild(ta);
+                  ta.select();
+                  document.execCommand('copy');
+                  document.body.removeChild(ta);
+                } catch {
+                  // ignore
+                }
+                setCopiedAppsScript(true);
+                window.setTimeout(() => setCopiedAppsScript(false), 2600);
+              }}
+            >
+              <Copy size={14} />
+              <span>{copiedAppsScript ? 'Apps Script Copied!' : 'Copy Google Apps Script Code'}</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setShowAppsScriptCode((v) => !v)}
+            >
+              <span>{showAppsScriptCode ? 'Hide Script Code' : 'View Script Code'}</span>
+            </button>
+          </div>
+
+          {showAppsScriptCode && (
+            <div style={{ marginBottom: '0.9rem' }}>
+              <textarea
+                readOnly
+                rows={7}
+                className="input mono-num"
+                value={KEYPOP_ECR_APPS_SCRIPT}
+                onFocus={(e) => e.currentTarget.select()}
+                style={{ fontSize: '0.74rem', lineHeight: 1.4, background: '#0f172a', color: '#e2e8f0' }}
+              />
+            </div>
+          )}
 
           <form onSubmit={handleSaveEcrLinks}>
             <div className="field">
