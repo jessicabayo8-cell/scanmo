@@ -1,4 +1,4 @@
-import { buildLeastMasteredInterventionRows, SectionMpsLmsReport } from './mpsLmsReport';
+import { SectionMpsLmsReport } from './mpsLmsReport';
 
 export interface DocxImageAsset {
   dataUrl: string;
@@ -565,9 +565,9 @@ export function buildMpsLmsDocxBlob(params: {
     bodyParts.push(wParagraph('', { spaceAfter: 120 }));
     bodyParts.push(wSignatureBlock(sigOpts));
 
-    // LEAST MASTERED COMPETENCIES PAGE (Intervention Plan)
+    // LEAST MASTERED SKILLS (LMS) PAGE — Clear Item-Level Table (No Learning Competency)
     bodyParts.push(wPageBreak());
-    bodyParts.push(wBanner('LEAST MASTERED COMPETENCIES', 'Intervention Plan'));
+    bodyParts.push(wBanner('LEAST MASTERED SKILLS (LMS)', 'Items Below 75% Mastery & Intervention Plan'));
     bodyParts.push(wParagraph('', { spaceAfter: 80 }));
     bodyParts.push(
       wMetaGrid([
@@ -578,48 +578,66 @@ export function buildMpsLmsDocxBlob(params: {
     );
     bodyParts.push(wParagraph('', { spaceAfter: 100 }));
 
-    const lmsPlanRows = buildLeastMasteredInterventionRows(sec.items, 75).map((row) => {
-      const qSampleText =
-        row.questionSamples.length > 0
-          ? row.questionSamples
-              .slice(0, 2)
-              .map(
-                (qs) =>
-                  `Q#${qs.question}: "${qs.text.length > 130 ? `${qs.text.slice(0, 127)}...` : qs.text}"`,
-              )
-              .join('\n')
-          : '';
-      const compWithQuestion = qSampleText
-        ? `${row.learningCompetency}\n${qSampleText}`
-        : row.learningCompetency;
-      return [
-        compWithQuestion,
-        `${row.percentCorrect.toFixed(1)}%`,
-        row.possibleReason,
-        row.intervention,
-        row.date,
-        row.remarks,
-      ];
-    });
+    const lmsItems = sec.items
+      .filter((it) => it.totalCount > 0 && it.masteryPercent < 75)
+      .sort((a, b) => a.masteryPercent - b.masteryPercent);
+
+    const lmsPlanRows =
+      lmsItems.length > 0
+        ? lmsItems.map((it) => {
+            const pct = it.masteryPercent;
+            const status =
+              pct < 50 ? 'Least Mastered (<50%)' : 'Nearly Mastered (50–74.9%)';
+            const intervention =
+              pct < 35
+                ? `Reteach Item #${it.question} concept with step-by-step guided examples and re-assess (target >=75%).`
+                : pct < 55
+                  ? `Conduct small-group remediation and practice drills on Item #${it.question} (target >=75%).`
+                  : `Review Item #${it.question} misconceptions with follow-up seatwork (target >=75%).`;
+            const remarks =
+              pct < 35
+                ? 'Needs Reteach'
+                : pct < 55
+                  ? 'Needs Remediation'
+                  : 'For Follow-up';
+            return [
+              `Item #${it.question} (Key: ${it.correctOption || '—'})`,
+              `${it.correctCount} / ${it.totalCount}`,
+              `${pct.toFixed(1)}%`,
+              status,
+              intervention,
+              remarks,
+            ];
+          })
+        : [
+            [
+              'All Items',
+              `${sec.studentCount} / ${sec.studentCount}`,
+              '75.0%+',
+              'Mastered',
+              'All items reached the 75% mastery threshold. Proceed to enrichment activities.',
+              'Mastered',
+            ],
+          ];
 
     bodyParts.push(
       wTable(
         [
-          'Learning Competency',
+          'Item # (LMS)',
+          'Correct / Total',
           '% Correct',
-          'Possible Reason',
-          'Intervention or Remediation',
-          'Date',
+          'Mastery Status',
+          'Suggested Intervention / Remediation',
           'Remarks',
         ],
         lmsPlanRows,
-        [2200, 900, 2000, 2446, 1050, 1150],
-        { centerCols: [1, 4, 5], fontSizeHalfPt: 22 },
+        [1350, 1050, 950, 1750, 3296, 1350],
+        { centerCols: [0, 1, 2, 5], fontSizeHalfPt: 21 },
       ),
     );
     bodyParts.push(wParagraph('', { spaceAfter: 80 }));
     bodyParts.push(
-      wParagraph('LEGEND: HOW TO READ THE LEAST MASTERED COMPETENCIES (LMS)', {
+      wParagraph('LEGEND: HOW TO IDENTIFY LEAST MASTERED SKILLS (LMS)', {
         bold: true,
         sizeHalfPt: 22,
         spaceAfter: 40,
@@ -629,9 +647,9 @@ export function buildMpsLmsDocxBlob(params: {
       wTable(
         ['Indicator', 'Meaning & Action'],
         [
-          ['% Correct (<75%)', 'Competencies below the 75% DepEd mastery threshold, ranked from lowest to highest.'],
-          ['Intervention', 'SMART action (Specific, Measurable >=75% target, Achievable, Relevant, Time-bound).'],
-          ['Remarks', 'Needs more time (Reteach <35%) | Needs remediation (35–54.9%) | For follow-up (55–74.9%).'],
+          ['Item # (LMS)', 'Any test item where fewer than 75% of students answered correctly, ranked from lowest % correct to highest.'],
+          ['Mastery Status', 'Least Mastered (<50% correct) | Nearly Mastered (50–74.9% correct) | Mastered (75%+ correct).'],
+          ['Remarks', 'Needs Reteach (<35%) | Needs Remediation (35–54.9%) | For Follow-up (55–74.9%).'],
         ],
         [2200, 7546],
         { fontSizeHalfPt: 20 },

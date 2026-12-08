@@ -1,33 +1,19 @@
 import {
-  BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Download,
   FileText,
-  FileUp,
   Image as ImageIcon,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AnswerKey,
-  CurriculumLawBank,
-  MappedItemCompetency,
   QuestionCount,
   Quiz,
   SavedScanResult,
 } from '../types';
-import {
-  extractCompetenciesFromLawText,
-  extractQuestionsFromExamText,
-  extractTextFromDocument,
-  matchQuestionsToCompetencies,
-} from '../utils/documentParser';
 import { buildMpsLmsDocxBlob, DocxImageAsset } from '../utils/docxExport';
-import { buildAllSectionsMpsLms, buildLeastMasteredInterventionRows } from '../utils/mpsLmsReport';
+import { buildAllSectionsMpsLms } from '../utils/mpsLmsReport';
 
 interface DocxReportModalProps {
   quiz?: Quiz;
@@ -112,7 +98,6 @@ export function DocxReportModal({
   onClose,
 }: DocxReportModalProps) {
   const headerKey = `keypop.docxHeaderFooter.${teacherId}`;
-  const bankKey = `keypop.curriculumBanks.${teacherId}`;
 
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)').matches : false,
@@ -146,15 +131,6 @@ export function DocxReportModal({
     }
   })();
 
-  const [curriculumBanks, setCurriculumBanks] = useState<CurriculumLawBank[]>(() => {
-    try {
-      const raw = localStorage.getItem(bankKey);
-      return raw ? (JSON.parse(raw) as CurriculumLawBank[]) : [];
-    } catch {
-      return [];
-    }
-  });
-
   const [selectedSection, setSelectedSection] = useState<string>(initialSection);
   const [learningArea, setLearningArea] = useState<string>(
     subject?.trim() || quiz?.department?.trim() || defaultDepartment?.trim() || '',
@@ -180,13 +156,6 @@ export function DocxReportModal({
   const [principalPosition, setPrincipalPosition] = useState<string>(
     savedCfg.principalPosition ?? 'Principal I',
   );
-  const [itemCompetencies, setItemCompetencies] = useState<Record<number, MappedItemCompetency>>(
-    () => quiz?.itemCompetencies ?? {},
-  );
-  const [lawFileName, setLawFileName] = useState<string>(quiz?.lawFileName || '');
-  const [assessmentFileName, setAssessmentFileName] = useState<string>(
-    quiz?.assessmentFileName || '',
-  );
 
   const [headerLine1, setHeaderLine1] = useState<string>(
     savedCfg.headerLine1 ?? 'Department of Education',
@@ -202,16 +171,8 @@ export function DocxReportModal({
     savedCfg.footerImage ?? null,
   );
 
-  const [lawBusy, setLawBusy] = useState(false);
-  const [examBusy, setExamBusy] = useState(false);
-  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [showMappingEditor, setShowMappingEditor] = useState(false);
-
   const hdrInputRef = useRef<HTMLInputElement | null>(null);
   const ftrInputRef = useRef<HTMLInputElement | null>(null);
-  const lawInputRef = useRef<HTMLInputElement | null>(null);
-  const examInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!teacherId || teacherId === 'default') return;
@@ -220,14 +181,6 @@ export function DocxReportModal({
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
-        if (Array.isArray(data.curriculumBanks)) {
-          setCurriculumBanks(data.curriculumBanks);
-          try {
-            localStorage.setItem(bankKey, JSON.stringify(data.curriculumBanks));
-          } catch {
-            // ignore
-          }
-        }
         if (data.docxHeaderFooter) {
           const cfg = data.docxHeaderFooter;
           if (cfg.headerLine1 !== undefined) setHeaderLine1(cfg.headerLine1);
@@ -236,19 +189,14 @@ export function DocxReportModal({
           if (cfg.teacherPosition !== undefined) setTeacherPosition(cfg.teacherPosition);
           if (cfg.principalName !== undefined) setPrincipalName(cfg.principalName);
           if (cfg.principalPosition !== undefined) setPrincipalPosition(cfg.principalPosition);
-          if (cfg.headerImage !== undefined) setHeaderImage(cfg.headerImage);
-          if (cfg.footerImage !== undefined) setFooterImage(cfg.footerImage);
         }
         if (quiz?.id && Array.isArray(data.quizzes)) {
           const remoteQuiz = (data.quizzes as Quiz[]).find((q) => q.id === quiz.id);
           if (remoteQuiz) {
-            if (remoteQuiz.itemCompetencies) setItemCompetencies(remoteQuiz.itemCompetencies);
             if (remoteQuiz.term) setTerm(normalizeTermOption(remoteQuiz.term));
             if (remoteQuiz.schoolYear) setSchoolYear(remoteQuiz.schoolYear);
             if (remoteQuiz.schoolName) setSchoolName(remoteQuiz.schoolName);
             if (remoteQuiz.subjectTeacher) setSubjectTeacher(remoteQuiz.subjectTeacher);
-            if (remoteQuiz.lawFileName) setLawFileName(remoteQuiz.lawFileName);
-            if (remoteQuiz.assessmentFileName) setAssessmentFileName(remoteQuiz.assessmentFileName);
           }
         }
       })
@@ -256,7 +204,7 @@ export function DocxReportModal({
     return () => {
       cancelled = true;
     };
-  }, [teacherId, bankKey, quiz?.id]);
+  }, [teacherId, quiz?.id]);
 
   const { overall, sections } = useMemo(
     () =>
@@ -264,10 +212,10 @@ export function DocxReportModal({
         results,
         questionCount,
         answerKey,
-        itemCompetencies,
+        undefined,
         learningArea.trim() || subject || quiz?.department || defaultDepartment,
       ),
-    [results, questionCount, answerKey, itemCompetencies, learningArea, subject, quiz?.department, defaultDepartment],
+    [results, questionCount, answerKey, learningArea, subject, quiz?.department, defaultDepartment],
   );
 
   const exportSections =
@@ -280,20 +228,12 @@ export function DocxReportModal({
       ? overall
       : sections.find((s) => s.sectionName === selectedSection) ?? overall;
 
-  const lmsPreviewRows = useMemo(
-    () => buildLeastMasteredInterventionRows(activePreview.items, 75),
+  const lmsItemsPreview = useMemo(
+    () =>
+      activePreview.items
+        .filter((it) => it.totalCount > 0 && it.masteryPercent < 75)
+        .sort((a, b) => a.masteryPercent - b.masteryPercent),
     [activePreview.items],
-  );
-
-  const activeTermCompetencies = useMemo(() => {
-    const matching = curriculumBanks.filter((b) => b.term === term);
-    const source = matching.length > 0 ? matching : curriculumBanks;
-    return source.flatMap((b) => b.competencies);
-  }, [curriculumBanks, term]);
-
-  const mappedCount = useMemo(
-    () => Object.values(itemCompetencies).filter((m) => Boolean(m?.competency?.trim())).length,
-    [itemCompetencies],
   );
 
   const persistQuizMeta = (patch: Partial<Quiz>) => {
@@ -302,27 +242,12 @@ export function DocxReportModal({
     }
   };
 
-  const persistBanks = (nextBanks: CurriculumLawBank[]) => {
-    setCurriculumBanks(nextBanks);
-    try {
-      localStorage.setItem(bankKey, JSON.stringify(nextBanks));
-    } catch {
-      // ignore storage quota
-    }
-    if (teacherId && teacherId !== 'default') {
-      void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ curriculumBanks: nextBanks }),
-      }).catch(() => {});
-    }
-  };
-
   const persistConfig = (
     nextHdrImg: DocxImageAsset | null,
     nextFtrImg: DocxImageAsset | null,
   ) => {
-    const payload = {
+    // Save full config (including header/footer images) ONLY locally on this phone/device
+    const localPayload = {
       headerLine1: headerLine1.trim(),
       headerLine2: headerLine2.trim(),
       footerText: footerText.trim(),
@@ -333,15 +258,24 @@ export function DocxReportModal({
       footerImage: nextFtrImg,
     };
     try {
-      localStorage.setItem(headerKey, JSON.stringify(payload));
+      localStorage.setItem(headerKey, JSON.stringify(localPayload));
     } catch {
       // ignore storage quota
     }
+    // Sync ONLY lightweight text fields to cloud database (never images)
     if (teacherId && teacherId !== 'default') {
+      const cloudTextPayload = {
+        headerLine1: headerLine1.trim(),
+        headerLine2: headerLine2.trim(),
+        footerText: footerText.trim(),
+        teacherPosition: teacherPosition.trim(),
+        principalName: principalName.trim(),
+        principalPosition: principalPosition.trim(),
+      };
       void fetch(`/api/sync?userId=${encodeURIComponent(teacherId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docxHeaderFooter: payload }),
+        body: JSON.stringify({ docxHeaderFooter: cloudTextPayload }),
       }).catch(() => {});
     }
   };
@@ -365,124 +299,6 @@ export function DocxReportModal({
     } catch {
       // ignore invalid file
     }
-  };
-
-  const extractWithTimeout = (file: File) =>
-    Promise.race([
-      extractTextFromDocument(file),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('File reading timed out. Please try a .docx or smaller .pdf file.')), 15000),
-      ),
-    ]);
-
-  const handleLawUpload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setLawBusy(true);
-    setUploadError(null);
-    setUploadStatus(null);
-    try {
-      const text = await extractWithTimeout(file);
-      const competencies = extractCompetenciesFromLawText(text, term, file.name);
-      if (competencies.length === 0) {
-        throw new Error(
-          'No learning competencies detected in this file. Check that it contains readable text.',
-        );
-      }
-      const newBank: CurriculumLawBank = {
-        id: `law-${Date.now()}`,
-        term,
-        subject,
-        fileName: file.name,
-        uploadedAt: new Date().toISOString(),
-        competencies,
-      };
-      const nextBanks = [
-        ...curriculumBanks.filter((b) => !(b.term === term && b.fileName === file.name)),
-        newBank,
-      ];
-      persistBanks(nextBanks);
-      setLawFileName(file.name);
-      persistQuizMeta({ term, schoolYear, schoolName, subjectTeacher, lawFileName: file.name });
-
-      const existingQs = Object.entries(itemCompetencies)
-        .filter(([, v]) => Boolean(v.questionText))
-        .map(([qNum, v]) => ({ question: Number(qNum), text: v.questionText ?? '' }));
-      if (existingQs.length > 0) {
-        const allComps = nextBanks
-          .filter((b) => b.term === term)
-          .flatMap((b) => b.competencies);
-        const remapped = matchQuestionsToCompetencies(existingQs, allComps);
-        setItemCompetencies(remapped);
-        persistQuizMeta({ itemCompetencies: remapped, lawFileName: file.name });
-      }
-
-      setUploadStatus(
-        `Extracted ${competencies.length} Learning Competenc${competencies.length === 1 ? 'y' : 'ies'} from "${file.name}" (${term}) & synced to mobile.`,
-      );
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Failed to parse worksheet.');
-    } finally {
-      setLawBusy(false);
-    }
-  };
-
-  const handleAssessmentUpload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setExamBusy(true);
-    setUploadError(null);
-    setUploadStatus(null);
-    try {
-      const text = await extractWithTimeout(file);
-      const questions = extractQuestionsFromExamText(text, questionCount);
-      if (questions.length === 0) {
-        throw new Error(
-          'No numbered questions (e.g., 1. ..., 2. ...) were found in this file.',
-        );
-      }
-      if (activeTermCompetencies.length === 0) {
-        throw new Error(
-          'Please upload your Learning Activity Worksheet (.docx or .pdf) first so KeyPop can match each question to its Learning Competency.',
-        );
-      }
-
-      const mapped = matchQuestionsToCompetencies(questions, activeTermCompetencies);
-      setItemCompetencies(mapped);
-      setAssessmentFileName(file.name);
-      persistQuizMeta({
-        term,
-        schoolYear,
-        schoolName,
-        subjectTeacher,
-        assessmentFileName: file.name,
-        itemCompetencies: mapped,
-      });
-
-      const matchedTotal = Object.values(mapped).filter((m) => Boolean(m.competency)).length;
-      setUploadStatus(
-        `Parsed ${questions.length} items from "${file.name}" and matched ${matchedTotal} items to Learning Competencies! Synced to mobile.`,
-      );
-      setShowMappingEditor(true);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Failed to parse assessment file.');
-    } finally {
-      setExamBusy(false);
-    }
-  };
-
-  const handleManualCompetencyEdit = (qNum: number, nextComp: string) => {
-    const next: Record<number, MappedItemCompetency> = {
-      ...itemCompetencies,
-      [qNum]: {
-        ...(itemCompetencies[qNum] ?? {}),
-        competency: nextComp,
-      },
-    };
-    setItemCompetencies(next);
-    persistQuizMeta({ itemCompetencies: next });
   };
 
   const handleDownloadDocx = () => {
@@ -715,151 +531,7 @@ export function DocxReportModal({
           </div>
         </div>
 
-        {/* WEBSITE-ONLY UPLOAD: Learning Activity Worksheets + Term Exam / Summative / Long Quiz */}
-        {!isMobileViewport ? (
-          <div
-            style={{
-              background: '#f8fafc',
-              border: '1px solid #cbd5e1',
-              borderRadius: 12,
-              padding: '0.85rem',
-              marginBottom: '0.9rem',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.4rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 800, fontSize: '0.9rem', color: '#16365d' }}>
-                <Sparkles size={16} />
-                <span>Auto-Detect Learning Competencies (Website Upload)</span>
-              </div>
-              <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#15803d', background: '#dcfce7', padding: '0.15rem 0.45rem', borderRadius: 6 }}>
-                Syncs to Mobile
-              </span>
-            </div>
-            <p style={{ margin: '0 0 0.65rem', fontSize: '0.79rem', color: '#475569' }}>
-              Upload your <strong>Learning Activity Worksheets (.docx / .pdf)</strong> for {term}, then upload your <strong>Term Exam / Summative Test / Long Quiz (.docx / .pdf)</strong>. KeyPop automatically matches each item to its Learning Competency and generates SMART LMS interventions.
-            </p>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '0.6rem' }}>
-              <div style={{ background: '#fff', border: '1px dashed #94a3b8', borderRadius: 10, padding: '0.65rem' }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.35rem' }}>
-                  1. Learning Activity Worksheet (.docx / .pdf)
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-soft btn-sm"
-                  disabled={lawBusy}
-                  onClick={() => lawInputRef.current?.click()}
-                >
-                  <BookOpen size={14} />
-                  <span>{lawBusy ? 'Reading LAW...' : 'Upload Worksheet'}</span>
-                </button>
-                <input
-                  ref={lawInputRef}
-                  type="file"
-                  accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  style={{ display: 'none' }}
-                  onChange={(e) => void handleLawUpload(e)}
-                />
-                <div style={{ fontSize: '0.74rem', color: activeTermCompetencies.length > 0 ? '#15803d' : '#64748b', marginTop: '0.35rem', fontWeight: 600 }}>
-                  {activeTermCompetencies.length > 0
-                    ? `${activeTermCompetencies.length} competencies loaded${lawFileName ? ` (${lawFileName})` : ''}`
-                    : 'No worksheet uploaded yet for this term'}
-                </div>
-              </div>
-
-              <div style={{ background: '#fff', border: '1px dashed #94a3b8', borderRadius: 10, padding: '0.65rem' }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.35rem' }}>
-                  2. Term Exam / Summative / Quiz (.docx / .pdf)
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-soft btn-sm"
-                  disabled={examBusy}
-                  onClick={() => examInputRef.current?.click()}
-                >
-                  <FileUp size={14} />
-                  <span>{examBusy ? 'Matching items...' : 'Upload Exam / Quiz'}</span>
-                </button>
-                <input
-                  ref={examInputRef}
-                  type="file"
-                  accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  style={{ display: 'none' }}
-                  onChange={(e) => void handleAssessmentUpload(e)}
-                />
-                <div style={{ fontSize: '0.74rem', color: mappedCount > 0 ? '#15803d' : '#64748b', marginTop: '0.35rem', fontWeight: 600 }}>
-                  {mappedCount > 0
-                    ? `${mappedCount}/${questionCount} items matched${assessmentFileName ? ` (${assessmentFileName})` : ''}`
-                    : 'Upload exam to auto-map each item'}
-                </div>
-              </div>
-            </div>
-
-            {uploadStatus && (
-              <div style={{ marginTop: '0.55rem', fontSize: '0.79rem', color: '#15803d', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <CheckCircle2 size={14} />
-                <span>{uploadStatus}</span>
-              </div>
-            )}
-            {uploadError && (
-              <div style={{ marginTop: '0.55rem', fontSize: '0.79rem', color: '#b91c1c', fontWeight: 700 }}>
-                {uploadError}
-              </div>
-            )}
-
-            {mappedCount > 0 && (
-              <div style={{ marginTop: '0.6rem' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setShowMappingEditor((v) => !v)}
-                >
-                  {showMappingEditor ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  <span>{showMappingEditor ? 'Hide' : 'Review / Edit'} Item Competencies ({mappedCount})</span>
-                </button>
-                {showMappingEditor && (
-                  <div style={{ marginTop: '0.5rem', maxHeight: 200, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8, background: '#fff', padding: '0.5rem' }}>
-                    {Array.from({ length: questionCount }, (_, idx) => {
-                      const qNum = idx + 1;
-                      const entry = itemCompetencies[qNum];
-                      return (
-                        <div key={qNum} style={{ display: 'grid', gridTemplateColumns: '56px 1fr', gap: '0.4rem', alignItems: 'center', marginBottom: '0.35rem' }}>
-                          <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#16365d' }}>#{qNum}</span>
-                          <input
-                            className="input"
-                            style={{ padding: '0.25rem 0.45rem', fontSize: '0.78rem' }}
-                            value={entry?.competency ?? ''}
-                            placeholder={entry?.questionText ? `Question: ${entry.questionText.slice(0, 60)}...` : 'Learning competency...'}
-                            onChange={(e) => handleManualCompetencyEdit(qNum, e.target.value)}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div
-            style={{
-              background: '#eff6ff',
-              border: '1px solid #bfdbfe',
-              borderRadius: 10,
-              padding: '0.65rem 0.85rem',
-              marginBottom: '0.85rem',
-              fontSize: '0.8rem',
-              color: '#1e3a8a',
-            }}
-          >
-            <strong>Synced Curriculum Status:</strong>{' '}
-            {mappedCount > 0
-              ? `${mappedCount}/${questionCount} item competencies synced from website${lawFileName ? ` (${lawFileName})` : ''}.`
-              : 'Upload Learning Activity Worksheets & Exams on the KeyPop website to auto-fill Learning Competencies.'}
-          </div>
-        )}
-
-        {/* Live MPS + Auto-Detected LMS Preview */}
+        {/* Live MPS + Least Mastered Items Preview */}
         <div
           style={{
             background: '#f0fdf4',
@@ -889,15 +561,19 @@ export function DocxReportModal({
           </div>
 
           <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#991b1b', marginBottom: '0.35rem' }}>
-            Least Mastered Competencies (&lt;75% Mastery • {lmsPreviewRows.length}):
+            Least Mastered Items (&lt;75% Mastery • {lmsItemsPreview.length} items):
           </div>
           {activePreview.studentCount === 0 ? (
             <div style={{ fontSize: '0.82rem', color: '#64748b' }}>No scanned papers yet.</div>
+          ) : lmsItemsPreview.length === 0 ? (
+            <div style={{ fontSize: '0.82rem', color: '#15803d', fontWeight: 700 }}>
+              All items reached 75%+ mastery!
+            </div>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-              {lmsPreviewRows.slice(0, 6).map((row, idx) => (
+              {lmsItemsPreview.slice(0, 10).map((it) => (
                 <span
-                  key={idx}
+                  key={it.question}
                   style={{
                     background: '#fef2f2',
                     border: '1px solid #fecaca',
@@ -908,10 +584,7 @@ export function DocxReportModal({
                     fontWeight: 700,
                   }}
                 >
-                  {row.learningCompetency.length > 52
-                    ? `${row.learningCompetency.slice(0, 50)}…`
-                    : row.learningCompetency}{' '}
-                  ({row.percentCorrect.toFixed(0)}%)
+                  Item #{it.question} ({it.masteryPercent.toFixed(0)}%)
                 </span>
               ))}
             </div>

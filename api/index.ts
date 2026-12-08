@@ -116,7 +116,18 @@ function slimWorkspaceForCloud(ws: UserWorkspaceData): UserWorkspaceData {
         return r;
       })
     : [];
-  return { ...ws, results };
+  // Never store heavy header/footer base64 images or parsed LAW curriculum banks in cloud Postgres
+  let slimHeaderFooter = ws.docxHeaderFooter;
+  if (slimHeaderFooter && typeof slimHeaderFooter === 'object') {
+    const { headerImage: _h, footerImage: _f, ...textOnly } = slimHeaderFooter as Record<string, unknown>;
+    slimHeaderFooter = textOnly;
+  }
+  return {
+    ...ws,
+    results,
+    docxHeaderFooter: slimHeaderFooter,
+    curriculumBanks: [],
+  };
 }
 
 const DEVELOPER_ASSIGNED_ACCOUNTS: readonly TeacherAccount[] = [
