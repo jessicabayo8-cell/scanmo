@@ -1400,7 +1400,30 @@ export default async function handler(
         }
       }
 
-      const grades = ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10'].map((g) =>
+      const assignAvgRanks = <T extends { examinees: number; mps: number }>(
+        items: T[],
+      ): Map<T, number> => {
+        const active = items
+          .filter((x) => x.examinees > 0)
+          .sort((a, b) => Number(b.mps.toFixed(4)) - Number(a.mps.toFixed(4)));
+        const rankMap = new Map<T, number>();
+        let i = 0;
+        while (i < active.length) {
+          let j = i;
+          const val = Number(active[i].mps.toFixed(2));
+          while (j + 1 < active.length && Number(active[j + 1].mps.toFixed(2)) === val) {
+            j += 1;
+          }
+          const avgRank = (i + 1 + (j + 1)) / 2;
+          for (let k = i; k <= j; k++) {
+            rankMap.set(active[k], avgRank);
+          }
+          i = j + 1;
+        }
+        return rankMap;
+      };
+
+      const rawGrades = ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10'].map((g) =>
         computeGradeStats(g, gradeBuckets.get(g) ?? []),
       );
       const allEntries = [
@@ -1411,12 +1434,75 @@ export default async function handler(
       ];
       const overall = computeGradeStats('Overall (Grade 7–10)', allEntries);
 
+      const gradeRankMap = assignAvgRanks(rawGrades);
+      const grades = rawGrades.map((g) => ({
+        ...g,
+        rank: gradeRankMap.get(g) ?? null,
+        deviationFromOverallMean:
+          g.examinees > 0 && overall.examinees > 0 ? g.meanScore - overall.meanScore : null,
+      }));
+
+      // Build By-Section statistics & rankings (gradewide + schoolwide)
+      const sectionBuckets = new Map<
+        string,
+        {
+          gradeLevel: string;
+          section: string;
+          entries: typeof allEntries;
+        }
+      >();
+      for (const gLabel of ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10']) {
+        for (const e of gradeBuckets.get(gLabel) ?? []) {
+          const secName = (e.section || 'Unassigned').trim() || 'Unassigned';
+          const key = `${gLabel}::${secName}`;
+          const bucket = sectionBuckets.get(key) ?? {
+            gradeLevel: gLabel,
+            section: secName,
+            entries: [],
+          };
+          bucket.entries.push(e);
+          sectionBuckets.set(key, bucket);
+        }
+      }
+
+      const rawSectionRows = Array.from(sectionBuckets.values())
+        .map((b) => {
+          const st = computeGradeStats(b.gradeLevel, b.entries);
+          return {
+            ...st,
+            gradeLevel: b.gradeLevel,
+            section: b.section,
+          };
+        })
+        .sort((a, b) => {
+          const ga = Number(a.gradeLevel.replace(/\D/g, '') || 99);
+          const gb = Number(b.gradeLevel.replace(/\D/g, '') || 99);
+          if (ga !== gb) return ga - gb;
+          return a.section.localeCompare(b.section);
+        });
+
+      const schoolRankMap = assignAvgRanks(rawSectionRows);
+      const gradewideRankMaps = new Map<string, ReturnType<typeof assignAvgRanks>>();
+      for (const gLabel of ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10']) {
+        gradewideRankMaps.set(
+          gLabel,
+          assignAvgRanks(rawSectionRows.filter((r) => r.gradeLevel === gLabel)),
+        );
+      }
+
+      const sectionRows = rawSectionRows.map((r) => ({
+        ...r,
+        rankGradewide: gradewideRankMaps.get(r.gradeLevel)?.get(r) ?? null,
+        rankSchoolwide: schoolRankMap.get(r) ?? null,
+      }));
+
       sendJson(res, 200, {
         subject: targetSubjectRaw || 'All Subjects',
         schoolName: targetSchool ? parsed.searchParams.get('schoolName') : '',
         availableSubjects: Array.from(availableSubjects).sort((a, b) => a.localeCompare(b)),
         grades,
         overall,
+        sectionRows,
         updatedAt: new Date().toISOString(),
       });
       return;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, Download, RefreshCw } from 'lucide-react';
+import { BarChart3, Download, FileText, RefreshCw } from 'lucide-react';
 import { Quiz, SavedScanResult, StudentRecord } from '../types';
+import { buildSubjectDataStatisticsDocxBlob } from '../utils/docxExport';
 import { describeMps } from '../utils/mpsLmsReport';
 
 export interface GradeSummaryRow {
@@ -19,6 +20,21 @@ export interface GradeSummaryRow {
   teachers: string[];
   sections: string[];
   quizCount: number;
+  rank?: number | null;
+  deviationFromOverallMean?: number | null;
+}
+
+export interface SectionRankingRow {
+  gradeLevel: string;
+  section: string;
+  examinees: number;
+  meanScore: number;
+  medianScore: number;
+  modeLabel: string;
+  stdDevScore: number;
+  mps: number;
+  rankGradewide: number | null;
+  rankSchoolwide: number | null;
 }
 
 interface SubjectAnalyticsResponse {
@@ -27,6 +43,7 @@ interface SubjectAnalyticsResponse {
   availableSubjects: string[];
   grades: GradeSummaryRow[];
   overall: GradeSummaryRow;
+  sectionRows?: SectionRankingRow[];
   updatedAt?: string;
 }
 
@@ -61,6 +78,29 @@ function normalizeGradeLevel(raw?: string): string {
   if (/\b8\b|grade\s*8|gr\.?\s*8|\bg8\b/.test(s)) return 'Grade 8';
   if (/\b7\b|grade\s*7|gr\.?\s*7|\bg7\b/.test(s)) return 'Grade 7';
   return '';
+}
+
+function assignAvgRanks<T extends { examinees: number; mps: number }>(
+  items: T[],
+): Map<T, number> {
+  const active = items
+    .filter((x) => x.examinees > 0)
+    .sort((a, b) => Number(b.mps.toFixed(4)) - Number(a.mps.toFixed(4)));
+  const rankMap = new Map<T, number>();
+  let i = 0;
+  while (i < active.length) {
+    let j = i;
+    const val = Number(active[i].mps.toFixed(2));
+    while (j + 1 < active.length && Number(active[j + 1].mps.toFixed(2)) === val) {
+      j += 1;
+    }
+    const avgRank = (i + 1 + (j + 1)) / 2;
+    for (let k = i; k <= j; k++) {
+      rankMap.set(active[k], avgRank);
+    }
+    i = j + 1;
+  }
+  return rankMap;
 }
 
 function computeLocalRow(
@@ -185,7 +225,9 @@ export function SubjectGradeSummaryCard({
       const qs = new URLSearchParams();
       if (activeSubject.trim()) qs.set('subject', activeSubject.trim());
       if (schoolName.trim()) qs.set('schoolName', schoolName.trim());
-      const res = await fetch(`/api/subject-analytics?${qs.toString()}`);
+      const res = await fetch(`/api/subject-analytics?${qs.toString()}`, {
+        cache: 'no-store',
+      });
       if (!res.ok) throw new Error('Unable to load subject summary');
       const data = (await res.json()) as SubjectAnalyticsResponse;
       setRemoteData(data);
@@ -213,7 +255,6 @@ export function SubjectGradeSummaryCard({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [defaultSubject, localQuizzes, remoteData]);
 
-  // Local fallback computation if offline or remote has 0 examinees while local has data
   const localFallback = useMemo(() => {
     const targetSubj = activeSubject.trim().toLowerCase();
     const quizMap = new Map<string, Quiz>();
@@ -271,7 +312,7 @@ export function SubjectGradeSummaryCard({
       });
     }
 
-    const grades = ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10'].map((g) =>
+    const rawGrades = ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10'].map((g) =>
       computeLocalRow(g, buckets.get(g) ?? []),
     );
     const all = [
@@ -280,10 +321,55 @@ export function SubjectGradeSummaryCard({
       ...(buckets.get('Grade 9') ?? []),
       ...(buckets.get('Grade 10') ?? []),
     ];
-    return {
-      grades,
-      overall: computeLocalRow('Overall (Grade 7–10)', all),
-    };
+    const overall = computeLocalRow('Overall (Grade 7–10)', all);
+    const gRanks = assignAvgRanks(rawGrades);
+    const grades = rawGrades.map((g) => ({
+      ...g,
+      rank: gRanks.get(g) ?? null,
+      deviationFromOverallMean:
+        g.examinees > 0 && overall.examinees > 0 ? g.meanScore - overall.meanScore : null,
+    }));
+
+    const secBuckets = new Map<string, { gradeLevel: string; section: string; entries: typeof all }>();
+    for (const gLabel of ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10']) {
+      for (const e of buckets.get(gLabel) ?? []) {
+        const sec = (e.section || 'Unassigned').trim() || 'Unassigned';
+        const k = `${gLabel}::${sec}`;
+        const b = secBuckets.get(k) ?? { gradeLevel: gLabel, section: sec, entries: [] };
+        b.entries.push(e);
+        secBuckets.set(k, b);
+      }
+    }
+    const rawSecs = Array.from(secBuckets.values())
+      .map((b) => ({
+        ...computeLocalRow(b.gradeLevel, b.entries),
+        gradeLevel: b.gradeLevel,
+        section: b.section,
+      }))
+      .sort((a, b) => {
+        const ga = Number(a.gradeLevel.replace(/\D/g, '') || 99);
+        const gb = Number(b.gradeLevel.replace(/\D/g, '') || 99);
+        return ga !== gb ? ga - gb : a.section.localeCompare(b.section);
+      });
+    const schoolRanks = assignAvgRanks(rawSecs);
+    const gwMaps = new Map<string, ReturnType<typeof assignAvgRanks>>();
+    for (const gLabel of ['Grade 7', 'Grade 8', 'Grade 9', 'Grade 10']) {
+      gwMaps.set(gLabel, assignAvgRanks(rawSecs.filter((r) => r.gradeLevel === gLabel)));
+    }
+    const sectionRows: SectionRankingRow[] = rawSecs.map((r) => ({
+      gradeLevel: r.gradeLevel,
+      section: r.section,
+      examinees: r.examinees,
+      meanScore: r.meanScore,
+      medianScore: r.medianScore,
+      modeLabel: r.modeLabel,
+      stdDevScore: r.stdDevScore,
+      mps: r.mps,
+      rankGradewide: gwMaps.get(r.gradeLevel)?.get(r) ?? null,
+      rankSchoolwide: schoolRanks.get(r) ?? null,
+    }));
+
+    return { grades, overall, sectionRows };
   }, [
     activeSubject,
     localQuizzes,
@@ -299,61 +385,125 @@ export function SubjectGradeSummaryCard({
     (remoteData.overall.examinees > 0 || localFallback.overall.examinees === 0);
   const grades = useRemote ? remoteData!.grades : localFallback.grades;
   const overall = useRemote ? remoteData!.overall : localFallback.overall;
+  const sectionRows = useRemote
+    ? (remoteData!.sectionRows ?? [])
+    : localFallback.sectionRows;
+
+  const fmtRank = (r?: number | null) =>
+    r === null || r === undefined ? '—' : Number.isInteger(r) ? `${r}.00` : r.toFixed(2);
+  const fmtDev = (d?: number | null) =>
+    d === null || d === undefined ? '—' : `${d >= 0 ? '+' : ''}${d.toFixed(2)}`;
 
   const handleExportCsv = () => {
-    const headers = [
-      'Subject Area',
-      'Grade Level',
-      'Teachers',
-      'Sections',
-      'Examinees (N)',
-      'Mean Score',
-      'Median Score',
-      'Mode',
-      'Std Dev (SD)',
-      'MPS (%)',
-      'Lowest',
-      'Highest',
-      'Passing Count (>=75%)',
-      'Passing Rate (%)',
-      'Mastery Level',
-    ];
-    const allRows = [...grades, overall];
     const escape = (v: string | number) => {
       const s = String(v ?? '');
       return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const lines = [
-      headers.map(escape).join(','),
-      ...allRows.map((row) =>
-        [
-          activeSubject,
-          row.gradeLevel,
-          row.teachers.join(' | ') || '—',
-          row.sections.join(' | ') || '—',
+
+    const lines: string[] = [
+      ['TERM ASSESSMENT — DATA AND STATISTICS', activeSubject, schoolName || ''].map(escape).join(','),
+      '',
+      ['Data and Statistics: By Grade Level'].map(escape).join(','),
+      [
+        'Grade Level',
+        'N',
+        'Mean',
+        'Median',
+        'Mode',
+        'MPS',
+        'SD',
+        'RANK',
+        'Deviation from Overall Mean',
+      ]
+        .map(escape)
+        .join(','),
+      ...[...grades, overall].map((row, idx) => {
+        const isOverall = idx === grades.length;
+        return [
+          isOverall ? 'Overall' : row.gradeLevel.replace(/^Grade\s+/i, ''),
           row.examinees,
           row.examinees > 0 ? row.meanScore.toFixed(2) : '—',
           row.examinees > 0 ? row.medianScore.toFixed(2) : '—',
           row.modeLabel,
-          row.examinees > 0 ? row.stdDevScore.toFixed(2) : '—',
           row.examinees > 0 ? row.mps.toFixed(2) : '—',
-          row.examinees > 0 ? row.minScore : '—',
-          row.examinees > 0 ? row.maxScore : '—',
-          row.passingCount,
-          row.examinees > 0 ? row.passingRate.toFixed(1) : '—',
-          row.examinees > 0 ? describeMps(row.mps) : 'No Data',
+          row.examinees > 0 ? row.stdDevScore.toFixed(2) : '—',
+          isOverall ? '' : fmtRank(row.rank),
+          isOverall ? '' : fmtDev(row.deviationFromOverallMean),
+        ]
+          .map(escape)
+          .join(',');
+      }),
+      '',
+      ['Data, Statistics and Rankings: By Section'].map(escape).join(','),
+      ['Grade Level', 'Section', 'N', 'Mean', 'MPS', 'SD', 'Rank gradewide', 'Rank schoolwide']
+        .map(escape)
+        .join(','),
+      ...sectionRows.map((s) =>
+        [
+          s.gradeLevel.replace(/^Grade\s+/i, ''),
+          s.section,
+          s.examinees,
+          s.examinees > 0 ? s.meanScore.toFixed(2) : '—',
+          s.examinees > 0 ? s.mps.toFixed(2) : '—',
+          s.examinees > 0 ? s.stdDevScore.toFixed(2) : '—',
+          s.rankGradewide ?? '—',
+          s.rankSchoolwide ?? '—',
         ]
           .map(escape)
           .join(','),
       ),
     ];
+
     const blob = new Blob(['\uFEFF' + lines.join('\r\n')], {
       type: 'text/csv;charset=utf-8;',
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${activeSubject.replace(/[^a-z0-9_-]+/gi, '_')}_Grade7-10_Summary.csv`;
+    a.download = `${activeSubject.replace(/[^a-z0-9_-]+/gi, '_')}_Data_and_Statistics.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  const handleExportDocx = () => {
+    const blob = buildSubjectDataStatisticsDocxBlob({
+      subject: activeSubject,
+      schoolName,
+      grades: grades.map((g) => ({
+        gradeLevel: g.gradeLevel,
+        examinees: g.examinees,
+        meanScore: g.meanScore,
+        mps: g.mps,
+        stdDevScore: g.stdDevScore,
+        rank: g.rank ?? null,
+        deviationFromOverallMean: g.deviationFromOverallMean ?? null,
+      })),
+      overall: {
+        gradeLevel: 'Overall',
+        examinees: overall.examinees,
+        meanScore: overall.meanScore,
+        mps: overall.mps,
+        stdDevScore: overall.stdDevScore,
+        rank: null,
+        deviationFromOverallMean: null,
+      },
+      sectionRows: sectionRows.map((s) => ({
+        gradeLevel: s.gradeLevel,
+        section: s.section,
+        examinees: s.examinees,
+        meanScore: s.meanScore,
+        mps: s.mps,
+        stdDevScore: s.stdDevScore,
+        rankGradewide: s.rankGradewide,
+        rankSchoolwide: s.rankSchoolwide,
+      })),
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${activeSubject.replace(/[^a-z0-9_-]+/gi, '_')}_Data_and_Statistics.docx`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -376,11 +526,11 @@ export function SubjectGradeSummaryCard({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
             <BarChart3 size={18} style={{ color: '#14532d' }} />
             <h2 style={{ margin: 0, fontSize: compact ? '0.98rem' : '1.08rem', fontWeight: 800, color: '#0f172a' }}>
-              {activeSubject.toUpperCase()} — Grade 7–10 Summary
+              {activeSubject.toUpperCase()} — Data &amp; Statistics (Grades 7–10)
             </h2>
           </div>
           <p style={{ margin: '0.2rem 0 0', fontSize: '0.79rem', color: '#475569' }}>
-            Combined Mean, Median, Mode, Std. Dev. &amp; MPS across all teachers in{' '}
+            By Grade Level &amp; By Section Rankings across all teachers in{' '}
             <strong>{activeSubject}</strong>
             {schoolName ? ` (${schoolName})` : ''}.
           </p>
@@ -437,6 +587,16 @@ export function SubjectGradeSummaryCard({
           </button>
           <button
             type="button"
+            className="btn btn-soft btn-sm"
+            style={{ height: 36 }}
+            disabled={overall.examinees === 0}
+            onClick={handleExportDocx}
+          >
+            <FileText size={13} />
+            <span>Export DOCX</span>
+          </button>
+          <button
+            type="button"
             className="btn btn-primary btn-sm"
             style={{ height: 36 }}
             disabled={overall.examinees === 0}
@@ -454,122 +614,115 @@ export function SubjectGradeSummaryCard({
         </p>
       )}
 
-      {/* Desktop / Website Full Table */}
-      <div className="table-wrap web-only-section">
-        <table className="results-table">
-          <thead>
-            <tr>
-              <th>Grade Level</th>
-              <th>N</th>
-              <th>Mean</th>
-              <th>Median</th>
-              <th>Mode</th>
-              <th>Std. Dev.</th>
-              <th>MPS (%)</th>
-              <th>Min – Max</th>
-              <th>Passing (&ge;75%)</th>
-              <th>Mastery Level</th>
-            </tr>
-          </thead>
-          <tbody>
-            {grades.map((row) => (
-              <tr key={row.gradeLevel}>
-                <td>
-                  <strong>{row.gradeLevel}</strong>
-                  {row.sections.length > 0 && (
-                    <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                      {row.sections.length} section{row.sections.length === 1 ? '' : 's'}
-                      {row.teachers.length > 0 ? ` · ${row.teachers.length} teacher${row.teachers.length === 1 ? '' : 's'}` : ''}
-                    </div>
-                  )}
-                </td>
-                <td className="mono-num">{row.examinees}</td>
-                <td className="mono-num">
-                  {row.examinees > 0 ? row.meanScore.toFixed(2) : '—'}
-                </td>
-                <td className="mono-num">
-                  {row.examinees > 0 ? row.medianScore.toFixed(2) : '—'}
-                </td>
-                <td className="mono-num">{row.modeLabel}</td>
-                <td className="mono-num">
-                  {row.examinees > 0 ? row.stdDevScore.toFixed(2) : '—'}
-                </td>
-                <td className="mono-num">
-                  <strong>{row.examinees > 0 ? `${row.mps.toFixed(2)}%` : '—'}</strong>
-                </td>
-                <td className="mono-num">
-                  {row.examinees > 0 ? `${row.minScore} – ${row.maxScore}` : '—'}
-                </td>
-                <td className="mono-num">
-                  {row.examinees > 0
-                    ? `${row.passingCount}/${row.examinees} (${row.passingRate.toFixed(1)}%)`
-                    : '—'}
-                </td>
-                <td>
-                  {row.examinees > 0 ? (
-                    <span
-                      style={{
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        padding: '0.18rem 0.5rem',
-                        borderRadius: 999,
-                        background:
-                          row.mps >= 75
-                            ? '#dcfce7'
-                            : row.mps >= 50
-                              ? '#fef3c7'
-                              : '#fee2e2',
-                        color:
-                          row.mps >= 75
-                            ? '#15803d'
-                            : row.mps >= 50
-                              ? '#92400e'
-                              : '#b91c1c',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {describeMps(row.mps)}
-                    </span>
-                  ) : (
-                    <span style={{ color: '#94a3b8', fontSize: '0.78rem' }}>No scans yet</span>
-                  )}
-                </td>
+      {/* Table 1 (Desktop): Data and Statistics: By Grade Level */}
+      <div className="web-only-section">
+        <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#16365d', marginBottom: '0.4rem' }}>
+          Data and Statistics: By Grade Level
+        </div>
+        <div className="table-wrap" style={{ marginBottom: '1rem' }}>
+          <table className="results-table">
+            <thead>
+              <tr>
+                <th>Grade Level</th>
+                <th>N</th>
+                <th>Mean</th>
+                <th>Median</th>
+                <th>Mode</th>
+                <th>MPS</th>
+                <th>SD</th>
+                <th>RANK</th>
+                <th>Deviation from Overall Mean</th>
               </tr>
-            ))}
+            </thead>
+            <tbody>
+              {grades.map((row) => (
+                <tr key={row.gradeLevel}>
+                  <td>
+                    <strong>{row.gradeLevel.replace(/^Grade\s+/i, '')}</strong>
+                  </td>
+                  <td className="mono-num"><strong>{row.examinees}</strong></td>
+                  <td className="mono-num">
+                    {row.examinees > 0 ? row.meanScore.toFixed(2) : '—'}
+                  </td>
+                  <td className="mono-num">
+                    {row.examinees > 0 ? row.medianScore.toFixed(2) : '—'}
+                  </td>
+                  <td className="mono-num">{row.modeLabel}</td>
+                  <td className="mono-num">
+                    <strong>{row.examinees > 0 ? row.mps.toFixed(2) : '—'}</strong>
+                  </td>
+                  <td className="mono-num">
+                    {row.examinees > 0 ? row.stdDevScore.toFixed(2) : '—'}
+                  </td>
+                  <td className="mono-num">
+                    <strong>{row.examinees > 0 ? fmtRank(row.rank) : '—'}</strong>
+                  </td>
+                  <td className="mono-num" style={{ color: (row.deviationFromOverallMean ?? 0) >= 0 ? '#15803d' : '#b91c1c', fontWeight: 700 }}>
+                    {row.examinees > 0 ? fmtDev(row.deviationFromOverallMean) : '—'}
+                  </td>
+                </tr>
+              ))}
+              <tr style={{ background: '#f0fdf4', fontWeight: 700, borderTop: '2px solid #86efac' }}>
+                <td><strong style={{ color: '#14532d' }}>Overall</strong></td>
+                <td className="mono-num"><strong>{overall.examinees}</strong></td>
+                <td className="mono-num">{overall.examinees > 0 ? overall.meanScore.toFixed(2) : '—'}</td>
+                <td className="mono-num">{overall.examinees > 0 ? overall.medianScore.toFixed(2) : '—'}</td>
+                <td className="mono-num">{overall.modeLabel}</td>
+                <td className="mono-num" style={{ color: '#14532d' }}>
+                  <strong>{overall.examinees > 0 ? overall.mps.toFixed(2) : '—'}</strong>
+                </td>
+                <td className="mono-num">{overall.examinees > 0 ? overall.stdDevScore.toFixed(2) : '—'}</td>
+                <td className="mono-num">—</td>
+                <td className="mono-num">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-            {/* Overall Grade 7–10 Row */}
-            <tr style={{ background: '#f0fdf4', fontWeight: 700, borderTop: '2px solid #86efac' }}>
-              <td>
-                <strong style={{ color: '#14532d' }}>{overall.gradeLevel}</strong>
-              </td>
-              <td className="mono-num">{overall.examinees}</td>
-              <td className="mono-num">
-                {overall.examinees > 0 ? overall.meanScore.toFixed(2) : '—'}
-              </td>
-              <td className="mono-num">
-                {overall.examinees > 0 ? overall.medianScore.toFixed(2) : '—'}
-              </td>
-              <td className="mono-num">{overall.modeLabel}</td>
-              <td className="mono-num">
-                {overall.examinees > 0 ? overall.stdDevScore.toFixed(2) : '—'}
-              </td>
-              <td className="mono-num" style={{ color: '#14532d' }}>
-                {overall.examinees > 0 ? `${overall.mps.toFixed(2)}%` : '—'}
-              </td>
-              <td className="mono-num">
-                {overall.examinees > 0 ? `${overall.minScore} – ${overall.maxScore}` : '—'}
-              </td>
-              <td className="mono-num">
-                {overall.examinees > 0
-                  ? `${overall.passingCount}/${overall.examinees} (${overall.passingRate.toFixed(1)}%)`
-                  : '—'}
-              </td>
-              <td>
-                {overall.examinees > 0 ? describeMps(overall.mps) : 'No Data'}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        {/* Table 2 (Desktop): Data, Statistics and Rankings: By Section */}
+        {sectionRows.length > 0 && (
+          <>
+            <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#16365d', marginBottom: '0.4rem' }}>
+              Data, Statistics and Rankings: By Section
+            </div>
+            <div className="table-wrap">
+              <table className="results-table">
+                <thead>
+                  <tr>
+                    <th>Grade Level</th>
+                    <th>Section</th>
+                    <th>N</th>
+                    <th>Mean</th>
+                    <th>MPS</th>
+                    <th>SD</th>
+                    <th>Rank gradewide</th>
+                    <th>Rank schoolwide</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sectionRows.map((s) => (
+                    <tr key={`${s.gradeLevel}-${s.section}`}>
+                      <td className="mono-num">
+                        <strong>{s.gradeLevel.replace(/^Grade\s+/i, '')}</strong>
+                      </td>
+                      <td><strong>{s.section}</strong></td>
+                      <td className="mono-num">{s.examinees}</td>
+                      <td className="mono-num">{s.meanScore.toFixed(2)}</td>
+                      <td className="mono-num"><strong>{s.mps.toFixed(2)}</strong></td>
+                      <td className="mono-num">{s.stdDevScore.toFixed(2)}</td>
+                      <td className="mono-num">
+                        <strong>{s.rankGradewide !== null ? (Number.isInteger(s.rankGradewide) ? s.rankGradewide : s.rankGradewide.toFixed(1)) : '—'}</strong>
+                      </td>
+                      <td className="mono-num">
+                        <strong>{s.rankSchoolwide !== null ? (Number.isInteger(s.rankSchoolwide) ? s.rankSchoolwide : s.rankSchoolwide.toFixed(1)) : '—'}</strong>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Mobile App Responsive Fit-to-Screen Grade 7-10 Summary */}
@@ -636,24 +789,20 @@ export function SubjectGradeSummaryCard({
                   <strong>{row.examinees > 0 ? row.meanScore.toFixed(2) : '—'}</strong>
                 </div>
                 <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
-                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Median</span>
-                  <strong>{row.examinees > 0 ? row.medianScore.toFixed(2) : '—'}</strong>
-                </div>
-                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
-                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Mode</span>
-                  <strong>{row.modeLabel}</strong>
-                </div>
-                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
-                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Std. Dev.</span>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>SD</span>
                   <strong>{row.examinees > 0 ? row.stdDevScore.toFixed(2) : '—'}</strong>
                 </div>
                 <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
-                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Min – Max</span>
-                  <strong>{row.examinees > 0 ? `${row.minScore} – ${row.maxScore}` : '—'}</strong>
-                </div>
-                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
-                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Passing</span>
-                  <strong>{row.examinees > 0 ? `${row.passingRate.toFixed(0)}%` : '—'}</strong>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>
+                    {isOverall ? 'Mode' : 'Rank / Dev'}
+                  </span>
+                  <strong>
+                    {isOverall
+                      ? row.modeLabel
+                      : row.examinees > 0
+                        ? `#${fmtRank(row.rank)} (${fmtDev(row.deviationFromOverallMean)})`
+                        : '—'}
+                  </strong>
                 </div>
               </div>
             </div>

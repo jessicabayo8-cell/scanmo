@@ -1031,3 +1031,202 @@ export function buildSectionScoresDocxBlob(params: {
     { name: 'word/document.xml', content: documentXml },
   ]);
 }
+
+export interface SubjectGradeDocxRow {
+  gradeLevel: string;
+  examinees: number;
+  meanScore: number;
+  mps: number;
+  stdDevScore: number;
+  rank: number | null;
+  deviationFromOverallMean: number | null;
+}
+
+export interface SubjectSectionDocxRow {
+  gradeLevel: string;
+  section: string;
+  examinees: number;
+  meanScore: number;
+  mps: number;
+  stdDevScore: number;
+  rankGradewide: number | null;
+  rankSchoolwide: number | null;
+}
+
+/**
+ * Builds an A4 Portrait .docx matching the school DATA AND STATISTICS format:
+ *   1. Data and Statistics: By Grade Level (Grade 7-10 + Overall, N, Mean, MPS, SD, RANK, Deviation from Overall Mean)
+ *   2. Data, Statistics and Rankings: By Section (Grade Level, Section, N, Mean, MPS, SD, Rank gradewide, Rank schoolwide)
+ */
+export function buildSubjectDataStatisticsDocxBlob(params: {
+  subject: string;
+  termLabel?: string;
+  schoolYear?: string;
+  schoolName?: string;
+  grades: SubjectGradeDocxRow[];
+  overall: SubjectGradeDocxRow;
+  sectionRows: SubjectSectionDocxRow[];
+}): Blob {
+  const {
+    subject,
+    termLabel = 'Term 1',
+    schoolYear = '2026-2027',
+    schoolName,
+    grades,
+    overall,
+    sectionRows,
+  } = params;
+
+  const bodyParts: string[] = [];
+
+  if (schoolName) {
+    bodyParts.push(
+      wParagraph(schoolName.toUpperCase(), {
+        bold: true,
+        sizeHalfPt: 21,
+        align: 'center',
+        spaceAfter: 20,
+      }),
+    );
+  }
+  bodyParts.push(
+    wParagraph('TERM ASSESSMENT — DATA AND STATISTICS', {
+      bold: true,
+      sizeHalfPt: 26,
+      color: '14532D',
+      align: 'center',
+      spaceAfter: 20,
+    }),
+  );
+  bodyParts.push(
+    wParagraph(`${subject}  •  ${termLabel}, SY ${schoolYear}`, {
+      bold: true,
+      sizeHalfPt: 22,
+      align: 'center',
+      spaceAfter: 120,
+    }),
+  );
+
+  // Table 1: Data and Statistics: By Grade Level
+  bodyParts.push(
+    wParagraph('Data and Statistics: By Grade Level', {
+      bold: true,
+      sizeHalfPt: 22,
+      color: '16365D',
+      keepNext: true,
+      spaceAfter: 40,
+    }),
+  );
+
+  const fmtNum = (n: number, d = 2) => n.toFixed(d);
+  const fmtDev = (d: number | null) =>
+    d === null ? '—' : `${d >= 0 ? '+' : ''}${d.toFixed(2)}`;
+
+  const gradeTableRows = [...grades, overall].map((g, idx) => {
+    const isOverall = idx === grades.length;
+    const label = isOverall ? 'Overall' : g.gradeLevel.replace(/^Grade\s+/i, '');
+    return [
+      label,
+      String(g.examinees),
+      g.examinees > 0 ? fmtNum(g.meanScore) : '—',
+      g.examinees > 0 ? fmtNum(g.mps) : '—',
+      g.examinees > 0 ? fmtNum(g.stdDevScore) : '—',
+      isOverall ? '—' : g.rank !== null ? fmtNum(g.rank) : '—',
+      isOverall ? '—' : fmtDev(g.deviationFromOverallMean),
+    ];
+  });
+
+  bodyParts.push(
+    wTable(
+      [
+        'Grade Level',
+        'N',
+        'Mean',
+        'MPS',
+        'SD',
+        'RANK',
+        'Deviation from Overall Mean',
+      ],
+      gradeTableRows,
+      [1300, 950, 1200, 1200, 1200, 1250, 2646],
+      { centerCols: [0, 1, 2, 3, 4, 5, 6], fontSizeHalfPt: 20 },
+    ),
+  );
+
+  bodyParts.push(wParagraph('', { spaceAfter: 140 }));
+
+  // Table 2: Data, Statistics and Rankings: By Section
+  bodyParts.push(
+    wParagraph('Data, Statistics and Rankings: By Section', {
+      bold: true,
+      sizeHalfPt: 22,
+      color: '16365D',
+      keepNext: true,
+      spaceAfter: 40,
+    }),
+  );
+
+  const fmtRank = (r: number | null) =>
+    r === null ? '—' : Number.isInteger(r) ? String(r) : r.toFixed(1);
+
+  const secTableRows =
+    sectionRows.length > 0
+      ? sectionRows.map((s) => [
+          s.gradeLevel.replace(/^Grade\s+/i, ''),
+          s.section,
+          String(s.examinees),
+          s.examinees > 0 ? fmtNum(s.meanScore) : '—',
+          s.examinees > 0 ? fmtNum(s.mps) : '—',
+          s.examinees > 0 ? fmtNum(s.stdDevScore) : '—',
+          fmtRank(s.rankGradewide),
+          fmtRank(s.rankSchoolwide),
+        ])
+      : [['—', 'No section data recorded yet', '0', '—', '—', '—', '—', '—']];
+
+  bodyParts.push(
+    wTable(
+      [
+        'Grade Level',
+        'Section',
+        'N',
+        'Mean',
+        'MPS',
+        'SD',
+        'Rank gradewide',
+        'Rank schoolwide',
+      ],
+      secTableRows,
+      [950, 2150, 750, 1050, 1050, 1000, 1396, 1400],
+      { centerCols: [0, 2, 3, 4, 5, 6, 7], fontSizeHalfPt: 19 },
+    ),
+  );
+
+  const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    ${bodyParts.join('\n    ')}
+    <w:sectPr>
+      <w:pgSz w:w="11906" w:h="16838"/>
+      <w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="540" w:footer="540" w:gutter="0"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`;
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+  return buildZipBlob([
+    { name: '[Content_Types].xml', content: contentTypesXml },
+    { name: '_rels/.rels', content: rootRelsXml },
+    { name: 'word/document.xml', content: documentXml },
+  ]);
+}
