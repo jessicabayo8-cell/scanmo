@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
-  CheckCircle2,
   Download,
   FileSpreadsheet,
   FolderDown,
@@ -32,7 +31,7 @@ interface EndOfYearBackupModalProps {
   ecrScriptUrl?: string;
   ecrSectionLinks?: Record<string, EcrSectionLink>;
   onCancelAndRePrompt: () => void;
-  onFinishKeepData: () => void;
+  onFinishKeepData?: () => void;
   onDeleteOldDataForNextSy: () => Promise<void> | void;
 }
 
@@ -59,7 +58,6 @@ export function EndOfYearBackupModal({
   ecrScriptUrl = '',
   ecrSectionLinks = {},
   onCancelAndRePrompt,
-  onFinishKeepData,
   onDeleteOldDataForNextSy,
 }: EndOfYearBackupModalProps) {
   const [backupDownloaded, setBackupDownloaded] = useState(false);
@@ -86,12 +84,12 @@ export function EndOfYearBackupModal({
       ecrSectionLinks,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
+      type: 'application/json;charset=utf-8;',
     });
     triggerDownload(blob, `keypop-end-of-year-backup-${dateStr}.json`);
     setBackupDownloaded(true);
     setStatusMsg(
-      `Downloaded keypop-end-of-year-backup-${dateStr}.json! You may now keep your files or delete old data to free storage for next School Year.`,
+      `Downloaded keypop-end-of-year-backup-${dateStr}.json! Next, delete old data below to free storage for next School Year.`,
     );
   };
 
@@ -171,28 +169,30 @@ export function EndOfYearBackupModal({
             position: 'relative',
           }}
         >
-          <button
-            type="button"
-            onClick={backupDownloaded ? onFinishKeepData : onCancelAndRePrompt}
-            aria-label="Cancel"
-            style={{
-              position: 'absolute',
-              top: '0.8rem',
-              right: '0.8rem',
-              width: 30,
-              height: 30,
-              borderRadius: '50%',
-              border: '1px solid rgba(255,255,255,0.3)',
-              background: 'rgba(255,255,255,0.16)',
-              color: '#ffffff',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
-          >
-            <X size={15} />
-          </button>
+          {!backupDownloaded && (
+            <button
+              type="button"
+              onClick={onCancelAndRePrompt}
+              aria-label="Cancel"
+              style={{
+                position: 'absolute',
+                top: '0.8rem',
+                right: '0.8rem',
+                width: 30,
+                height: 30,
+                borderRadius: '50%',
+                border: '1px solid rgba(255,255,255,0.3)',
+                background: 'rgba(255,255,255,0.16)',
+                color: '#ffffff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <X size={15} />
+            </button>
+          )}
 
           <div
             style={{
@@ -333,24 +333,38 @@ export function EndOfYearBackupModal({
             </div>
           </div>
 
-          {/* Step 2: After backup is downloaded, show option to Delete Old Data for Next School Year */}
+          {/* Step 2: After backup is downloaded, Delete Old Data for Next School Year is REQUIRED */}
           {backupDownloaded ? (
             <div
               style={{
-                border: '1.5px solid #fecaca',
+                border: '1.5px solid #dc2626',
                 background: '#fef2f2',
                 borderRadius: 12,
                 padding: '0.85rem 0.95rem',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.3rem', color: '#991b1b' }}>
-                <Trash2 size={16} />
-                <strong style={{ fontSize: '0.9rem' }}>
-                  2. Free Up Storage for Next School Year (Optional)
-                </strong>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.45rem', marginBottom: '0.3rem', color: '#991b1b' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <Trash2 size={16} />
+                  <strong style={{ fontSize: '0.9rem' }}>
+                    2. Delete Old Data for Next School Year
+                  </strong>
+                </div>
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    padding: '0.18rem 0.5rem',
+                    borderRadius: 999,
+                    background: '#fee2e2',
+                    color: '#b91c1c',
+                  }}
+                >
+                  Required
+                </span>
               </div>
               <p style={{ margin: '0 0 0.65rem', fontSize: '0.79rem', color: '#7f1d1d', lineHeight: 1.45 }}>
-                Now that your backup is downloaded, you can delete old exams, student rosters, and scanned scores to prepare clean storage for the next School Year. (Your account &amp; license remain active.)
+                Your backup is saved! You must now delete old exams, student rosters, and scanned scores to free database storage for the next School Year. (Your account &amp; license remain active.)
               </p>
 
               {!confirmDeleteOpen ? (
@@ -362,14 +376,6 @@ export function EndOfYearBackupModal({
                   >
                     <Trash2 size={14} />
                     <span>Delete Old Data for Next SY</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={onFinishKeepData}
-                  >
-                    <CheckCircle2 size={14} />
-                    <span>Keep Data &amp; Continue</span>
                   </button>
                 </div>
               ) : (
@@ -387,13 +393,6 @@ export function EndOfYearBackupModal({
                     >
                       <Trash2 size={14} />
                       <span>{deleting ? 'Clearing…' : 'Yes, Delete Old Data'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm"
-                      onClick={() => setConfirmDeleteOpen(false)}
-                    >
-                      Cancel
                     </button>
                   </div>
                 </div>

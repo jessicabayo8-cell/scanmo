@@ -35,6 +35,7 @@ import {
 } from '../config/accounts';
 import { AdminAnnouncement } from './AnnouncementModal';
 import { KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
+import { readFileTextSmart } from '../utils/documentParser';
 import { PublicUser } from './LoginPage';
 import { getUserReferralCode, getUserReferralLink } from '../utils/referral';
 import {
@@ -346,7 +347,7 @@ export function MyAccount({
     setLocalBusy('import');
     setLocalStatusMsg(null);
     try {
-      const text = await file.text();
+      const text = await readFileTextSmart(file);
       const parsed = JSON.parse(text) as WorkspaceBackupPayload;
       if (!parsed || !Array.isArray(parsed.students) || !Array.isArray(parsed.results)) {
         throw new Error('Invalid KeyPop backup file.');

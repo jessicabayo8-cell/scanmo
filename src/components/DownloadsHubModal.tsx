@@ -269,7 +269,7 @@ export function DownloadsHubModal({
           .join(','),
       ),
     ];
-    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const secSlug =
       selectedSection === 'ALL'
         ? 'all-sections'
@@ -284,7 +284,7 @@ export function DownloadsHubModal({
       'Dela Cruz, Juan M.,1001,123456789012,Grade 9,Rizal',
       'Santos, Maria Clara,1002,123456789013,Grade 9,Rizal',
     ].join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     triggerBlobDownload(blob, 'keypop-roster-template.csv');
     setStatusMsg('Downloaded Blank Roster Template CSV.');
   };
