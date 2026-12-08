@@ -168,6 +168,7 @@ export function EcrSyncModal({
   );
 
   const [syncing, setSyncing] = useState(false);
+  const [confirmingSync, setConfirmingSync] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [syncResult, setSyncResult] = useState<{
     sheetName: string;
@@ -237,16 +238,7 @@ export function EcrSyncModal({
     }
   };
 
-  const handleSync = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSyncResult(null);
-
-    if (scopedResults.length === 0) {
-      setError('No scanned or submitted scores in the selected section yet.');
-      return;
-    }
-
+  const buildSyncTargets = () => {
     const targets: Array<{ label: string; url: string; list: SavedScanResult[] }> = [];
     if (selectedSection === 'ALL' && Object.keys(ecrSectionLinks).length > 0) {
       const bySec = new Map<string, SavedScanResult[]>();
@@ -269,7 +261,34 @@ export function EcrSyncModal({
         targets.push({ label: selectedSection, url: cleanUrl, list: scopedResults });
       }
     }
+    return targets;
+  };
 
+  const handleRequestSync = (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSyncResult(null);
+
+    if (scopedResults.length === 0) {
+      setError('No scanned or submitted scores in the selected section yet.');
+      return;
+    }
+
+    const targets = buildSyncTargets();
+    if (targets.length === 0) {
+      setError('Paste your Google Apps Script Web App URL (starts with https://script.google.com/).');
+      return;
+    }
+
+    setConfirmingSync(true);
+  };
+
+  const handleConfirmAndSync = async () => {
+    setConfirmingSync(false);
+    setError(null);
+    setSyncResult(null);
+
+    const targets = buildSyncTargets();
     if (targets.length === 0) {
       setError('Paste your Google Apps Script Web App URL (starts with https://script.google.com/).');
       return;
@@ -641,7 +660,7 @@ export function EcrSyncModal({
           </div>
         )}
 
-        <form onSubmit={handleSync}>
+        <form onSubmit={handleRequestSync}>
           {isCurrentScopeLinked && !showUrlEditor ? (
             <div
               style={{
@@ -773,31 +792,78 @@ export function EcrSyncModal({
             </div>
           )}
 
+          {confirmingSync && (
+            <div
+              style={{
+                background: '#eff6ff',
+                border: '1px solid #93c5fd',
+                borderRadius: 12,
+                padding: '0.9rem 1rem',
+                marginBottom: '0.9rem',
+              }}
+            >
+              <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#1e3a8a', marginBottom: '0.3rem' }}>
+                Do you want to sync to eCR now?
+              </div>
+              <p style={{ margin: '0 0 0.7rem', fontSize: '0.84rem', color: '#1e40af', lineHeight: 1.45 }}>
+                This will push <strong>{scopedResults.length}</strong> score(s) from{' '}
+                <strong>{quiz.name}</strong> (
+                <strong>{selectedSection === 'ALL' ? 'All Sections' : selectedSection}</strong>) to{' '}
+                <strong>{sheetName.trim() || '1st Tab'}</strong>, Column <strong>{targetColumn}</strong>.
+              </p>
+              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setConfirmingSync(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => void handleConfirmAndSync()}
+                >
+                  <Send size={14} />
+                  <span>Yes, Sync Now</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {syncResult && (
             <div
-              className="alert-box"
               style={{
                 background: '#dcfce7',
                 color: '#14532d',
-                border: '1px solid #86efac',
-                marginBottom: '0.8rem',
+                border: '2px solid #22c55e',
+                borderRadius: 14,
+                padding: '1rem',
+                marginBottom: '0.9rem',
+                display: 'flex',
                 flexDirection: 'column',
-                alignItems: 'flex-start',
-                gap: '0.25rem',
+                gap: '0.45rem',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700 }}>
-                <CheckCircle2 size={16} />
-                <span>
-                  Synced {syncResult.updated} score(s) to {syncResult.sheetName} (Col {targetColumn})!
-                </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, fontSize: '0.98rem' }}>
+                <CheckCircle2 size={20} style={{ color: '#15803d', flexShrink: 0 }} />
+                <span>Sync Complete! Scores Saved to eCR</span>
+              </div>
+              <div style={{ fontSize: '0.86rem', lineHeight: 1.45 }}>
+                Successfully synced <strong>{syncResult.updated}</strong> score(s) to{' '}
+                <strong>{syncResult.sheetName}</strong> (Column <strong>{targetColumn}</strong>).
               </div>
               {syncResult.unmatchedCount > 0 && (
-                <div style={{ fontSize: '0.8rem', color: '#92400e' }}>
-                  {syncResult.unmatchedCount} unmatched:{' '}
+                <div style={{ fontSize: '0.8rem', color: '#92400e', background: '#fef3c7', padding: '0.45rem 0.65rem', borderRadius: 8 }}>
+                  <strong>{syncResult.unmatchedCount} unmatched student(s):</strong>{' '}
                   {(syncResult.unmatched ?? []).join(', ')}
                 </div>
               )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.2rem' }}>
+                <button type="button" className="btn btn-primary btn-sm" onClick={onClose}>
+                  Done / OK
+                </button>
+              </div>
             </div>
           )}
 

@@ -1136,6 +1136,8 @@ export function QuizMenu({
           </div>
         )}
       </div>
+    </section>
+
       {ecrModalOpen && (
         <EcrSyncModal
           quiz={quiz}
@@ -1145,7 +1147,6 @@ export function QuizMenu({
           onClose={() => setEcrModalOpen(false)}
         />
       )}
-    </section>
 
       {/* Shared Delete Confirmation Modal (works on both Desktop & Mobile) */}
       {confirmDelete && (
