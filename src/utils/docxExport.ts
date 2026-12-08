@@ -46,10 +46,10 @@ function wParagraph(
     '<w:rFonts w:ascii="Bookman Old Style" w:hAnsi="Bookman Old Style" w:cs="Bookman Old Style"/>',
     opts?.bold ? '<w:b/>' : '',
     opts?.italic ? '<w:i/>' : '',
-    `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`,
     `<w:color w:val="${opts?.color ?? '000000'}"/>`,
+    `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`,
   ].join('');
-  return `<w:p><w:pPr>${keepNextXml}${alignXml}${spacingXml}</w:pPr><w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
+  return `<w:p><w:pPr>${keepNextXml}${spacingXml}${alignXml}</w:pPr><w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
 }
 
 function dataUrlToBytes(dataUrl: string): { ext: 'png' | 'jpg'; bytes: Uint8Array } | null {
@@ -133,7 +133,7 @@ function wTable(
             }),
           )
           .join('');
-        return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:vAlign w:val="center"/><w:tcMar><w:top w:w="75" w:type="dxa"/><w:bottom w:w="75" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tcMar></w:tcPr>${cellParas}</w:tc>`;
+        return `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:tcMar><w:top w:w="75" w:type="dxa"/><w:bottom w:w="75" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>${cellParas}</w:tc>`;
       })
       .join('');
     return `<w:tr>${trPr}${tds}</w:tr>`;
@@ -317,6 +317,68 @@ function buildZipBlob(files: Array<{ name: string; content: string | Uint8Array 
   return new Blob([...localParts, ...centralParts, eocd] as BlobPart[], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
+}
+
+const DEFAULT_STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault>
+      <w:rPr>
+        <w:rFonts w:ascii="Bookman Old Style" w:hAnsi="Bookman Old Style" w:cs="Bookman Old Style"/>
+        <w:sz w:val="22"/>
+        <w:szCs w:val="22"/>
+      </w:rPr>
+    </w:rPrDefault>
+  </w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal">
+    <w:name w:val="Normal"/>
+  </w:style>
+</w:styles>`;
+
+const ROOT_RELS_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+function buildDocxPackageBlob(opts: {
+  documentXml: string;
+  extraRels?: string[];
+  extraContentTypeOverrides?: string[];
+  includeMediaTypes?: boolean;
+  extraFiles?: Array<{ name: string; content: string | Uint8Array }>;
+}): Blob {
+  const mediaTypes = opts.includeMediaTypes
+    ? `
+  <Default Extension="png" ContentType="image/png"/>
+  <Default Extension="jpg" ContentType="image/jpeg"/>
+  <Default Extension="jpeg" ContentType="image/jpeg"/>`
+    : '';
+  const extraOverrides = (opts.extraContentTypeOverrides ?? []).join('\n  ');
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>${mediaTypes}
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+  <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>${extraOverrides ? `\n  ${extraOverrides}` : ''}
+</Types>`;
+
+  const docRelsList = [
+    '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
+    ...(opts.extraRels ?? []),
+  ];
+  const docRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  ${docRelsList.join('\n  ')}
+</Relationships>`;
+
+  return buildZipBlob([
+    { name: '[Content_Types].xml', content: contentTypesXml },
+    { name: '_rels/.rels', content: ROOT_RELS_XML },
+    { name: 'word/_rels/document.xml.rels', content: docRelsXml },
+    { name: 'word/styles.xml', content: DEFAULT_STYLES_XML },
+    { name: 'word/document.xml', content: opts.documentXml },
+    ...(opts.extraFiles ?? []),
+  ]);
 }
 
 function inferGradeLevelFromSections(sections: SectionMpsLmsReport[]): string {
@@ -746,38 +808,23 @@ export function buildMpsLmsDocxBlob(params: {
   ${headerFooter.footerText ? wParagraph(headerFooter.footerText, { sizeHalfPt: 16, color: '64748B', align: 'center', spaceAfter: 0 }) : !ftrDrawing ? wParagraph('KeyPop Assessment Report • A4', { sizeHalfPt: 16, color: '64748B', align: 'center', spaceAfter: 0 }) : ''}
 </w:ftr>`;
 
-  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Default Extension="png" ContentType="image/png"/>
-  <Default Extension="jpg" ContentType="image/jpeg"/>
-  <Default Extension="jpeg" ContentType="image/jpeg"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-  <Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>
-  <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
-</Types>`;
-
-  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`;
-
-  const docRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
-  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>
-</Relationships>`;
-
-  return buildZipBlob([
-    { name: '[Content_Types].xml', content: contentTypesXml },
-    { name: '_rels/.rels', content: rootRelsXml },
-    { name: 'word/_rels/document.xml.rels', content: docRelsXml },
-    { name: 'word/header1.xml', content: headerXml },
-    { name: 'word/footer1.xml', content: footerXml },
-    { name: 'word/document.xml', content: documentXml },
-    ...mediaFiles,
-  ]);
+  return buildDocxPackageBlob({
+    documentXml,
+    includeMediaTypes: true,
+    extraContentTypeOverrides: [
+      '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>',
+      '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>',
+    ],
+    extraRels: [
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>',
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>',
+    ],
+    extraFiles: [
+      { name: 'word/header1.xml', content: headerXml },
+      { name: 'word/footer1.xml', content: footerXml },
+      ...mediaFiles,
+    ],
+  });
 }
 
 /**
@@ -818,33 +865,12 @@ export function buildMultiPageImageDocxBlob(
   <w:body>${bodyParts.join('')}${sectPr}</w:body>
 </w:document>`;
 
-  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Default Extension="png" ContentType="image/png"/>
-  <Default Extension="jpg" ContentType="image/jpeg"/>
-  <Default Extension="jpeg" ContentType="image/jpeg"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>`;
-
-  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`;
-
-  const docRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  ${rels.join('\n  ')}
-</Relationships>`;
-
-  return buildZipBlob([
-    { name: '[Content_Types].xml', content: contentTypesXml },
-    { name: '_rels/.rels', content: rootRelsXml },
-    { name: 'word/_rels/document.xml.rels', content: docRelsXml },
-    { name: 'word/document.xml', content: documentXml },
-    ...mediaFiles,
-  ]);
+  return buildDocxPackageBlob({
+    documentXml,
+    includeMediaTypes: true,
+    extraRels: rels,
+    extraFiles: mediaFiles,
+  });
 }
 
 export interface SectionScoreDocxRow {
@@ -1013,23 +1039,7 @@ export function buildSectionScoresDocxBlob(params: {
   </w:body>
 </w:document>`;
 
-  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>`;
-
-  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`;
-
-  return buildZipBlob([
-    { name: '[Content_Types].xml', content: contentTypesXml },
-    { name: '_rels/.rels', content: rootRelsXml },
-    { name: 'word/document.xml', content: documentXml },
-  ]);
+  return buildDocxPackageBlob({ documentXml });
 }
 
 export interface SubjectGradeDocxRow {
@@ -1212,21 +1222,5 @@ export function buildSubjectDataStatisticsDocxBlob(params: {
   </w:body>
 </w:document>`;
 
-  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-</Types>`;
-
-  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>`;
-
-  return buildZipBlob([
-    { name: '[Content_Types].xml', content: contentTypesXml },
-    { name: '_rels/.rels', content: rootRelsXml },
-    { name: 'word/document.xml', content: documentXml },
-  ]);
+  return buildDocxPackageBlob({ documentXml });
 }
