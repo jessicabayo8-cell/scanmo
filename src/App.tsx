@@ -19,6 +19,7 @@ import { NewQuizModal, QuizList } from './components/QuizList';
 import { NotificationPermissionModal } from './components/NotificationPermissionModal';
 import { QuizMenu } from './components/QuizMenu';
 import { SplashScreen } from './components/SplashScreen';
+import { StudentOnlineLinksModal } from './components/StudentOnlineLinksModal';
 import { StudentOnlineSheet } from './components/StudentOnlineSheet';
 import { mergeStudentRecords, SAMPLE_STUDENT_ROSTER, StudentRoster } from './components/StudentRoster';
 import { createEmptyAnswerKey } from './components/AnswerKeyEditor';
@@ -97,6 +98,9 @@ export function App() {
   const [lockSearch, setLockSearch] = useState('');
   const [ecrModalQuiz, setEcrModalQuiz] = useState<Quiz | null>(null);
   const [docxModalQuiz, setDocxModalQuiz] = useState<Quiz | null>(null);
+  const [studentLinksModalQuiz, setStudentLinksModalQuiz] = useState<Quiz | null>(null);
+  const [onlineSubmitNotice, setOnlineSubmitNotice] = useState<string | null>(null);
+  const knownResultIdsRef = useRef<Set<string> | null>(null);
   const [docxModalSection, setDocxModalSection] = useState<string>('ALL');
   const [downloadsHubOpen, setDownloadsHubOpen] = useState(false);
   const [downloadsInitQuiz, setDownloadsInitQuiz] = useState<string | undefined>(undefined);
@@ -468,6 +472,32 @@ export function App() {
           const nextScriptUrl = data.ecrScriptUrl ?? '';
           const nextSectionLinks = data.ecrSectionLinks ?? {};
           setStudents(data.students);
+
+          // Notify teacher immediately when a new online student answer sheet is submitted
+          if (knownResultIdsRef.current === null) {
+            knownResultIdsRef.current = new Set(data.results.map((r) => r.id));
+          } else {
+            const newlySubmitted = data.results.filter(
+              (r) => !knownResultIdsRef.current!.has(r.id) && r.id.startsWith('online-'),
+            );
+            for (const r of data.results) knownResultIdsRef.current.add(r.id);
+            if (newlySubmitted.length > 0 && !cancelled) {
+              const first = newlySubmitted[0];
+              const msg =
+                newlySubmitted.length === 1
+                  ? `${first.fullName} (${first.section || 'Online'}) submitted ${first.testTitle}: ${first.score}/${first.total} (${Math.round(first.percentage)}%)`
+                  : `${newlySubmitted.length} students just submitted their online answer sheets!`;
+              setOnlineSubmitNotice(msg);
+              window.setTimeout(() => setOnlineSubmitNotice(null), 9000);
+              if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+                try {
+                  new Notification('Online Answer Sheet Submitted', { body: msg });
+                } catch {
+                  // ignore
+                }
+              }
+            }
+          }
           void hydrateCapturedSheetsLocal(currentUser.id, data.results).then((hydrated) => {
             if (!cancelled) {
               setResults((prev) => {
@@ -620,7 +650,8 @@ export function App() {
     if (sp.get('studentQuiz') === '1') {
       const t = (sp.get('t') ?? '').trim();
       const q = (sp.get('q') ?? '').trim();
-      if (t && q) return { teacherId: t, quizId: q };
+      const stu = (sp.get('stu') ?? '').trim();
+      if (t && q) return { teacherId: t, quizId: q, stu };
     }
     return null;
   })();
@@ -630,6 +661,7 @@ export function App() {
       <StudentOnlineSheet
         teacherId={studentQueryParams.teacherId}
         quizId={studentQueryParams.quizId}
+        prefilledStudentKey={studentQueryParams.stu || undefined}
       />
     );
   }
@@ -1078,14 +1110,9 @@ export function App() {
                 if (target) setDocxModalQuiz(target);
               }}
               onCopyStudentLink={(quizId) => {
-                if (typeof window === 'undefined') return;
-                const url = `${window.location.origin}/?studentQuiz=1&t=${encodeURIComponent(currentUser.id)}&q=${encodeURIComponent(quizId)}`;
-                if (navigator.clipboard?.writeText) {
-                  void navigator.clipboard.writeText(url);
-                  setSyncDoneMessage('Student online answer sheet link copied!');
-                  window.setTimeout(() => setSyncDoneMessage(null), 3500);
-                } else {
-                  window.prompt('Copy this student answer sheet link:', url);
+                const target = visibleQuizzes.find((q) => q.id === quizId);
+                if (target) {
+                  setStudentLinksModalQuiz(target);
                 }
               }}
               onEditQuizKey={(quizId) => {
@@ -1364,6 +1391,60 @@ export function App() {
           </div>
         )}
       </main>
+
+      {studentLinksModalQuiz && (
+        <StudentOnlineLinksModal
+          quiz={studentLinksModalQuiz}
+          teacherId={currentUser.id}
+          students={students}
+          onClose={() => setStudentLinksModalQuiz(null)}
+        />
+      )}
+
+      {onlineSubmitNotice && (
+        <div
+          className="no-print"
+          role="status"
+          style={{
+            position: 'fixed',
+            top: '1rem',
+            right: '1rem',
+            left: '1rem',
+            maxWidth: 460,
+            margin: '0 auto',
+            zIndex: 270,
+            background: '#14532d',
+            color: '#ffffff',
+            border: '1.5px solid #86efac',
+            borderRadius: 12,
+            padding: '0.75rem 1rem',
+            boxShadow: '0 14px 35px rgba(15, 23, 42, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.65rem',
+          }}
+        >
+          <div style={{ fontSize: '0.86rem', fontWeight: 700, lineHeight: 1.4 }}>
+            📩 {onlineSubmitNotice}
+          </div>
+          <button
+            type="button"
+            onClick={() => setOnlineSubmitNotice(null)}
+            aria-label="Dismiss notification"
+            style={{
+              background: 'rgba(255,255,255,0.18)',
+              border: 'none',
+              color: '#ffffff',
+              borderRadius: 6,
+              padding: '0.25rem 0.45rem',
+              cursor: 'pointer',
+            }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {docxModalQuiz && (
         <DocxReportModal

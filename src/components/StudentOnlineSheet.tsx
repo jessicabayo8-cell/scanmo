@@ -7,6 +7,7 @@ import { KeyPopLogo } from './KeyPopLogo';
 interface StudentOnlineSheetProps {
   teacherId: string;
   quizId: string;
+  prefilledStudentKey?: string;
 }
 
 interface PublicQuizInfo {
@@ -40,7 +41,7 @@ function getOrCreateSessionId(teacherId: string, quizId: string): string {
   }
 }
 
-export function StudentOnlineSheet({ teacherId, quizId }: StudentOnlineSheetProps) {
+export function StudentOnlineSheet({ teacherId, quizId, prefilledStudentKey }: StudentOnlineSheetProps) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [quiz, setQuiz] = useState<PublicQuizInfo | null>(null);
@@ -75,12 +76,23 @@ export function StudentOnlineSheet({ teacherId, quizId }: StudentOnlineSheetProp
     setLoadError(null);
 
     Promise.all([
-      fetch(`/api/student-quiz?t=${encodeURIComponent(teacherId)}&q=${encodeURIComponent(quizId)}`).then(
+      fetch(
+        `/api/student-quiz?t=${encodeURIComponent(teacherId)}&q=${encodeURIComponent(quizId)}${
+          prefilledStudentKey ? `&stu=${encodeURIComponent(prefilledStudentKey)}` : ''
+        }`,
+      ).then(
         async (res) => {
           const data = (await res.json()) as {
             quiz?: PublicQuizInfo;
             teacherName?: string;
             schoolName?: string;
+            prefilledStudent?: {
+              id: string;
+              scanmoId: string;
+              fullName: string;
+              gradeLevel: string;
+              section: string;
+            };
             error?: string;
           };
           if (!res.ok || !data.quiz) {
@@ -103,6 +115,12 @@ export function StudentOnlineSheet({ teacherId, quizId }: StudentOnlineSheetProp
           setSchoolName(data.schoolName || '');
           if (data.quiz.gradeLevel) setGradeLevel(data.quiz.gradeLevel);
         }
+        if (data.prefilledStudent) {
+          if (data.prefilledStudent.fullName) setFullName(data.prefilledStudent.fullName);
+          if (data.prefilledStudent.scanmoId) setStudentId(data.prefilledStudent.scanmoId);
+          if (data.prefilledStudent.gradeLevel) setGradeLevel(data.prefilledStudent.gradeLevel);
+          if (data.prefilledStudent.section) setSection(data.prefilledStudent.section);
+        }
         if (lockRes.status === 'locked') {
           setIsLocked(true);
           setExamStarted(true);
@@ -120,7 +138,7 @@ export function StudentOnlineSheet({ teacherId, quizId }: StudentOnlineSheetProp
     return () => {
       cancelled = true;
     };
-  }, [teacherId, quizId, sessionId]);
+  }, [teacherId, quizId, prefilledStudentKey, sessionId]);
 
   const notifyServerLocked = useCallback(async () => {
     try {

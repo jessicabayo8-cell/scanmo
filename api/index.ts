@@ -908,6 +908,7 @@ export default async function handler(
       const parsed = new URL(req.url ?? '/', 'http://localhost');
       const teacherId = (parsed.searchParams.get('t') ?? '').trim();
       const quizId = (parsed.searchParams.get('q') ?? '').trim();
+      const stuParam = (parsed.searchParams.get('stu') ?? '').trim();
       if (!teacherId || !quizId) {
         sendJson(res, 400, { error: 'Missing teacher or quiz link parameters.' });
         return;
@@ -929,6 +930,21 @@ export default async function handler(
         return;
       }
 
+      const matchedStu = stuParam
+        ? (ws.students as Array<{
+            id: string;
+            scanmoId?: string;
+            fullName?: string;
+            gradeLevel?: string;
+            section?: string;
+            quizClass?: string;
+          }>).find(
+            (s) =>
+              s.id === stuParam ||
+              (s.scanmoId && s.scanmoId.trim().toLowerCase() === stuParam.toLowerCase()),
+          )
+        : undefined;
+
       const meta = await readMeta();
       const teacher = meta.accounts.find((a) => a.id === teacherId);
       sendJson(res, 200, {
@@ -943,6 +959,17 @@ export default async function handler(
         },
         teacherName: teacher?.fullName ?? 'Teacher',
         schoolName: teacher?.schoolName ?? '',
+        ...(matchedStu
+          ? {
+              prefilledStudent: {
+                id: matchedStu.id,
+                scanmoId: matchedStu.scanmoId ?? '',
+                fullName: matchedStu.fullName ?? '',
+                gradeLevel: matchedStu.gradeLevel ?? '',
+                section: matchedStu.section || matchedStu.quizClass || '',
+              },
+            }
+          : {}),
       });
       return;
     }

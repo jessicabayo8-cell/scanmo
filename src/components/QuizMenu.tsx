@@ -28,6 +28,7 @@ import { FullScreenScanner } from './FullScreenScanner';
 import { QuizStatisticsCard } from './QuizStatisticsCard';
 import { ResultsTable } from './ResultsTable';
 import { ScanAndGrade } from './ScanAndGrade';
+import { StudentOnlineLinksModal } from './StudentOnlineLinksModal';
 import { SubjectGradeSummaryCard } from './SubjectGradeSummaryCard';
 
 type QuizView = 'menu' | 'edit-key' | 'scan' | 'review' | 'analysis' | 'upload-scan';
@@ -104,21 +105,9 @@ export function QuizMenu({
   const [detailTab, setDetailTab] = useState<'details' | 'statistics'>('details');
   const [sectionFilter, setSectionFilter] = useState<string>('ALL');
   const [fsOpen, setFsOpen] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
+  const [studentLinksOpen, setStudentLinksOpen] = useState(false);
   const [ecrModalOpen, setEcrModalOpen] = useState(false);
   const [docxModalOpen, setDocxModalOpen] = useState(false);
-
-  const handleCopyStudentLink = () => {
-    if (!teacherId || typeof window === 'undefined') return;
-    const url = `${window.location.origin}/?studentQuiz=1&t=${encodeURIComponent(teacherId)}&q=${encodeURIComponent(quiz.id)}`;
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(url);
-    } else {
-      window.prompt('Copy this student answer sheet link:', url);
-    }
-    setLinkCopied(true);
-    window.setTimeout(() => setLinkCopied(false), 2600);
-  };
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const quizResults = results.filter((r) => r.testTitle === quiz.name);
@@ -574,11 +563,11 @@ export function QuizMenu({
                     <button
                       type="button"
                       className="btn btn-soft btn-sm"
-                      onClick={handleCopyStudentLink}
-                      title="Copy online answer sheet link for students"
+                      onClick={() => setStudentLinksOpen(true)}
+                      title="Pick a student & copy their personalized online answer sheet link"
                     >
                       <Link2 size={13} />
-                      <span>{linkCopied ? 'Link Copied!' : 'Student Link'}</span>
+                      <span>Student Links</span>
                     </button>
                   )}
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => setView('edit-key')}>
@@ -1070,6 +1059,17 @@ export function QuizMenu({
           <span>ITEM ANALYSIS</span>
         </button>
 
+        {teacherId && (
+          <button
+            type="button"
+            className="quiz-action-btn"
+            onClick={() => setStudentLinksOpen(true)}
+          >
+            <div className="quiz-action-icon"><Link2 size={22} /></div>
+            <span>ONLINE LINKS</span>
+          </button>
+        )}
+
         <button
           type="button"
           className="quiz-action-btn"
@@ -1090,6 +1090,16 @@ export function QuizMenu({
           <span>TAG REPORT</span>
         </button>
       </div>
+
+      {/* danger zone & modals */}
+      {studentLinksOpen && teacherId && (
+        <StudentOnlineLinksModal
+          quiz={quiz}
+          teacherId={teacherId}
+          students={students}
+          onClose={() => setStudentLinksOpen(false)}
+        />
+      )}
 
       {/* Danger zone */}
       <div className="quiz-danger-zone no-print">
