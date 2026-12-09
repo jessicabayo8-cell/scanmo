@@ -280,6 +280,56 @@ export function App() {
     };
   }, [currentUser?.id]);
 
+  // Live-sync centralized school master roster so all teachers & new signups in the same school automatically receive uploaded students
+  useEffect(() => {
+    const userId = currentUser?.id;
+    const hasSchool = Boolean(currentUser?.schoolName || currentUser?.schoolId);
+    if (!userId || !hasSchool) return;
+    let cancelled = false;
+
+    const pullSchoolRoster = async () => {
+      try {
+        const res = await fetch(
+          `/api/school-roster?userId=${encodeURIComponent(userId)}&t=${Date.now()}`,
+          { cache: 'no-store' },
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          students?: StudentRecord[];
+          nextKeyPopId?: string;
+        };
+        if (cancelled) return;
+        if (data.nextKeyPopId) setNextKeyPopId(data.nextKeyPopId);
+        if (Array.isArray(data.students) && data.students.length > 0) {
+          setStudents((prev) => mergeStudentRecords(prev, data.students!));
+        }
+      } catch {
+        // ignore offline/transient error
+      }
+    };
+
+    void pullSchoolRoster();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void pullSchoolRoster();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    const rosterPollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void pullSchoolRoster();
+      }
+    }, 12000);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(rosterPollId);
+    };
+  }, [currentUser?.id, currentUser?.schoolId, currentUser?.schoolName]);
+
   const runSyncNow = useCallback(
     async (userIdOverride?: string) => {
       const uid = userIdOverride ?? currentUser?.id;
@@ -1296,6 +1346,12 @@ export function App() {
               setStudents(nextStudents);
               setResults(nextResults);
               void pushSync({ students: nextStudents, results: nextResults });
+              if (currentUser?.id) {
+                void fetch(
+                  `/api/school-roster/${encodeURIComponent(studentId)}?userId=${encodeURIComponent(currentUser.id)}`,
+                  { method: 'DELETE' },
+                ).catch(() => {});
+              }
             }}
             onUpdateResult={(updated) => handleReplaceResult(updated.id, updated)}
           />
@@ -1336,6 +1392,12 @@ export function App() {
               setStudents(nextStudents);
               setResults(nextResults);
               void pushSync({ students: nextStudents, results: nextResults });
+              if (currentUser?.id) {
+                void fetch(
+                  `/api/school-roster/${encodeURIComponent(studentId)}?userId=${encodeURIComponent(currentUser.id)}`,
+                  { method: 'DELETE' },
+                ).catch(() => {});
+              }
             }}
           />
         )}

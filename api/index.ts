@@ -1037,7 +1037,79 @@ export default async function handler(
         return;
       }
       const school = (meta.schools ?? []).find((s) => s.id === acct.schoolId) ?? null;
-      const students = await readSchoolRoster(acct.schoolId);
+      let students = await readSchoolRoster(acct.schoolId);
+
+      // Backfill/merge existing students uploaded in workspaces of same-school admins/accounts
+      const sameSchoolAccounts = meta.accounts.filter(
+        (a) => a.schoolId === acct.schoolId && canManageSchoolRosterRole(a.role),
+      );
+      const fallbackPool =
+        sameSchoolAccounts.length > 0
+          ? sameSchoolAccounts
+          : meta.accounts.filter((a) => a.schoolId === acct.schoolId);
+
+      if (fallbackPool.length > 0) {
+        const byIdentity = new Map<string, MasterStudentRecord>();
+        const idKey = (s: { lrn?: string; quizClass?: string; section?: string; fullName?: string }) => {
+          const lrn = normalizeLrnKey(s.lrn ?? '');
+          if (lrn && lrn.length >= 6) return `lrn:${lrn}`;
+          return `${(s.quizClass || s.section || 'unassigned').trim().toLowerCase()}::${(s.fullName || '').trim().toLowerCase()}`;
+        };
+        for (const existing of students) {
+          byIdentity.set(idKey(existing), existing);
+        }
+        let changed = false;
+        const usedIds = new Set(students.map((s) => String(s.scanmoId ?? '').trim()).filter(Boolean));
+        for (const member of fallbackPool) {
+          try {
+            const mWs = await readWorkspace(member.id);
+            const wsStudents = Array.isArray(mWs.students) ? mWs.students : [];
+            for (const rawItem of wsStudents) {
+              if (!rawItem || typeof rawItem !== 'object') continue;
+              const raw = rawItem as Record<string, unknown>;
+              const fullName =
+                String(raw.fullName ?? '').trim() ||
+                `${String(raw.firstName ?? '').trim()} ${String(raw.lastName ?? '').trim()}`.trim();
+              if (!fullName) continue;
+              const lrn = String(raw.lrn ?? '').trim();
+              const quizClass = String(raw.quizClass ?? raw.section ?? 'Unassigned').trim() || 'Unassigned';
+              const section = String(raw.section ?? quizClass).trim() || 'Unassigned';
+              const k = idKey({ lrn, quizClass, section, fullName });
+              if (!byIdentity.has(k)) {
+                let scanmoId = String(raw.scanmoId ?? '').trim();
+                if (!scanmoId || usedIds.has(scanmoId)) {
+                  scanmoId = await allocateNextKeyPopId(acct.schoolId, usedIds);
+                }
+                usedIds.add(scanmoId);
+                const rec: MasterStudentRecord = {
+                  id: String(raw.id ?? '').trim() || `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  scanmoId,
+                  lrn,
+                  firstName: String(raw.firstName ?? '').trim(),
+                  lastName: String(raw.lastName ?? '').trim(),
+                  fullName,
+                  gradeLevel: String(raw.gradeLevel ?? 'Unassigned').trim() || 'Unassigned',
+                  section,
+                  quizClass,
+                  schoolId: acct.schoolId,
+                  departments: member.department ? [member.department] : [],
+                  addedByUserId: member.id,
+                  updatedAt: new Date().toISOString(),
+                };
+                byIdentity.set(k, rec);
+                changed = true;
+              }
+            }
+          } catch {
+            // ignore workspace read error
+          }
+        }
+        if (changed) {
+          students = Array.from(byIdentity.values());
+          await writeSchoolRoster(acct.schoolId, students);
+        }
+      }
+
       const usedIds = new Set(students.map((s) => String(s.scanmoId ?? '').trim()).filter(Boolean));
       const nextKeyPopId = await peekNextKeyPopId(acct.schoolId, usedIds);
       sendJson(res, 200, {
@@ -1045,6 +1117,27 @@ export default async function handler(
         students,
         nextKeyPopId,
       });
+      return;
+    }
+
+    // DELETE /api/school-roster/:studentId?userId=... (Super Admin & Dept Admin only)
+    if (url.startsWith('/api/school-roster/') && req.method === 'DELETE') {
+      const studentId = decodeURIComponent(url.slice('/api/school-roster/'.length));
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const userId = (parsed.searchParams.get('userId') ?? '').trim();
+      const meta = await readMeta();
+      ensureSchoolsBackfilled(meta);
+      const acct = meta.accounts.find((a) => a.id === userId);
+      if (!acct || !canManageSchoolRosterRole(acct.role)) {
+        sendJson(res, 403, { error: 'Only Super Admins and Department Admins can remove students.' });
+        return;
+      }
+      if (acct.schoolId) {
+        const roster = await readSchoolRoster(acct.schoolId);
+        const nextRoster = roster.filter((s) => s.id !== studentId);
+        await writeSchoolRoster(acct.schoolId, nextRoster);
+      }
+      sendJson(res, 200, { ok: true });
       return;
     }
 
@@ -1247,6 +1340,66 @@ export default async function handler(
       if (body.docxHeaderFooter !== undefined) ws.docxHeaderFooter = body.docxHeaderFooter;
       if (body.curriculumBanks !== undefined) ws.curriculumBanks = body.curriculumBanks;
       await writeWorkspace(userId, ws);
+
+      // Mirror admin student updates to centralized school master roster
+      if (Array.isArray(body.students) && userId) {
+        try {
+          const meta = await readMeta();
+          ensureSchoolsBackfilled(meta);
+          const acct = meta.accounts.find((a) => a.id === userId);
+          if (acct && acct.schoolId && canManageSchoolRosterRole(acct.role)) {
+            const roster = await readSchoolRoster(acct.schoolId);
+            const byIdentity = new Map<string, MasterStudentRecord>();
+            const idKey = (s: { lrn?: string; quizClass?: string; section?: string; fullName?: string }) => {
+              const lrn = normalizeLrnKey(s.lrn ?? '');
+              if (lrn && lrn.length >= 6) return `lrn:${lrn}`;
+              return `${(s.quizClass || s.section || 'unassigned').trim().toLowerCase()}::${(s.fullName || '').trim().toLowerCase()}`;
+            };
+            for (const existing of roster) byIdentity.set(idKey(existing), existing);
+            const usedIds = new Set(roster.map((s) => String(s.scanmoId ?? '').trim()).filter(Boolean));
+            let changed = false;
+            for (const rawItem of body.students) {
+              if (!rawItem || typeof rawItem !== 'object') continue;
+              const raw = rawItem as Record<string, unknown>;
+              const fullName = String(raw.fullName ?? '').trim();
+              if (!fullName) continue;
+              const lrn = String(raw.lrn ?? '').trim();
+              const quizClass = String(raw.quizClass ?? raw.section ?? 'Unassigned').trim() || 'Unassigned';
+              const section = String(raw.section ?? quizClass).trim() || 'Unassigned';
+              const k = idKey({ lrn, quizClass, section, fullName });
+              if (!byIdentity.has(k)) {
+                let scanmoId = String(raw.scanmoId ?? '').trim();
+                if (!scanmoId || usedIds.has(scanmoId)) {
+                  scanmoId = await allocateNextKeyPopId(acct.schoolId, usedIds);
+                }
+                usedIds.add(scanmoId);
+                byIdentity.set(k, {
+                  id: String(raw.id ?? '').trim() || `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  scanmoId,
+                  lrn,
+                  firstName: String(raw.firstName ?? '').trim(),
+                  lastName: String(raw.lastName ?? '').trim(),
+                  fullName,
+                  gradeLevel: String(raw.gradeLevel ?? 'Unassigned').trim() || 'Unassigned',
+                  section,
+                  quizClass,
+                  schoolId: acct.schoolId,
+                  departments: acct.department ? [acct.department] : [],
+                  addedByUserId: acct.id,
+                  updatedAt: new Date().toISOString(),
+                });
+                changed = true;
+              }
+            }
+            if (changed) {
+              await writeSchoolRoster(acct.schoolId, Array.from(byIdentity.values()));
+            }
+          }
+        } catch {
+          // ignore roster mirror error
+        }
+      }
+
       sendJson(res, 200, { ok: true });
       return;
     }
