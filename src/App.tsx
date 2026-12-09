@@ -223,36 +223,60 @@ export function App() {
     };
   }, [currentUser?.id]);
 
-  // Refresh currentUser from server on mount/login so role, department, and gradeLevel stay up-to-date
+  // Refresh currentUser from server on mount, focus, and every 8s so role, school, department, and gradeLevel reflect immediately without refreshing
   useEffect(() => {
     const userId = currentUser?.id;
     if (!userId) return;
     let cancelled = false;
-    fetch('/api/accounts')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { accounts?: PublicUser[] } | null) => {
-        if (cancelled || !data?.accounts) return;
-        const fresh = data.accounts.find((a) => a.id === userId);
-        if (fresh) {
-          setCurrentUser((prev) =>
-            prev &&
-            prev.role === fresh.role &&
-            prev.schoolName === fresh.schoolName &&
-            prev.department === fresh.department &&
-            prev.gradeLevel === fresh.gradeLevel &&
-            prev.licenseDuration === fresh.licenseDuration &&
-            prev.licenseExpiresAt === fresh.licenseExpiresAt &&
-            prev.fullName === fresh.fullName
-              ? prev
-              : fresh,
-          );
-        }
-      })
-      .catch(() => {
+
+    const refreshCurrentUser = async () => {
+      try {
+        const res = await fetch(
+          `/api/auth/me?userId=${encodeURIComponent(userId)}&t=${Date.now()}`,
+          { cache: 'no-store' },
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { user?: PublicUser };
+        const fresh = data.user;
+        if (!fresh || cancelled) return;
+        setCurrentUser((prev) =>
+          prev &&
+          prev.role === fresh.role &&
+          prev.schoolId === fresh.schoolId &&
+          prev.schoolName === fresh.schoolName &&
+          prev.department === fresh.department &&
+          prev.gradeLevel === fresh.gradeLevel &&
+          prev.licenseDuration === fresh.licenseDuration &&
+          prev.licenseExpiresAt === fresh.licenseExpiresAt &&
+          prev.fullName === fresh.fullName
+            ? prev
+            : fresh,
+        );
+      } catch {
         // ignore network error
-      });
+      }
+    };
+
+    void refreshCurrentUser();
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshCurrentUser();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshCurrentUser();
+      }
+    }, 8000);
+
     return () => {
       cancelled = true;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(pollId);
     };
   }, [currentUser?.id]);
 

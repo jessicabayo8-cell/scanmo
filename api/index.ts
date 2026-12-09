@@ -692,6 +692,29 @@ export default async function handler(
       return;
     }
 
+    // GET /api/auth/me?userId=... (live account role/school/dept refresh, never cached)
+    if (url === '/api/auth/me' && req.method === 'GET') {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const userId = (parsed.searchParams.get('userId') ?? '').trim();
+      const meta = await readMeta();
+      const matched = meta.accounts.find((a) => a.id === userId);
+      if (!matched) {
+        sendJson(res, 404, { error: 'Account not found.' });
+        return;
+      }
+      if (matched.schoolName && !matched.schoolId) {
+        const school = resolveOrCreateSchool(meta, matched.schoolName);
+        if (school) {
+          matched.schoolId = school.id;
+          matched.schoolName = school.displayName;
+          await writeMeta(meta);
+        }
+      }
+      sendJson(res, 200, { user: sanitizeUser(matched) });
+      return;
+    }
+
     // POST /api/auth/login
     if (url === '/api/auth/login' && req.method === 'POST') {
       const body = await readJsonBody<{ email?: string; password?: string }>(req);

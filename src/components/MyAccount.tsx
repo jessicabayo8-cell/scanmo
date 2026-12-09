@@ -925,10 +925,13 @@ export function MyAccount({
           gradeLevel: editRole === 'teacher' ? editGrade : '',
         }),
       });
+      const data = (await res.json()) as { user?: PublicUser; error?: string };
       if (!res.ok) {
-        const data = (await res.json()) as { error?: string };
         setMsg(data.error ?? 'Failed to update account.');
         return;
+      }
+      if (id === currentUser.id && data.user) {
+        onUserUpdated?.(data.user);
       }
       setEditId(null);
       await loadAccounts();
@@ -1012,10 +1015,30 @@ export function MyAccount({
         <div className="card">
           <h2 className="card-title">
             <span>User Information</span>
-            <span className="badge badge-blue">{isAdmin ? 'Admin' : 'Teacher'}</span>
+            <span className="badge badge-blue">
+              {currentUser.role === 'developer'
+                ? 'Developer Admin'
+                : currentUser.role === 'super_admin'
+                  ? 'Super Admin'
+                  : currentUser.role === 'dept_admin'
+                    ? `Dept Admin (${currentUser.department || 'Unassigned'})`
+                    : 'Teacher'}
+            </span>
           </h2>
 
           <div className="account-info-list">
+            <div className="account-info-row">
+              <span>Account Type</span>
+              <strong>
+                {currentUser.role === 'developer'
+                  ? 'Developer Admin'
+                  : currentUser.role === 'super_admin'
+                    ? 'Super Admin'
+                    : currentUser.role === 'dept_admin'
+                      ? 'Department Admin'
+                      : 'Teacher'}
+              </strong>
+            </div>
             <div className="account-info-row">
               <span>Full Name</span>
               <strong>{currentUser.fullName}</strong>
