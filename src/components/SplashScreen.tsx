@@ -6,22 +6,57 @@ interface SplashScreenProps {
 }
 
 export function SplashScreen({ onDone }: SplashScreenProps) {
+  const [isMobile] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    return window.matchMedia('(max-width: 768px)').matches;
+  });
+  const [phase, setPhase] = useState<'kpop' | 'keypop'>(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(max-width: 768px)').matches
+      ? 'kpop'
+      : 'keypop',
+  );
+  const [kpopExiting, setKpopExiting] = useState(false);
   const [fadingOut, setFadingOut] = useState(false);
 
   useEffect(() => {
+    if (!isMobile) {
+      const fadeTimer = window.setTimeout(() => {
+        setFadingOut(true);
+      }, 1550);
+
+      const doneTimer = window.setTimeout(() => {
+        onDone();
+      }, 1950);
+
+      return () => {
+        window.clearTimeout(fadeTimer);
+        window.clearTimeout(doneTimer);
+      };
+    }
+
+    const kpopExitTimer = window.setTimeout(() => {
+      setKpopExiting(true);
+    }, 1500);
+
+    const switchToKeypopTimer = window.setTimeout(() => {
+      setPhase('keypop');
+    }, 1780);
+
     const fadeTimer = window.setTimeout(() => {
       setFadingOut(true);
-    }, 1550);
+    }, 3350);
 
     const doneTimer = window.setTimeout(() => {
       onDone();
-    }, 1950);
+    }, 3750);
 
     return () => {
+      window.clearTimeout(kpopExitTimer);
+      window.clearTimeout(switchToKeypopTimer);
       window.clearTimeout(fadeTimer);
       window.clearTimeout(doneTimer);
     };
-  }, [onDone]);
+  }, [isMobile, onDone]);
 
   return (
     <div
@@ -33,17 +68,28 @@ export function SplashScreen({ onDone }: SplashScreenProps) {
       role="status"
       aria-label="Loading KeyPop"
     >
-      <div className="kp-splash-inner">
-        <div className="kp-splash-logo-wrap">
-          <div className="kp-splash-ring" />
-          <div className="kp-splash-logo-box">
-            <KeyPopLogo size={54} variant="solid" />
-          </div>
-          <div className="kp-splash-scanbeam" />
+      {phase === 'kpop' ? (
+        <div className={`kp-presplash-kpop ${kpopExiting ? 'kp-presplash-kpop-out' : ''}`}>
+          <div className="kp-presplash-glow" />
+          <img
+            src="/kpop-kei.gif"
+            alt="KeyPop Intro"
+            className="kp-presplash-gif"
+          />
         </div>
-        <h1 className="kp-splash-title">KeyPop</h1>
-        <p className="kp-splash-sub">Fast Classroom OMR &amp; Grading</p>
-      </div>
+      ) : (
+        <div className={`kp-splash-inner ${isMobile ? 'kp-splash-zoom-in' : ''}`}>
+          <div className="kp-splash-logo-wrap">
+            <div className="kp-splash-ring" />
+            <div className="kp-splash-logo-box">
+              <KeyPopLogo size={54} variant="solid" />
+            </div>
+            <div className="kp-splash-scanbeam" />
+          </div>
+          <h1 className="kp-splash-title">KeyPop</h1>
+          <p className="kp-splash-sub">Fast Classroom OMR &amp; Grading</p>
+        </div>
+      )}
     </div>
   );
 }
