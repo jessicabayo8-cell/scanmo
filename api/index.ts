@@ -3,6 +3,30 @@ import { neon } from '@neondatabase/serverless';
 import { Redis } from '@upstash/redis';
 
 type LicenseDuration = 'trial' | '1m' | '3m' | '1y' | 'lifetime';
+type UserRole = 'developer' | 'super_admin' | 'dept_admin' | 'teacher';
+
+interface SchoolRecord {
+  id: string;
+  displayName: string;
+  normalizedName: string;
+  createdAt: string;
+}
+
+interface MasterStudentRecord {
+  id: string;
+  scanmoId: string;
+  lrn: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  gradeLevel: string;
+  section: string;
+  quizClass: string;
+  schoolId: string;
+  departments?: string[];
+  addedByUserId?: string;
+  updatedAt: string;
+}
 
 interface LicenseCodeRecord {
   id: string;
@@ -20,7 +44,8 @@ interface TeacherAccount {
   email: string;
   password: string;
   fullName: string;
-  role: 'developer' | 'teacher';
+  role: UserRole;
+  schoolId?: string;
   schoolName?: string;
   department?: string;
   gradeLevel?: string;
@@ -84,6 +109,30 @@ interface DbSchema {
 const REDIS_DB_KEY = 'scanmo:db:v1';
 const REDIS_META_KEY = 'keypop:meta:v1';
 const wsKey = (userId?: string) => `keypop:ws:${(userId || 'shared').trim()}`;
+const schoolRosterKey = (schoolId: string) => `keypop:school:roster:${schoolId}`;
+const schoolSeqKey = (schoolId: string) => `keypop:school:seq:${schoolId}`;
+
+function normalizeSchoolName(raw: string): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+function normalizeLrnKey(raw: string): string {
+  return String(raw ?? '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .trim()
+    .toUpperCase();
+}
+
+function isSuperAdminRole(role?: string): boolean {
+  return role === 'developer' || role === 'super_admin';
+}
+
+function canManageSchoolRosterRole(role?: string): boolean {
+  return role === 'developer' || role === 'super_admin' || role === 'dept_admin';
+}
 
 export interface AdminAnnouncement {
   id: string;
@@ -101,6 +150,7 @@ interface MetaSchema {
   licenses: LicenseCodeRecord[];
   announcements?: AdminAnnouncement[];
   eosyBackupReminderActive?: boolean;
+  schools?: SchoolRecord[];
 }
 
 function slimWorkspaceForCloud(ws: UserWorkspaceData): UserWorkspaceData {
@@ -281,6 +331,7 @@ function sanitizeUser(acct: TeacherAccount) {
     email: acct.email,
     fullName: acct.fullName,
     role: acct.role,
+    schoolId: acct.schoolId,
     schoolName: acct.schoolName,
     department: acct.department,
     gradeLevel: acct.gradeLevel,
@@ -488,16 +539,18 @@ export default async function handler(
           licenses: Array.isArray(stored.licenses) ? stored.licenses : [],
           announcements: Array.isArray(stored.announcements) ? stored.announcements : [],
           eosyBackupReminderActive: Boolean(stored.eosyBackupReminderActive),
+          schools: Array.isArray(stored.schools) ? stored.schools : [],
         };
       }
       const migrated = await migrateLegacyIfNeeded();
       if (migrated) {
-        return { accounts: migrated.accounts, licenses: migrated.licenses, announcements: [] };
+        return { accounts: migrated.accounts, licenses: migrated.licenses, announcements: [], schools: [] };
       }
       const fresh: MetaSchema = {
         accounts: [...DEVELOPER_ASSIGNED_ACCOUNTS],
         licenses: [],
         announcements: [],
+        schools: [],
       };
       await redis.set(REDIS_META_KEY, fresh);
       return fresh;
@@ -505,6 +558,91 @@ export default async function handler(
 
     const writeMeta = async (meta: MetaSchema) => {
       await redis.set(REDIS_META_KEY, meta);
+    };
+
+    const ensureSchoolsBackfilled = (meta: MetaSchema): SchoolRecord[] => {
+      const list: SchoolRecord[] = Array.isArray(meta.schools) ? [...meta.schools] : [];
+      const byNorm = new Map<string, SchoolRecord>();
+      for (const s of list) {
+        if (s.normalizedName) byNorm.set(s.normalizedName, s);
+      }
+      for (const acct of meta.accounts) {
+        const raw = (acct.schoolName ?? '').trim();
+        const norm = normalizeSchoolName(raw);
+        if (!norm) continue;
+        let existing = byNorm.get(norm);
+        if (!existing) {
+          const slug = norm.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
+          existing = {
+            id: `sch-${slug || Date.now()}`,
+            displayName: raw.replace(/\s+/g, ' ').trim(),
+            normalizedName: norm,
+            createdAt: acct.createdAt || new Date().toISOString(),
+          };
+          list.push(existing);
+          byNorm.set(norm, existing);
+        }
+        if (!acct.schoolId) {
+          acct.schoolId = existing.id;
+        }
+      }
+      meta.schools = list;
+      return list;
+    };
+
+    const resolveOrCreateSchool = (meta: MetaSchema, rawName: string): SchoolRecord | null => {
+      const cleaned = rawName.trim().replace(/\s+/g, ' ');
+      const norm = normalizeSchoolName(cleaned);
+      if (!norm) return null;
+      const list = ensureSchoolsBackfilled(meta);
+      const found = list.find((s) => s.normalizedName === norm);
+      if (found) return found;
+      const slug = norm.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
+      const uniqueId = list.some((s) => s.id === `sch-${slug}`)
+        ? `sch-${slug}-${Math.random().toString(36).slice(2, 6)}`
+        : `sch-${slug || Date.now()}`;
+      const created: SchoolRecord = {
+        id: uniqueId,
+        displayName: cleaned,
+        normalizedName: norm,
+        createdAt: new Date().toISOString(),
+      };
+      list.push(created);
+      meta.schools = list;
+      return created;
+    };
+
+    const readSchoolRoster = async (schoolId: string): Promise<MasterStudentRecord[]> => {
+      const stored = await redis.get<MasterStudentRecord[]>(schoolRosterKey(schoolId));
+      return Array.isArray(stored) ? stored : [];
+    };
+
+    const writeSchoolRoster = async (schoolId: string, list: MasterStudentRecord[]) => {
+      await redis.set(schoolRosterKey(schoolId), list);
+    };
+
+    const peekNextKeyPopId = async (schoolId: string, usedIds: Set<string>): Promise<string> => {
+      const currentSeq = Number((await redis.get<number>(schoolSeqKey(schoolId))) ?? 9999);
+      let candidate = Math.max(10000, Number.isFinite(currentSeq) ? currentSeq + 1 : 10000);
+      while (usedIds.has(String(candidate))) {
+        candidate += 1;
+      }
+      return String(candidate);
+    };
+
+    const allocateNextKeyPopId = async (schoolId: string, usedIds: Set<string>): Promise<string> => {
+      const key = schoolSeqKey(schoolId);
+      await redis.set(key, 9999, { nx: true });
+      let next = await redis.incr(key);
+      while (next < 10000 || usedIds.has(String(next))) {
+        if (next < 10000) {
+          await redis.set(key, 9999);
+        }
+        next = await redis.incr(key);
+      }
+      const idStr = String(next);
+      usedIds.add(idStr);
+      return idStr;
     };
 
     const readWorkspace = async (userId?: string): Promise<UserWorkspaceData> => {
@@ -540,6 +678,20 @@ export default async function handler(
 
     const url = resolveApiPath(req);
 
+    // GET /api/schools?q=... (public autocomplete for school signup & normalized auto-detect)
+    if (url === '/api/schools' && req.method === 'GET') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const q = normalizeSchoolName(parsed.searchParams.get('q') ?? '');
+      const meta = await readMeta();
+      const schools = ensureSchoolsBackfilled(meta);
+      const filtered = q
+        ? schools.filter((s) => s.normalizedName.includes(q))
+        : schools;
+      const sorted = [...filtered].sort((a, b) => a.displayName.localeCompare(b.displayName));
+      sendJson(res, 200, { schools: sorted.slice(0, 25) });
+      return;
+    }
+
     // POST /api/auth/login
     if (url === '/api/auth/login' && req.method === 'POST') {
       const body = await readJsonBody<{ email?: string; password?: string }>(req);
@@ -552,6 +704,14 @@ export default async function handler(
         sendJson(res, 401, { error: 'Invalid email/username or password.' });
         return;
       }
+      if (matched.schoolName && !matched.schoolId) {
+        const school = resolveOrCreateSchool(meta, matched.schoolName);
+        if (school) {
+          matched.schoolId = school.id;
+          matched.schoolName = school.displayName;
+          await writeMeta(meta);
+        }
+      }
       sendJson(res, 200, { user: sanitizeUser(matched) });
       return;
     }
@@ -562,7 +722,7 @@ export default async function handler(
         email?: string;
         password?: string;
         fullName?: string;
-        role?: 'teacher' | 'developer';
+        role?: UserRole;
         schoolName?: string;
         department?: string;
         gradeLevel?: string;
@@ -572,8 +732,11 @@ export default async function handler(
       const normEmail = (body.email ?? '').trim().toLowerCase();
       const password = body.password ?? '';
       const fullName = (body.fullName ?? '').trim();
-      const role: 'teacher' | 'developer' = body.role === 'developer' ? 'developer' : 'teacher';
-      const schoolName = (body.schoolName ?? '').trim();
+      const role: UserRole =
+        body.role === 'developer' || body.role === 'super_admin' || body.role === 'dept_admin'
+          ? body.role
+          : 'teacher';
+      const rawSchoolName = (body.schoolName ?? '').trim();
       const department = (body.department ?? '').trim();
       const gradeLevel = (body.gradeLevel ?? '').trim();
       const refInput = (body.referralCode ?? '').trim().toUpperCase();
@@ -583,7 +746,12 @@ export default async function handler(
         return;
       }
 
-      if (role === 'teacher' && (!schoolName || !department || !gradeLevel)) {
+      if (!rawSchoolName) {
+        sendJson(res, 400, { error: 'School Name is required for all accounts.' });
+        return;
+      }
+
+      if (role === 'teacher' && (!department || !gradeLevel)) {
         sendJson(res, 400, {
           error: 'School Name, Department, and Grade Level are required for teacher accounts.',
         });
@@ -596,6 +764,8 @@ export default async function handler(
         return;
       }
 
+      const resolvedSchool = resolveOrCreateSchool(meta, rawSchoolName);
+
       const referrer = refInput
         ? meta.accounts.find(
             (a) =>
@@ -607,7 +777,9 @@ export default async function handler(
 
       const createdAtIso = new Date().toISOString();
       const trialExpiresAt =
-        role === 'teacher' ? computeTrialExpiry14Weekdays(createdAtIso) : null;
+        role === 'teacher' || role === 'dept_admin'
+          ? computeTrialExpiry14Weekdays(createdAtIso)
+          : null;
       const newId = `acct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
       const created: TeacherAccount = {
@@ -616,10 +788,11 @@ export default async function handler(
         password,
         fullName,
         role,
-        schoolName: schoolName || undefined,
-        department: role === 'teacher' ? department : undefined,
-        gradeLevel: role === 'teacher' ? gradeLevel : undefined,
-        licenseDuration: role === 'teacher' ? 'trial' : 'lifetime',
+        schoolId: resolvedSchool?.id,
+        schoolName: resolvedSchool?.displayName || rawSchoolName,
+        department: department || undefined,
+        gradeLevel: gradeLevel || undefined,
+        licenseDuration: role === 'teacher' || role === 'dept_admin' ? 'trial' : 'lifetime',
         licenseExpiresAt: trialExpiresAt,
         referralCode: deriveReferralCode({ id: newId }),
         ...(referrer && referrer.email.trim().toLowerCase() !== normEmail
@@ -636,7 +809,7 @@ export default async function handler(
 
       meta.accounts.push(created);
       await writeMeta(meta);
-      sendJson(res, 201, { user: sanitizeUser(created) });
+      sendJson(res, 201, { user: sanitizeUser(created), school: resolvedSchool });
       return;
     }
 
@@ -697,10 +870,22 @@ export default async function handler(
       return;
     }
 
-    // GET /api/accounts
+    // GET /api/accounts (optionally scoped to schoolId for school super_admin)
     if (url === '/api/accounts' && req.method === 'GET') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const requesterId = (parsed.searchParams.get('requesterId') ?? '').trim();
       const meta = await readMeta();
-      sendJson(res, 200, { accounts: meta.accounts.map(sanitizeUser) });
+      ensureSchoolsBackfilled(meta);
+      let list = meta.accounts;
+      if (requesterId) {
+        const reqAcct = meta.accounts.find((a) => a.id === requesterId);
+        if (reqAcct && reqAcct.role === 'super_admin' && reqAcct.schoolId) {
+          list = list.filter((a) => a.schoolId === reqAcct.schoolId);
+        } else if (reqAcct && reqAcct.role !== 'developer') {
+          list = list.filter((a) => a.id === reqAcct.id);
+        }
+      }
+      sendJson(res, 200, { accounts: list.map(sanitizeUser) });
       return;
     }
 
@@ -719,10 +904,11 @@ export default async function handler(
       return;
     }
 
-    // PUT /api/accounts/:id
+    // PUT /api/accounts/:id (with Super Admin RBAC + normalized school resolution)
     if (url.startsWith('/api/accounts/') && req.method === 'PUT') {
       const id = decodeURIComponent(url.slice('/api/accounts/'.length));
       const body = await readJsonBody<{
+        requesterId?: string;
         role?: string;
         schoolName?: string;
         department?: string;
@@ -735,6 +921,33 @@ export default async function handler(
         sendJson(res, 404, { error: 'Account not found' });
         return;
       }
+      if (body.requesterId) {
+        const reqAcct = meta.accounts.find((a) => a.id === body.requesterId);
+        const isSelf = body.requesterId === id;
+        if (!reqAcct) {
+          sendJson(res, 403, { error: 'Unauthorized account update.' });
+          return;
+        }
+        if (!isSelf && !isSuperAdminRole(reqAcct.role)) {
+          sendJson(res, 403, {
+            error: 'Only Super Admins can modify other accounts or assign Department Admins.',
+          });
+          return;
+        }
+        if (
+          !isSelf &&
+          reqAcct.role === 'super_admin' &&
+          reqAcct.schoolId &&
+          meta.accounts[idx].schoolId !== reqAcct.schoolId
+        ) {
+          sendJson(res, 403, { error: 'Cannot modify accounts from a different school.' });
+          return;
+        }
+        if (body.role !== undefined && !isSuperAdminRole(reqAcct.role)) {
+          sendJson(res, 403, { error: 'Only Super Admins can change user roles.' });
+          return;
+        }
+      }
       if (body.newPassword !== undefined) {
         if (body.newPassword.length < 6) {
           sendJson(res, 400, { error: 'Password must be at least 6 characters.' });
@@ -742,11 +955,25 @@ export default async function handler(
         }
         meta.accounts[idx].password = body.newPassword;
       }
-      if (body.role && (body.role === 'teacher' || body.role === 'developer')) {
+      if (
+        body.role &&
+        (body.role === 'teacher' ||
+          body.role === 'dept_admin' ||
+          body.role === 'super_admin' ||
+          body.role === 'developer')
+      ) {
         meta.accounts[idx].role = body.role;
       }
       if (body.schoolName !== undefined) {
-        meta.accounts[idx].schoolName = body.schoolName.trim() || undefined;
+        const cleaned = body.schoolName.trim();
+        if (cleaned) {
+          const sch = resolveOrCreateSchool(meta, cleaned);
+          meta.accounts[idx].schoolId = sch?.id;
+          meta.accounts[idx].schoolName = sch?.displayName || cleaned;
+        } else {
+          meta.accounts[idx].schoolId = undefined;
+          meta.accounts[idx].schoolName = undefined;
+        }
       }
       if (body.department !== undefined) {
         meta.accounts[idx].department = body.department || undefined;
@@ -756,6 +983,208 @@ export default async function handler(
       }
       await writeMeta(meta);
       sendJson(res, 200, { user: sanitizeUser(meta.accounts[idx]) });
+      return;
+    }
+
+    // GET /api/school-roster?userId=... (centralized school master roster, scoped by schoolId)
+    if (url === '/api/school-roster' && req.method === 'GET') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const userId = (parsed.searchParams.get('userId') ?? '').trim();
+      const meta = await readMeta();
+      ensureSchoolsBackfilled(meta);
+      const acct = meta.accounts.find((a) => a.id === userId);
+      if (!acct) {
+        sendJson(res, 404, { error: 'Account not found.' });
+        return;
+      }
+      if (!acct.schoolId && acct.schoolName) {
+        const sch = resolveOrCreateSchool(meta, acct.schoolName);
+        if (sch) {
+          acct.schoolId = sch.id;
+          acct.schoolName = sch.displayName;
+          await writeMeta(meta);
+        }
+      }
+      if (!acct.schoolId) {
+        sendJson(res, 200, {
+          school: null,
+          students: [],
+          nextKeyPopId: '10000',
+        });
+        return;
+      }
+      const school = (meta.schools ?? []).find((s) => s.id === acct.schoolId) ?? null;
+      const students = await readSchoolRoster(acct.schoolId);
+      const usedIds = new Set(students.map((s) => String(s.scanmoId ?? '').trim()).filter(Boolean));
+      const nextKeyPopId = await peekNextKeyPopId(acct.schoolId, usedIds);
+      sendJson(res, 200, {
+        school,
+        students,
+        nextKeyPopId,
+      });
+      return;
+    }
+
+    // POST /api/school-roster/upsert (Super Admin & Dept Admin only: bulk CSV / transferee enrollment)
+    if (url === '/api/school-roster/upsert' && req.method === 'POST') {
+      const body = await readJsonBody<{
+        userId?: string;
+        department?: string;
+        students?: Array<{
+          id?: string;
+          scanmoId?: string;
+          lrn?: string;
+          firstName?: string;
+          lastName?: string;
+          fullName?: string;
+          gradeLevel?: string;
+          section?: string;
+          quizClass?: string;
+        }>;
+      }>(req);
+
+      const userId = (body.userId ?? '').trim();
+      const meta = await readMeta();
+      ensureSchoolsBackfilled(meta);
+      const acct = meta.accounts.find((a) => a.id === userId);
+      if (!acct) {
+        sendJson(res, 404, { error: 'Account not found.' });
+        return;
+      }
+      if (!canManageSchoolRosterRole(acct.role)) {
+        sendJson(res, 403, {
+          error:
+            'Permission denied: Only Super Admins and Department Admins can add transferees or bulk-upload students.',
+        });
+        return;
+      }
+      if (!acct.schoolId && acct.schoolName) {
+        const sch = resolveOrCreateSchool(meta, acct.schoolName);
+        if (sch) {
+          acct.schoolId = sch.id;
+          acct.schoolName = sch.displayName;
+          await writeMeta(meta);
+        }
+      }
+      if (!acct.schoolId) {
+        sendJson(res, 400, { error: 'Your account must have a School Name before enrolling students.' });
+        return;
+      }
+
+      const incoming = Array.isArray(body.students) ? body.students : [];
+      if (incoming.length === 0) {
+        sendJson(res, 400, { error: 'No student rows provided.' });
+        return;
+      }
+
+      const schoolId = acct.schoolId;
+      const targetDept =
+        acct.role === 'dept_admin'
+          ? (acct.department ?? '').trim()
+          : (body.department ?? acct.department ?? '').trim();
+
+      const roster = await readSchoolRoster(schoolId);
+      const usedIds = new Set<string>(
+        roster.map((s) => String(s.scanmoId ?? '').trim()).filter(Boolean),
+      );
+      const byLrn = new Map<string, number>();
+      roster.forEach((s, idx) => {
+        const k = normalizeLrnKey(s.lrn);
+        if (k) byLrn.set(k, idx);
+      });
+
+      // Validate explicit KeyPop IDs first before mutating so duplicates fail atomically
+      const seenIncomingIds = new Set<string>();
+      for (const row of incoming) {
+        const explicitId = String(row.scanmoId ?? '').trim();
+        if (!explicitId) continue;
+        const lrnKey = normalizeLrnKey(row.lrn ?? '');
+        const existingIdx = lrnKey ? byLrn.get(lrnKey) : undefined;
+        const existingOwner = roster.find((s) => String(s.scanmoId ?? '').trim() === explicitId);
+        if (existingOwner && (existingIdx === undefined || roster[existingIdx].id !== existingOwner.id)) {
+          const nextAvailable = await peekNextKeyPopId(schoolId, usedIds);
+          sendJson(res, 409, {
+            error: `Error: KeyPop ID ${explicitId} already exists. Next available KeyPop ID: ${nextAvailable}`,
+            duplicateKeyPopId: explicitId,
+            nextAvailableKeyPopId: nextAvailable,
+          });
+          return;
+        }
+        if (seenIncomingIds.has(explicitId)) {
+          const nextAvailable = await peekNextKeyPopId(schoolId, usedIds);
+          sendJson(res, 409, {
+            error: `Error: Duplicate KeyPop ID ${explicitId} in upload. Next available KeyPop ID: ${nextAvailable}`,
+            duplicateKeyPopId: explicitId,
+            nextAvailableKeyPopId: nextAvailable,
+          });
+          return;
+        }
+        seenIncomingIds.add(explicitId);
+      }
+
+      let addedCount = 0;
+      let updatedCount = 0;
+      const nowIso = new Date().toISOString();
+
+      for (const row of incoming) {
+        const lrnRaw = String(row.lrn ?? '').trim();
+        const lrnKey = normalizeLrnKey(lrnRaw);
+        const existingIdx = lrnKey ? byLrn.get(lrnKey) : undefined;
+        const explicitId = String(row.scanmoId ?? '').trim();
+        const fullName =
+          String(row.fullName ?? '').trim() ||
+          `${String(row.firstName ?? '').trim()} ${String(row.lastName ?? '').trim()}`.trim();
+        if (!fullName) continue;
+
+        if (existingIdx !== undefined) {
+          const cur = roster[existingIdx];
+          const nextDepts = new Set<string>(cur.departments ?? []);
+          if (targetDept) nextDepts.add(targetDept);
+          roster[existingIdx] = {
+            ...cur,
+            firstName: String(row.firstName ?? '').trim() || cur.firstName,
+            lastName: String(row.lastName ?? '').trim() || cur.lastName,
+            fullName: fullName || cur.fullName,
+            gradeLevel: String(row.gradeLevel ?? '').trim() || cur.gradeLevel,
+            section: String(row.section ?? '').trim() || cur.section,
+            quizClass: String(row.quizClass ?? '').trim() || cur.quizClass,
+            departments: Array.from(nextDepts),
+            updatedAt: nowIso,
+          };
+          updatedCount += 1;
+        } else {
+          const assignedId = explicitId || (await allocateNextKeyPopId(schoolId, usedIds));
+          usedIds.add(assignedId);
+          const created: MasterStudentRecord = {
+            id: String(row.id ?? '').trim() || `stu-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            scanmoId: assignedId,
+            lrn: lrnRaw,
+            firstName: String(row.firstName ?? '').trim(),
+            lastName: String(row.lastName ?? '').trim(),
+            fullName,
+            gradeLevel: String(row.gradeLevel ?? '').trim(),
+            section: String(row.section ?? '').trim(),
+            quizClass: String(row.quizClass ?? '').trim(),
+            schoolId,
+            departments: targetDept ? [targetDept] : [],
+            addedByUserId: acct.id,
+            updatedAt: nowIso,
+          };
+          roster.push(created);
+          if (lrnKey) byLrn.set(lrnKey, roster.length - 1);
+          addedCount += 1;
+        }
+      }
+
+      await writeSchoolRoster(schoolId, roster);
+      const nextKeyPopId = await peekNextKeyPopId(schoolId, usedIds);
+      sendJson(res, 200, {
+        ok: true,
+        students: roster,
+        addedCount,
+        updatedCount,
+        nextKeyPopId,
+      });
       return;
     }
 

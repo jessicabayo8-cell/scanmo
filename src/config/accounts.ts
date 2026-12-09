@@ -39,12 +39,41 @@ export interface LicenseCodeRecord {
   redeemedAt?: string;
 }
 
+export type UserRole = 'developer' | 'super_admin' | 'dept_admin' | 'teacher';
+
+export interface SchoolRecord {
+  id: string;
+  displayName: string;
+  normalizedName: string;
+  createdAt: string;
+}
+
+export function normalizeSchoolName(raw: string): string {
+  return String(raw ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+export function isSuperAdminRole(role?: string): boolean {
+  return role === 'developer' || role === 'super_admin';
+}
+
+export function isDeptAdminRole(role?: string): boolean {
+  return role === 'dept_admin';
+}
+
+export function canManageSchoolRoster(role?: string): boolean {
+  return role === 'developer' || role === 'super_admin' || role === 'dept_admin';
+}
+
 export interface TeacherAccount {
   id: string;
   email: string;
   password: string;
   fullName: string;
-  role: 'developer' | 'teacher';
+  role: UserRole;
+  schoolId?: string;
   schoolName?: string;
   department?: string;
   gradeLevel?: string;

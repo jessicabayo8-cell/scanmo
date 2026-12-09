@@ -30,8 +30,10 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   DEPARTMENT_OPTIONS,
   GRADE_LEVEL_OPTIONS,
+  isSuperAdminRole,
   LicenseCodeRecord,
   LicenseDuration,
+  UserRole,
 } from '../config/accounts';
 import { AdminAnnouncement } from './AnnouncementModal';
 import { KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
@@ -490,7 +492,7 @@ export function MyAccount({
 
   // Inline edit state for admin editing a teacher's role/school/dept/grade
   const [editId, setEditId] = useState<string | null>(null);
-  const [editRole, setEditRole] = useState<'teacher' | 'developer'>('teacher');
+  const [editRole, setEditRole] = useState<UserRole>('teacher');
   const [editSchool, setEditSchool] = useState('');
   const [editDept, setEditDept] = useState<string>(DEPARTMENT_OPTIONS[0]);
   const [editGrade, setEditGrade] = useState<string>(GRADE_LEVEL_OPTIONS[0]);
@@ -537,12 +539,12 @@ export function MyAccount({
   const [referralSearch, setReferralSearch] = useState('');
   const [referralLoading, setReferralLoading] = useState(false);
 
-  const isAdmin = currentUser.role === 'developer';
+  const isAdmin = isSuperAdminRole(currentUser.role);
 
   const loadAccounts = useCallback(async () => {
     if (!isAdmin) return;
     try {
-      const res = await fetch('/api/accounts');
+      const res = await fetch(`/api/accounts?requesterId=${encodeURIComponent(currentUser.id)}`);
       if (!res.ok) return;
       const data = (await res.json()) as { accounts?: PublicUser[] };
       if (data.accounts) setAccounts(data.accounts);
@@ -902,7 +904,7 @@ export function MyAccount({
 
   const startEdit = (acct: PublicUser) => {
     setEditId(acct.id);
-    setEditRole(acct.role as 'teacher' | 'developer');
+    setEditRole(acct.role as UserRole);
     setEditSchool(acct.schoolName ?? '');
     setEditDept(acct.department ?? DEPARTMENT_OPTIONS[0]);
     setEditGrade(acct.gradeLevel ?? GRADE_LEVEL_OPTIONS[0]);
@@ -916,9 +918,10 @@ export function MyAccount({
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          requesterId: currentUser.id,
           role: editRole,
           schoolName: editSchool.trim(),
-          department: editRole === 'teacher' ? editDept : '',
+          department: editRole === 'teacher' || editRole === 'dept_admin' ? editDept : '',
           gradeLevel: editRole === 'teacher' ? editGrade : '',
         }),
       });
@@ -2382,14 +2385,18 @@ export function MyAccount({
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                             <select
                               className="input"
-                              style={{ minWidth: 90, padding: '2px 6px', fontSize: '0.8rem' }}
+                              style={{ minWidth: 120, padding: '2px 6px', fontSize: '0.8rem' }}
                               value={editRole}
-                              onChange={(e) => setEditRole(e.target.value as 'teacher' | 'developer')}
+                              onChange={(e) => setEditRole(e.target.value as UserRole)}
                             >
                               <option value="teacher">Teacher</option>
-                              <option value="developer">Admin</option>
+                              <option value="dept_admin">Department Admin</option>
+                              <option value="super_admin">Super Admin</option>
+                              {currentUser.role === 'developer' && (
+                                <option value="developer">Developer Admin</option>
+                              )}
                             </select>
-                            {editRole === 'teacher' && (
+                            {(editRole === 'teacher' || editRole === 'dept_admin' || editRole === 'super_admin') && (
                               <>
                                 <input
                                   className="input"
@@ -2398,26 +2405,30 @@ export function MyAccount({
                                   placeholder="School Name"
                                   onChange={(e) => setEditSchool(e.target.value)}
                                 />
-                                <select
-                                  className="input"
-                                  style={{ minWidth: 110, padding: '2px 6px', fontSize: '0.8rem' }}
-                                  value={editDept}
-                                  onChange={(e) => setEditDept(e.target.value)}
-                                >
-                                  {DEPARTMENT_OPTIONS.map((d) => (
-                                    <option key={d} value={d}>{d}</option>
-                                  ))}
-                                </select>
-                                <select
-                                  className="input"
-                                  style={{ minWidth: 90, padding: '2px 6px', fontSize: '0.8rem' }}
-                                  value={editGrade}
-                                  onChange={(e) => setEditGrade(e.target.value)}
-                                >
-                                  {GRADE_LEVEL_OPTIONS.map((g) => (
-                                    <option key={g} value={g}>{g}</option>
-                                  ))}
-                                </select>
+                                {(editRole === 'teacher' || editRole === 'dept_admin') && (
+                                  <select
+                                    className="input"
+                                    style={{ minWidth: 110, padding: '2px 6px', fontSize: '0.8rem' }}
+                                    value={editDept}
+                                    onChange={(e) => setEditDept(e.target.value)}
+                                  >
+                                    {DEPARTMENT_OPTIONS.map((d) => (
+                                      <option key={d} value={d}>{d}</option>
+                                    ))}
+                                  </select>
+                                )}
+                                {editRole === 'teacher' && (
+                                  <select
+                                    className="input"
+                                    style={{ minWidth: 90, padding: '2px 6px', fontSize: '0.8rem' }}
+                                    value={editGrade}
+                                    onChange={(e) => setEditGrade(e.target.value)}
+                                  >
+                                    {GRADE_LEVEL_OPTIONS.map((g) => (
+                                      <option key={g} value={g}>{g}</option>
+                                    ))}
+                                  </select>
+                                )}
                               </>
                             )}
                           </div>
@@ -2466,7 +2477,13 @@ export function MyAccount({
                         </td>
                         <td>
                           <span className="badge badge-neutral">
-                            {acct.role === 'developer' ? 'Admin' : 'Teacher'}
+                            {acct.role === 'developer'
+                              ? 'Developer Admin'
+                              : acct.role === 'super_admin'
+                                ? 'Super Admin'
+                                : acct.role === 'dept_admin'
+                                  ? `Dept Admin (${acct.department || 'Unassigned'})`
+                                  : 'Teacher'}
                           </span>
                         </td>
                         <td style={{ textAlign: 'right' }}>

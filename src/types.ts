@@ -53,6 +53,10 @@ export interface StudentRecord {
   gradeLevel: string;
   section: string;
   quizClass: string;
+  schoolId?: string;
+  departments?: string[];
+  addedByUserId?: string;
+  updatedAt?: string;
 }
 
 export interface BubbleMeasurement {
@@ -125,6 +129,10 @@ export interface SavedScanResult {
   timestamp: string;
   status: ScanStatus;
   capturedImageUrl?: string;
+  schoolId?: string;
+  schoolName?: string;
+  department?: string;
+  scannedByUserId?: string;
   readouts: Array<{
     question: number;
     selected: AnswerOption | null;

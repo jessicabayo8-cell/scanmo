@@ -12,7 +12,13 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
-import { DEPARTMENT_OPTIONS, GRADE_LEVEL_OPTIONS, TeacherAccount } from '../config/accounts';
+import {
+  DEPARTMENT_OPTIONS,
+  GRADE_LEVEL_OPTIONS,
+  normalizeSchoolName,
+  SchoolRecord,
+  TeacherAccount,
+} from '../config/accounts';
 import { KeyPopLogo } from './KeyPopLogo';
 
 export type PublicUser = Omit<TeacherAccount, 'password'>;
@@ -41,6 +47,9 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [schoolName, setSchoolName] = useState('');
+  const [schoolSuggestions, setSchoolSuggestions] = useState<SchoolRecord[]>([]);
+  const [showSchoolDropdown, setShowSchoolDropdown] = useState(false);
+  const [selectedSchoolRecord, setSelectedSchoolRecord] = useState<SchoolRecord | null>(null);
   const [department, setDepartment] = useState('');
   const [gradeLevel, setGradeLevel] = useState('');
   const [referralCode, setReferralCode] = useState<string>(() => {
@@ -98,6 +107,32 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       cancelled = true;
     };
   }, [referralCode]);
+
+  useEffect(() => {
+    if (mode !== 'signup') return;
+    const q = schoolName.trim();
+    if (!q) {
+      setSchoolSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/schools?q=${encodeURIComponent(q)}`);
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { schools?: SchoolRecord[] };
+        if (!cancelled) {
+          setSchoolSuggestions(Array.isArray(data.schools) ? data.schools : []);
+        }
+      } catch {
+        // ignore
+      }
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [schoolName, mode]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -407,17 +442,87 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                     </div>
                   </div>
 
-                  <div className="field">
-                    <label htmlFor="login-school">School Name</label>
+                  <div className="field" style={{ position: 'relative' }}>
+                    <label htmlFor="login-school">School Name *</label>
                     <input
                       id="login-school"
                       className="input"
                       type="text"
-                      placeholder="e.g. Las Piñas City National High School"
+                      autoComplete="off"
+                      placeholder="e.g. Las Pinas CAA National High School"
                       value={schoolName}
-                      onChange={(e) => setSchoolName(e.target.value)}
+                      onFocus={() => setShowSchoolDropdown(true)}
+                      onBlur={() => window.setTimeout(() => setShowSchoolDropdown(false), 180)}
+                      onChange={(e) => {
+                        setSchoolName(e.target.value);
+                        setSelectedSchoolRecord(null);
+                        setShowSchoolDropdown(true);
+                      }}
                       required
                     />
+                    {selectedSchoolRecord && (
+                      <div style={{ marginTop: 4, fontSize: '0.75rem', fontWeight: 700, color: '#15803d', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <CheckCircle2 size={13} />
+                        <span>Linked to existing school: {selectedSchoolRecord.displayName}</span>
+                      </div>
+                    )}
+                    {!selectedSchoolRecord &&
+                      schoolSuggestions.some(
+                        (s) => s.normalizedName === normalizeSchoolName(schoolName),
+                      ) && (
+                        <div style={{ marginTop: 4, fontSize: '0.75rem', fontWeight: 700, color: '#15803d' }}>
+                          ✓ Existing school auto-detected (case-insensitive match).
+                        </div>
+                      )}
+                    {showSchoolDropdown && schoolSuggestions.length > 0 && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: '100%',
+                          left: 0,
+                          right: 0,
+                          zIndex: 40,
+                          background: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: 10,
+                          boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)',
+                          marginTop: 4,
+                          maxHeight: 200,
+                          overflowY: 'auto',
+                        }}
+                      >
+                        <div style={{ padding: '0.35rem 0.65rem', fontSize: '0.71rem', fontWeight: 700, color: '#475569', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                          Existing schools — click to link to the exact same school:
+                        </div>
+                        {schoolSuggestions.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onMouseDown={(ev) => {
+                              ev.preventDefault();
+                              setSchoolName(s.displayName);
+                              setSelectedSchoolRecord(s);
+                              setShowSchoolDropdown(false);
+                            }}
+                            style={{
+                              display: 'block',
+                              width: '100%',
+                              textAlign: 'left',
+                              padding: '0.5rem 0.7rem',
+                              border: 'none',
+                              borderBottom: '1px solid #f1f5f9',
+                              background: 'transparent',
+                              cursor: 'pointer',
+                              fontSize: '0.84rem',
+                              fontWeight: 600,
+                              color: '#0f172a',
+                            }}
+                          >
+                            {s.displayName}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="two-col-grid">

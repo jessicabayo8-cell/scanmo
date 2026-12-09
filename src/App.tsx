@@ -20,6 +20,7 @@ import { NewQuizModal, QuizList } from './components/QuizList';
 import { NotificationPermissionModal } from './components/NotificationPermissionModal';
 import { QuizMenu } from './components/QuizMenu';
 import { SplashScreen } from './components/SplashScreen';
+import { isSuperAdminRole } from './config/accounts';
 import { StudentOnlineLinksModal } from './components/StudentOnlineLinksModal';
 import { StudentOnlineSheet } from './components/StudentOnlineSheet';
 import { mergeStudentRecords, SAMPLE_STUDENT_ROSTER, StudentRoster } from './components/StudentRoster';
@@ -112,6 +113,7 @@ export function App() {
   const [eosySnoozed, setEosySnoozed] = useState(false);
   const [eosyBackupCompletedYear, setEosyBackupCompletedYear] = useState<string | null>(null);
   const eosyRePromptTimerRef = useRef<number | null>(null);
+  const [nextKeyPopId, setNextKeyPopId] = useState<string>('10000');
   const [showNotifPrompt, setShowNotifPrompt] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) return false;
     if (Notification.permission !== 'default') return false;
@@ -435,6 +437,20 @@ export function App() {
 
         // Always update lockedSessions so teacher is notified immediately
         setLockedSessions(data.lockedSessions ?? []);
+
+        // Pull centralized school roster (shared across all departments in this school)
+        if (currentUser.schoolName) {
+          void fetch(`/api/school-roster?userId=${encodeURIComponent(currentUser.id)}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((rData: { students?: StudentRecord[]; nextKeyPopId?: string } | null) => {
+              if (cancelled || !rData) return;
+              if (rData.nextKeyPopId) setNextKeyPopId(rData.nextKeyPopId);
+              if (Array.isArray(rData.students) && rData.students.length > 0) {
+                setStudents((prev) => mergeStudentRecords(prev, rData.students!));
+              }
+            })
+            .catch(() => {});
+        }
 
         // Only overwrite local state if queue is empty (all offline work safely synced)
         if (loadPendingQueue(currentUser.id).length === 0) {
@@ -792,7 +808,16 @@ export function App() {
   };
 
   // ── Results CRUD (offline-safe with pending queue + IndexedDB) ────
-  const handleSaveResult = (result: SavedScanResult) => {
+  const handleSaveResult = (rawResult: SavedScanResult) => {
+    const result: SavedScanResult = {
+      ...rawResult,
+      ...(currentUser.schoolId ? { schoolId: currentUser.schoolId } : {}),
+      ...(currentUser.schoolName ? { schoolName: currentUser.schoolName } : {}),
+      ...(rawResult.department || currentUser.department
+        ? { department: rawResult.department || currentUser.department }
+        : {}),
+      scannedByUserId: currentUser.id,
+    };
     setResults((prev) => [result, ...prev]);
     void saveCapturedSheetLocal(currentUser.id, result);
     void autoSaveCapturedSheetToConnectedFolder(currentUser.id, result);
@@ -1172,7 +1197,7 @@ export function App() {
           <QuizMenu
             quiz={selectedQuiz}
             teacherId={currentUser.id}
-            isAdmin={currentUser.role === 'developer'}
+            isAdmin={isSuperAdminRole(currentUser.role)}
             defaultDepartment={currentUser.department}
             defaultGradeLevel={currentUser.gradeLevel}
             defaultTeacherName={currentUser.fullName}
@@ -1256,6 +1281,15 @@ export function App() {
         {effectiveTab === 'students' && (
           <StudentRoster
             students={students}
+            userId={currentUser.id}
+            userRole={currentUser.role}
+            schoolName={currentUser.schoolName}
+            department={currentUser.department}
+            nextKeyPopId={nextKeyPopId}
+            onSchoolRosterSynced={(nextList, nextId) => {
+              setStudents(nextList);
+              if (nextId) setNextKeyPopId(nextId);
+            }}
             onChangeStudents={handleChangeStudents}
             onMergeStudents={handleMergeStudents}
             onDeleteStudent={(studentId) => {
@@ -1298,7 +1332,7 @@ export function App() {
             results={results}
             students={students}
             quizzes={visibleQuizzes}
-            isAdmin={currentUser.role === 'developer'}
+            isAdmin={isSuperAdminRole(currentUser.role)}
             defaultSubject={currentUser.department}
             schoolName={currentUser.schoolName}
             defaultTeacherName={currentUser.fullName}

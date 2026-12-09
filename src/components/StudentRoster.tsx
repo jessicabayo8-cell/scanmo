@@ -14,6 +14,7 @@ import { ChangeEvent, FormEvent, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { StudentRecord } from '../types';
 import { extractRosterRowsFromDocx, readFileTextSmart } from '../utils/documentParser';
+import { canManageSchoolRoster } from '../config/accounts';
 
 export const SAMPLE_STUDENT_ROSTER: readonly StudentRecord[] = [
   {
@@ -371,6 +372,12 @@ interface StudentRosterProps {
   onChangeStudents: (next: StudentRecord[]) => void;
   onMergeStudents?: (incoming: StudentRecord[]) => void;
   onDeleteStudent?: (studentId: string) => void;
+  userId?: string;
+  userRole?: string;
+  schoolName?: string;
+  department?: string;
+  nextKeyPopId?: string;
+  onSchoolRosterSynced?: (students: StudentRecord[], nextKeyPopId?: string) => void;
 }
 
 export function StudentRoster({
@@ -378,10 +385,19 @@ export function StudentRoster({
   onChangeStudents,
   onMergeStudents,
   onDeleteStudent,
+  userId,
+  userRole,
+  schoolName,
+  department,
+  nextKeyPopId,
+  onSchoolRosterSynced,
 }: StudentRosterProps) {
+  const canManage = canManageSchoolRoster(userRole ?? 'developer');
   const [searchQuery, setSearchQuery] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
   const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [savingRoster, setSavingRoster] = useState(false);
   const [showAddStudent, setShowAddStudent] = useState(true);
   const [hideStudentsList, setHideStudentsList] = useState(false);
 
@@ -421,12 +437,68 @@ export function StudentRoster({
       );
   }, [students, searchQuery, classFilter]);
 
-  const mergeIncomingStudents = (incoming: StudentRecord[]) => {
+  const syncIncomingToSchoolRoster = async (incoming: StudentRecord[]): Promise<{
+    ok: boolean;
+    addedCount?: number;
+    updatedCount?: number;
+    nextId?: string;
+    error?: string;
+  }> => {
+    setImportError(null);
+    if (userId && schoolName?.trim()) {
+      setSavingRoster(true);
+      try {
+        const res = await fetch('/api/school-roster/upsert', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId,
+            department,
+            students: incoming,
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          students?: StudentRecord[];
+          addedCount?: number;
+          updatedCount?: number;
+          nextKeyPopId?: string;
+        };
+        if (!res.ok || !data.ok) {
+          const errMsg = data.error || 'Could not update school roster.';
+          setImportError(errMsg);
+          return { ok: false, error: errMsg };
+        }
+        if (Array.isArray(data.students)) {
+          onSchoolRosterSynced?.(data.students, data.nextKeyPopId);
+          onChangeStudents(data.students);
+        }
+        return {
+          ok: true,
+          addedCount: data.addedCount,
+          updatedCount: data.updatedCount,
+          nextId: data.nextKeyPopId,
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Network error updating school roster.';
+        setImportError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setSavingRoster(false);
+      }
+    }
+
     if (onMergeStudents) {
       onMergeStudents(incoming);
-      return;
+    } else {
+      onChangeStudents(mergeStudentRecords(students, incoming));
     }
-    onChangeStudents(mergeStudentRecords(students, incoming));
+    return { ok: true, addedCount: incoming.length, updatedCount: 0 };
+  };
+
+  const mergeIncomingStudents = (incoming: StudentRecord[]) => {
+    void syncIncomingToSchoolRoster(incoming);
   };
 
   const handleBulkRosterUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -488,10 +560,17 @@ export function StudentRoster({
       return;
     }
 
-    mergeIncomingStudents(allRecords);
+    const res = await syncIncomingToSchoolRoster(allRecords);
+    if (!res.ok) {
+      return;
+    }
     const classesAdded = new Set(allRecords.map((r) => r.quizClass)).size;
+    const summaryParts =
+      res.addedCount !== undefined
+        ? `Added ${res.addedCount} new student(s), updated ${res.updatedCount ?? 0} existing (by LRN) across ${classesAdded} class(es)${res.nextId ? ` · Next KeyPop ID: ${res.nextId}` : ''}`
+        : `Added/updated ${allRecords.length} student(s) across ${classesAdded} class(es) — all previous classes preserved!`;
     setImportMessage(
-      `Added/updated ${allRecords.length} student(s) across ${classesAdded} class(es) — all previous classes preserved!${totalSkipped > 0 ? ` (${totalSkipped} blank row(s) skipped)` : ''}${failedFiles.length > 0 ? ` • Failed: ${failedFiles.join(', ')}` : ''}`,
+      `${summaryParts}${totalSkipped > 0 ? ` (${totalSkipped} blank row(s) skipped)` : ''}${failedFiles.length > 0 ? ` • Failed: ${failedFiles.join(', ')}` : ''}`,
     );
   };
 
@@ -538,14 +617,19 @@ export function StudentRoster({
     URL.revokeObjectURL(url);
   };
 
-  const handleAddStudent = (e: FormEvent) => {
+  const handleAddStudent = async (e: FormEvent) => {
     e.preventDefault();
+    if (!canManage) return;
     const rawId = newScanmoId.trim();
     const first = newFirstName.trim();
     const last = newLastName.trim();
-    if (!rawId || (!first && !last)) return;
+    if (!first && !last) return;
 
-    const scanmoId = /^\d{1,5}$/.test(rawId) ? rawId.padStart(5, '0') : rawId;
+    const scanmoId = rawId
+      ? /^\d{1,5}$/.test(rawId)
+        ? rawId.padStart(5, '0')
+        : rawId
+      : '';
     const gradeNum = newGradeLevel.replace(/^Grade\s*/i, '').trim();
     const sec = newSection.trim() || 'Unassigned';
     const quizClass = gradeNum && sec !== 'Unassigned' ? `${gradeNum}-${sec}` : sec;
@@ -561,60 +645,77 @@ export function StudentRoster({
       section: sec,
       quizClass,
     };
-    mergeIncomingStudents([record]);
+    const res = await syncIncomingToSchoolRoster([record]);
+    if (!res.ok) return;
     setNewScanmoId('');
     setNewLrn('');
     setNewFirstName('');
     setNewLastName('');
     setNewSection('');
-    setImportMessage(`Added ${record.fullName} (ID: ${record.scanmoId} · ${record.quizClass}).`);
+    setImportMessage(
+      `Added ${record.fullName} (${record.scanmoId ? `ID: ${record.scanmoId}` : 'Auto KeyPop ID assigned'} · ${record.quizClass}).`,
+    );
   };
 
   return (
     <section>
       <div className="section-header">
         <div>
-          <h1 className="section-title">Students &amp; Roster Upload</h1>
+          <h1 className="section-title">
+            {schoolName ? `${schoolName} — Master Student Roster` : 'Students & Roster Upload'}
+          </h1>
           <p className="section-desc">
-            Upload your class roster (StudentID / KeyPop ID, LRN, FirstName, LastName, Grade Level,
-            Section). Scanned papers match by 5-digit StudentID and route straight to their Class.
+            {canManage
+              ? `Centralized school roster (shared across all departments). Leave KeyPop ID blank to auto-assign sequentially starting at 10000.${nextKeyPopId ? ` Next available KeyPop ID: ${nextKeyPopId}.` : ''}`
+              : 'View and search students enrolled in your school. Adding transferees and editing global KeyPop IDs is restricted to Super Admins and Department Admins.'}
           </p>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-secondary" onClick={handleDownloadTemplate}>
-            <Download size={15} />
-            <span>CSV Template</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-soft"
-            onClick={() => {
-              mergeIncomingStudents([...SAMPLE_STUDENT_ROSTER]);
-              setImportMessage('Loaded 6 sample Grade 9 students (IDs 90072–90419).');
-            }}
-          >
-            <Sparkles size={15} />
-            <span>Load Sample Roster</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <Upload size={15} />
-            <span>Upload XLSX / CSV / DOCX</span>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept=".xlsx,.xls,.csv,.tsv,.docx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            style={{ display: 'none' }}
-            onChange={(e) => void handleBulkRosterUpload(e)}
-          />
+          {canManage && (
+            <>
+              <button type="button" className="btn btn-secondary" onClick={handleDownloadTemplate}>
+                <Download size={15} />
+                <span>CSV Template</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => {
+                  mergeIncomingStudents([...SAMPLE_STUDENT_ROSTER]);
+                  setImportMessage('Loaded 6 sample Grade 9 students (IDs 90072–90419).');
+                }}
+              >
+                <Sparkles size={15} />
+                <span>Load Sample Roster</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={savingRoster}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={15} />
+                <span>{savingRoster ? 'Uploading…' : 'Upload XLSX / CSV / DOCX'}</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".xlsx,.xls,.csv,.tsv,.docx,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleBulkRosterUpload(e)}
+              />
+            </>
+          )}
         </div>
       </div>
+
+      {importError && (
+        <div className="alert-box alert-error" style={{ marginBottom: '0.75rem' }}>
+          <span>{importError}</span>
+        </div>
+      )}
 
       {importMessage && (
         <div
@@ -630,10 +731,11 @@ export function StudentRoster({
         </div>
       )}
 
-      <div className={showAddStudent ? 'split-layout' : undefined}>
+      <div className={canManage && showAddStudent ? 'split-layout' : undefined}>
+        {canManage && (
         <aside className="card" style={!showAddStudent ? { marginBottom: '0.85rem', padding: '0.75rem 1rem' } : undefined}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: showAddStudent ? '0.75rem' : 0 }}>
-            <h2 className="card-title" style={{ margin: 0 }}>Add Student</h2>
+            <h2 className="card-title" style={{ margin: 0 }}>Add Transferee / Student</h2>
             <button
               type="button"
               className="btn btn-outline btn-sm"
@@ -645,18 +747,17 @@ export function StudentRoster({
             </button>
           </div>
           {showAddStudent && (
-          <form onSubmit={handleAddStudent}>
+          <form onSubmit={(e) => void handleAddStudent(e)}>
             <div className="field">
-              <label htmlFor="stu-scanmo-id">StudentID / KeyPop ID (5-Digit)</label>
+              <label htmlFor="stu-scanmo-id">KeyPop ID (Leave blank for auto {nextKeyPopId || '10000+'})</label>
               <input
                 id="stu-scanmo-id"
                 className="input"
                 type="text"
                 maxLength={12}
-                placeholder="e.g. 90098"
+                placeholder={`Auto: ${nextKeyPopId || '10000'}`}
                 value={newScanmoId}
                 onChange={(e) => setNewScanmoId(e.target.value)}
-                required
               />
             </div>
 
@@ -729,6 +830,7 @@ export function StudentRoster({
           </form>
           )}
         </aside>
+        )}
 
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div
@@ -837,7 +939,7 @@ export function StudentRoster({
                     <th>Full Name</th>
                     <th>Grade Level</th>
                     <th>Class / Section</th>
-                    <th style={{ textAlign: 'right' }}>Action</th>
+                    {canManage && <th style={{ textAlign: 'right' }}>Action</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -854,22 +956,24 @@ export function StudentRoster({
                       <td>
                         <span className="badge badge-neutral">{s.quizClass}</span>
                       </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <button
-                          type="button"
-                          className="btn btn-danger-ghost"
-                          aria-label={`Remove ${s.fullName}`}
-                          onClick={() => {
-                            if (onDeleteStudent) {
-                              onDeleteStudent(s.id);
-                            } else {
-                              onChangeStudents(students.filter((item) => item.id !== s.id));
-                            }
-                          }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </td>
+                      {canManage && (
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="btn btn-danger-ghost"
+                            aria-label={`Remove ${s.fullName}`}
+                            onClick={() => {
+                              if (onDeleteStudent) {
+                                onDeleteStudent(s.id);
+                              } else {
+                                onChangeStudents(students.filter((item) => item.id !== s.id));
+                              }
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
