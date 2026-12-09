@@ -570,7 +570,11 @@ export function App() {
           const nextSheetUrl = data.ecrSheetUrl ?? '';
           const nextScriptUrl = data.ecrScriptUrl ?? '';
           const nextSectionLinks = data.ecrSectionLinks ?? {};
-          setStudents(data.students);
+          setStudents((prev) =>
+            currentUser.schoolName || currentUser.schoolId
+              ? mergeStudentRecords(prev, data.students)
+              : data.students,
+          );
 
           // Notify teacher immediately when a new online student answer sheet is submitted
           if (knownResultIdsRef.current === null) {
