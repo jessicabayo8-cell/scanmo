@@ -158,9 +158,7 @@ function slimWorkspaceForCloud(ws: UserWorkspaceData): UserWorkspaceData {
     ? ws.results.map((r) => {
         if (!r || typeof r !== 'object') return r;
         const rec = r as Record<string, unknown>;
-        const img = rec.capturedImageUrl;
-        // Strip oversized base64 paper images (>24KB) from cloud Redis to keep DB fast & within free-tier limits
-        if (typeof img === 'string' && img.length > 24000) {
+        if ('capturedImageUrl' in rec) {
           const { capturedImageUrl: _omitted, ...rest } = rec;
           return rest;
         }
@@ -1428,10 +1426,11 @@ export default async function handler(
       return;
     }
 
-    // POST /api/results (isolated per userId)
+    // POST /api/results (isolated per userId; scanned sheet images stay local-only)
     if (url === '/api/results' && req.method === 'POST') {
       const userId = resolveUserId(req);
-      const result = await readJsonBody<{ id?: string }>(req);
+      const rawResult = await readJsonBody<{ id?: string; capturedImageUrl?: unknown }>(req);
+      const { capturedImageUrl: _omittedImg, ...result } = rawResult ?? {};
       const ws = await readWorkspace(userId);
       const rid = result?.id;
       ws.results = rid

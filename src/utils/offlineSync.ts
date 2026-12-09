@@ -41,7 +41,18 @@ export function loadCachedWorkspace(userId: string): WorkspaceSnapshot | null {
 export function saveCachedWorkspace(userId: string, snapshot: WorkspaceSnapshot): void {
   if (!userId) return;
   try {
-    localStorage.setItem(`${WORKSPACE_PREFIX}${userId}`, JSON.stringify(snapshot));
+    // Strip heavy base64 scanned sheet images from localStorage (they are stored in IndexedDB)
+    const slimSnapshot: WorkspaceSnapshot = {
+      ...snapshot,
+      results: Array.isArray(snapshot.results)
+        ? snapshot.results.map((r) => {
+            if (!r.capturedImageUrl) return r;
+            const { capturedImageUrl: _img, ...rest } = r;
+            return rest;
+          })
+        : [],
+    };
+    localStorage.setItem(`${WORKSPACE_PREFIX}${userId}`, JSON.stringify(slimSnapshot));
   } catch {
     // Ignore storage quota errors
   }

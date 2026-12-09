@@ -473,6 +473,9 @@ export function App() {
     if (cached) {
       setStudents(cached.students);
       setResults(cached.results);
+      void hydrateCapturedSheetsLocal(currentUser.id, cached.results).then((hydrated) => {
+        setResults(hydrated);
+      });
       setSheetMeta(cached.sheetMeta);
       setAnswerKey(cached.answerKey);
       setQuizzes(cached.quizzes ?? []);
@@ -719,11 +722,21 @@ export function App() {
       answerKey: patch.answerKey ?? answerKey,
       quizzes: patch.quizzes ?? quizzes,
     });
+    const cloudPatch = patch.results
+      ? {
+          ...patch,
+          results: patch.results.map((r) => {
+            if (!r.capturedImageUrl) return r;
+            const { capturedImageUrl: _img, ...rest } = r;
+            return rest;
+          }),
+        }
+      : patch;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const next = enqueuePendingItem(currentUser.id, {
         id: `sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         type: 'sync_patch',
-        patch,
+        patch: cloudPatch,
         createdAt: new Date().toISOString(),
       });
       setPendingCount(next.length);
@@ -733,7 +746,7 @@ export function App() {
       const res = await fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
+        body: JSON.stringify(cloudPatch),
       });
       if (!res.ok) throw new Error('Sync failed');
     } catch {
@@ -896,15 +909,29 @@ export function App() {
         : {}),
       scannedByUserId: currentUser.id,
     };
-    setResults((prev) => [result, ...prev]);
+    setResults((prev) => {
+      const nextResults = [result, ...prev];
+      saveCachedWorkspace(currentUser.id, {
+        students,
+        results: nextResults,
+        sheetMeta,
+        answerKey,
+        quizzes,
+        ecrSheetUrl,
+        ecrScriptUrl,
+        ecrSectionLinks,
+      });
+      return nextResults;
+    });
     void saveCapturedSheetLocal(currentUser.id, result);
     void autoSaveCapturedSheetToConnectedFolder(currentUser.id, result);
     void requestPersistentStoragePermission();
+    const { capturedImageUrl: _localOnlyImg, ...cloudResult } = result;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const next = enqueuePendingItem(currentUser.id, {
         id: `res-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         type: 'save_result',
-        result,
+        result: cloudResult,
         createdAt: new Date().toISOString(),
       });
       setPendingCount(next.length);
@@ -913,7 +940,7 @@ export function App() {
     void fetch(`/api/results?userId=${encodeURIComponent(currentUser.id)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(result),
+      body: JSON.stringify(cloudResult),
     })
       .then((res) => {
         if (!res.ok) throw new Error('Save failed');
@@ -922,7 +949,7 @@ export function App() {
         const next = enqueuePendingItem(currentUser.id, {
           id: `res-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           type: 'save_result',
-          result,
+          result: cloudResult,
           createdAt: new Date().toISOString(),
         });
         setPendingCount(next.length);
