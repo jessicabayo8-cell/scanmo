@@ -1844,6 +1844,8 @@ export default async function handler(
       const targetSubject = targetSubjectRaw.toLowerCase();
       const targetSchool = (parsed.searchParams.get('schoolName') ?? '').trim().toLowerCase();
       const rawQuestionCount = Number(parsed.searchParams.get('questionCount') ?? 0);
+      const targetQuizNameRaw = (parsed.searchParams.get('quizName') ?? '').trim();
+      const targetQuizNorm = targetQuizNameRaw.replace(/\s+/g, ' ').toLowerCase();
 
       const normalizeGrade = (raw?: string): string => {
         const s = String(raw ?? '').trim().toLowerCase();
@@ -1986,6 +1988,7 @@ export default async function handler(
         section: string;
         teacherName: string;
         quizName: string;
+        timestamp: string;
       }> = [];
       const availableQuestionCountSet = new Set<number>();
 
@@ -2038,7 +2041,8 @@ export default async function handler(
             pct,
             section: r.quizClass || r.section || 'Unassigned',
             teacherName: acct.fullName,
-            quizName: r.testTitle,
+            quizName: (r.testTitle || 'Untitled Assessment').trim().replace(/\s+/g, ' '),
+            timestamp: String(r.timestamp || ''),
           });
         }
       }
@@ -2055,8 +2059,32 @@ export default async function handler(
                 ? rawQuestionCount
                 : 50;
 
-      for (const entry of rawSubjectEntries) {
-        if (entry.total !== selectedQuestionCount) continue;
+      const entriesForCount = rawSubjectEntries.filter((e) => e.total === selectedQuestionCount);
+      const quizLatestTs = new Map<string, { display: string; latestTs: string }>();
+      for (const e of entriesForCount) {
+        const norm = e.quizName.toLowerCase();
+        const prev = quizLatestTs.get(norm);
+        if (!prev || e.timestamp.localeCompare(prev.latestTs) > 0) {
+          quizLatestTs.set(norm, {
+            display: prev?.display || e.quizName,
+            latestTs: e.timestamp,
+          });
+        }
+      }
+      const availableQuizNames = Array.from(quizLatestTs.values())
+        .sort((a, b) => a.display.localeCompare(b.display))
+        .map((v) => v.display);
+      const latestQuizEntry = Array.from(quizLatestTs.values()).sort((a, b) =>
+        b.latestTs.localeCompare(a.latestTs),
+      )[0];
+      const selectedQuizName =
+        targetQuizNorm && quizLatestTs.has(targetQuizNorm)
+          ? quizLatestTs.get(targetQuizNorm)!.display
+          : latestQuizEntry?.display || '';
+      const selectedQuizNorm = selectedQuizName.toLowerCase();
+
+      for (const entry of entriesForCount) {
+        if (selectedQuizNorm && entry.quizName.toLowerCase() !== selectedQuizNorm) continue;
         gradeBuckets.get(entry.grade)!.push({
           score: entry.score,
           total: entry.total,
@@ -2168,6 +2196,8 @@ export default async function handler(
         schoolName: targetSchool ? parsed.searchParams.get('schoolName') : '',
         selectedQuestionCount,
         availableQuestionCounts,
+        selectedQuizName,
+        availableQuizNames,
         availableSubjects: Array.from(availableSubjects).sort((a, b) => a.localeCompare(b)),
         grades,
         overall,

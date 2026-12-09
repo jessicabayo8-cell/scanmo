@@ -42,6 +42,8 @@ interface SubjectAnalyticsResponse {
   schoolName?: string;
   selectedQuestionCount?: number;
   availableQuestionCounts?: number[];
+  selectedQuizName?: string;
+  availableQuizNames?: string[];
   availableSubjects: string[];
   grades: GradeSummaryRow[];
   overall: GradeSummaryRow;
@@ -209,6 +211,7 @@ export function SubjectGradeSummaryCard({
   const lockedSubject = defaultSubject?.trim() || 'English';
   const [selectedSubject, setSelectedSubject] = useState<string>(lockedSubject);
   const [selectedQuestionCount, setSelectedQuestionCount] = useState<number>(0);
+  const [selectedQuizName, setSelectedQuizName] = useState<string>('');
   const [remoteData, setRemoteData] = useState<SubjectAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -229,6 +232,7 @@ export function SubjectGradeSummaryCard({
       if (activeSubject.trim()) qs.set('subject', activeSubject.trim());
       if (schoolName.trim()) qs.set('schoolName', schoolName.trim());
       if (selectedQuestionCount > 0) qs.set('questionCount', String(selectedQuestionCount));
+      if (selectedQuizName.trim()) qs.set('quizName', selectedQuizName.trim());
       const res = await fetch(`/api/subject-analytics?${qs.toString()}`, {
         cache: 'no-store',
       });
@@ -238,12 +242,15 @@ export function SubjectGradeSummaryCard({
       if (selectedQuestionCount === 0 && data.selectedQuestionCount) {
         setSelectedQuestionCount(data.selectedQuestionCount);
       }
+      if (!selectedQuizName && data.selectedQuizName) {
+        setSelectedQuizName(data.selectedQuizName);
+      }
     } catch {
       setErrorMsg('Showing offline/local subject summary (cloud sync unavailable).');
     } finally {
       setLoading(false);
     }
-  }, [activeSubject, schoolName, selectedQuestionCount]);
+  }, [activeSubject, schoolName, selectedQuestionCount, selectedQuizName]);
 
   useEffect(() => {
     void fetchAnalytics();
@@ -291,6 +298,44 @@ export function SubjectGradeSummaryCard({
     return 50;
   }, [selectedQuestionCount, remoteData?.selectedQuestionCount, localAvailableCounts]);
 
+  const localQuizNames = useMemo(() => {
+    const map = new Map<string, { display: string; latestTs: string }>();
+    const targetSubj = activeSubject.trim().toLowerCase();
+    const quizMap = new Map<string, Quiz>();
+    for (const q of localQuizzes) quizMap.set(q.name, q);
+    for (const r of localResults) {
+      const qMeta = quizMap.get(r.testTitle);
+      const subj = (qMeta?.subject || qMeta?.department || defaultSubject || '').trim().toLowerCase();
+      if (targetSubj && subj && subj !== targetSubj) continue;
+      const total = Math.max(1, Number(r.total || qMeta?.questionCount || r.questionCount || 20));
+      if (total !== effectiveQuestionCount) continue;
+      const display = (r.testTitle || 'Untitled Assessment').trim().replace(/\s+/g, ' ');
+      const norm = display.toLowerCase();
+      const ts = String(r.timestamp || '');
+      const prev = map.get(norm);
+      if (!prev || ts.localeCompare(prev.latestTs) > 0) {
+        map.set(norm, { display: prev?.display || display, latestTs: ts });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.latestTs.localeCompare(a.latestTs));
+  }, [activeSubject, defaultSubject, localQuizzes, localResults, effectiveQuestionCount]);
+
+  const quizNameOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const q of remoteData?.availableQuizNames ?? []) set.add(q);
+    for (const q of localQuizNames) set.add(q.display);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [remoteData?.availableQuizNames, localQuizNames]);
+
+  const effectiveQuizName = useMemo(() => {
+    if (selectedQuizName && quizNameOptions.some((q) => q.toLowerCase() === selectedQuizName.toLowerCase())) {
+      return selectedQuizName;
+    }
+    if (remoteData?.selectedQuizName) return remoteData.selectedQuizName;
+    if (localQuizNames.length > 0) return localQuizNames[0].display;
+    return '';
+  }, [selectedQuizName, quizNameOptions, remoteData?.selectedQuizName, localQuizNames]);
+
   const localFallback = useMemo(() => {
     const targetSubj = activeSubject.trim().toLowerCase();
     const quizMap = new Map<string, Quiz>();
@@ -329,6 +374,8 @@ export function SubjectGradeSummaryCard({
 
       const total = Math.max(1, Number(r.total || qMeta?.questionCount || r.questionCount || 20));
       if (total !== effectiveQuestionCount) continue;
+      const rQuizNorm = (r.testTitle || 'Untitled Assessment').trim().replace(/\s+/g, ' ').toLowerCase();
+      if (effectiveQuizName && rQuizNorm !== effectiveQuizName.trim().toLowerCase()) continue;
 
       const grade = normalizeGradeLevel(
         qMeta?.gradeLevel ||
@@ -417,6 +464,7 @@ export function SubjectGradeSummaryCard({
     defaultGradeLevel,
     defaultTeacherName,
     effectiveQuestionCount,
+    effectiveQuizName,
   ]);
 
   const useRemote =
@@ -570,17 +618,44 @@ export function SubjectGradeSummaryCard({
           </div>
           <p style={{ margin: '0.2rem 0 0', fontSize: '0.79rem', color: '#475569' }}>
             By Grade Level &amp; By Section Rankings across all teachers in{' '}
-            <strong>{activeSubject}</strong> ({effectiveQuestionCount}-Item Exams only)
+            <strong>{activeSubject}</strong> ({effectiveQuestionCount}-Item
+            {effectiveQuizName ? ` · ${effectiveQuizName}` : ''})
             {schoolName ? ` (${schoolName})` : ''}.
           </p>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', width: compact ? '100%' : 'auto' }}>
+          {quizNameOptions.length > 0 && (
+            <select
+              className="input"
+              aria-label="Assessment / Test Name"
+              value={effectiveQuizName}
+              onChange={(e) => setSelectedQuizName(e.target.value)}
+              style={{
+                width: 'auto',
+                minWidth: 155,
+                maxWidth: 230,
+                height: 36,
+                padding: '0 0.7rem',
+                fontSize: '0.84rem',
+                fontWeight: 700,
+              }}
+            >
+              {quizNameOptions.map((qn) => (
+                <option key={qn} value={qn}>
+                  {qn}
+                </option>
+              ))}
+            </select>
+          )}
           <select
             className="input"
             aria-label="Exam Item Count"
             value={effectiveQuestionCount}
-            onChange={(e) => setSelectedQuestionCount(Number(e.target.value))}
+            onChange={(e) => {
+              setSelectedQuestionCount(Number(e.target.value));
+              setSelectedQuizName('');
+            }}
             style={{
               width: 'auto',
               minWidth: 112,
