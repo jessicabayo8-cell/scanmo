@@ -1843,6 +1843,7 @@ export default async function handler(
       const targetSubjectRaw = (parsed.searchParams.get('subject') ?? '').trim();
       const targetSubject = targetSubjectRaw.toLowerCase();
       const targetSchool = (parsed.searchParams.get('schoolName') ?? '').trim().toLowerCase();
+      const rawQuestionCount = Number(parsed.searchParams.get('questionCount') ?? 0);
 
       const normalizeGrade = (raw?: string): string => {
         const s = String(raw ?? '').trim().toLowerCase();
@@ -1977,13 +1978,23 @@ export default async function handler(
       ]);
 
       const availableSubjects = new Set<string>();
+      const rawSubjectEntries: Array<{
+        grade: string;
+        score: number;
+        total: number;
+        pct: number;
+        section: string;
+        teacherName: string;
+        quizName: string;
+      }> = [];
+      const availableQuestionCountSet = new Set<number>();
 
       for (const { acct, ws } of workspaces) {
         if (acct.department?.trim()) availableSubjects.add(acct.department.trim());
         const acctDept = (acct.department ?? '').trim().toLowerCase();
         const quizByName = new Map<
           string,
-          { subject?: string; department?: string; gradeLevel?: string }
+          { subject?: string; department?: string; gradeLevel?: string; questionCount?: number }
         >();
         for (const q of ws.quizzes ?? []) {
           if (q.subject?.trim()) availableSubjects.add(q.subject.trim());
@@ -2015,11 +2026,13 @@ export default async function handler(
             continue;
           }
 
-          const total = Math.max(1, Number(r.total || r.questionCount || 20));
+          const total = Math.max(1, Number(r.total || qMeta?.questionCount || r.questionCount || 20));
           const score = Number(r.score || 0);
           const pct = Number.isFinite(r.percentage) ? Number(r.percentage) : (score / total) * 100;
 
-          gradeBuckets.get(resolvedGrade)!.push({
+          availableQuestionCountSet.add(total);
+          rawSubjectEntries.push({
+            grade: resolvedGrade,
             score,
             total,
             pct,
@@ -2028,6 +2041,30 @@ export default async function handler(
             quizName: r.testTitle,
           });
         }
+      }
+
+      const availableQuestionCounts = Array.from(availableQuestionCountSet).sort((a, b) => a - b);
+      const selectedQuestionCount =
+        rawQuestionCount > 0 && availableQuestionCountSet.has(rawQuestionCount)
+          ? rawQuestionCount
+          : availableQuestionCountSet.has(50)
+            ? 50
+            : availableQuestionCounts.length > 0
+              ? availableQuestionCounts[availableQuestionCounts.length - 1]
+              : rawQuestionCount > 0
+                ? rawQuestionCount
+                : 50;
+
+      for (const entry of rawSubjectEntries) {
+        if (entry.total !== selectedQuestionCount) continue;
+        gradeBuckets.get(entry.grade)!.push({
+          score: entry.score,
+          total: entry.total,
+          pct: entry.pct,
+          section: entry.section,
+          teacherName: entry.teacherName,
+          quizName: entry.quizName,
+        });
       }
 
       const assignAvgRanks = <T extends { examinees: number; mps: number }>(
@@ -2129,6 +2166,8 @@ export default async function handler(
       sendJson(res, 200, {
         subject: targetSubjectRaw || 'All Subjects',
         schoolName: targetSchool ? parsed.searchParams.get('schoolName') : '',
+        selectedQuestionCount,
+        availableQuestionCounts,
         availableSubjects: Array.from(availableSubjects).sort((a, b) => a.localeCompare(b)),
         grades,
         overall,

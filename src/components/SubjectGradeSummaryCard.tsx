@@ -40,6 +40,8 @@ export interface SectionRankingRow {
 interface SubjectAnalyticsResponse {
   subject: string;
   schoolName?: string;
+  selectedQuestionCount?: number;
+  availableQuestionCounts?: number[];
   availableSubjects: string[];
   grades: GradeSummaryRow[];
   overall: GradeSummaryRow;
@@ -206,6 +208,7 @@ export function SubjectGradeSummaryCard({
 }: SubjectGradeSummaryCardProps) {
   const lockedSubject = defaultSubject?.trim() || 'English';
   const [selectedSubject, setSelectedSubject] = useState<string>(lockedSubject);
+  const [selectedQuestionCount, setSelectedQuestionCount] = useState<number>(0);
   const [remoteData, setRemoteData] = useState<SubjectAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -225,18 +228,22 @@ export function SubjectGradeSummaryCard({
       const qs = new URLSearchParams();
       if (activeSubject.trim()) qs.set('subject', activeSubject.trim());
       if (schoolName.trim()) qs.set('schoolName', schoolName.trim());
+      if (selectedQuestionCount > 0) qs.set('questionCount', String(selectedQuestionCount));
       const res = await fetch(`/api/subject-analytics?${qs.toString()}`, {
         cache: 'no-store',
       });
       if (!res.ok) throw new Error('Unable to load subject summary');
       const data = (await res.json()) as SubjectAnalyticsResponse;
       setRemoteData(data);
+      if (selectedQuestionCount === 0 && data.selectedQuestionCount) {
+        setSelectedQuestionCount(data.selectedQuestionCount);
+      }
     } catch {
       setErrorMsg('Showing offline/local subject summary (cloud sync unavailable).');
     } finally {
       setLoading(false);
     }
-  }, [activeSubject, schoolName]);
+  }, [activeSubject, schoolName, selectedQuestionCount]);
 
   useEffect(() => {
     void fetchAnalytics();
@@ -254,6 +261,35 @@ export function SubjectGradeSummaryCard({
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [defaultSubject, localQuizzes, remoteData]);
+
+  const localAvailableCounts = useMemo(() => {
+    const set = new Set<number>();
+    const targetSubj = activeSubject.trim().toLowerCase();
+    const quizMap = new Map<string, Quiz>();
+    for (const q of localQuizzes) quizMap.set(q.name, q);
+    for (const r of localResults) {
+      const qMeta = quizMap.get(r.testTitle);
+      const subj = (qMeta?.subject || qMeta?.department || defaultSubject || '').trim().toLowerCase();
+      if (targetSubj && subj && subj !== targetSubj) continue;
+      set.add(Math.max(1, Number(r.total || qMeta?.questionCount || r.questionCount || 20)));
+    }
+    return Array.from(set).sort((a, b) => a - b);
+  }, [activeSubject, defaultSubject, localQuizzes, localResults]);
+
+  const itemCountOptions = useMemo(() => {
+    const set = new Set<number>([20, 25, 50, 60]);
+    for (const n of localAvailableCounts) set.add(n);
+    for (const n of remoteData?.availableQuestionCounts ?? []) set.add(n);
+    return Array.from(set).sort((a, b) => a - b);
+  }, [localAvailableCounts, remoteData?.availableQuestionCounts]);
+
+  const effectiveQuestionCount = useMemo(() => {
+    if (selectedQuestionCount > 0) return selectedQuestionCount;
+    if (remoteData?.selectedQuestionCount) return remoteData.selectedQuestionCount;
+    if (localAvailableCounts.includes(50)) return 50;
+    if (localAvailableCounts.length > 0) return localAvailableCounts[localAvailableCounts.length - 1];
+    return 50;
+  }, [selectedQuestionCount, remoteData?.selectedQuestionCount, localAvailableCounts]);
 
   const localFallback = useMemo(() => {
     const targetSubj = activeSubject.trim().toLowerCase();
@@ -291,6 +327,9 @@ export function SubjectGradeSummaryCard({
       const subj = (qMeta?.subject || qMeta?.department || defaultSubject || '').trim().toLowerCase();
       if (targetSubj && subj && subj !== targetSubj) continue;
 
+      const total = Math.max(1, Number(r.total || qMeta?.questionCount || r.questionCount || 20));
+      if (total !== effectiveQuestionCount) continue;
+
       const grade = normalizeGradeLevel(
         qMeta?.gradeLevel ||
           (r.scanmoId ? stGradeById.get(r.scanmoId.trim()) : undefined) ||
@@ -299,7 +338,6 @@ export function SubjectGradeSummaryCard({
       );
       if (!buckets.has(grade)) continue;
 
-      const total = Math.max(1, Number(r.total || r.questionCount || 20));
       const score = Number(r.score || 0);
       const pct = Number.isFinite(r.percentage) ? Number(r.percentage) : (score / total) * 100;
       buckets.get(grade)!.push({
@@ -378,6 +416,7 @@ export function SubjectGradeSummaryCard({
     defaultSubject,
     defaultGradeLevel,
     defaultTeacherName,
+    effectiveQuestionCount,
   ]);
 
   const useRemote =
@@ -531,12 +570,32 @@ export function SubjectGradeSummaryCard({
           </div>
           <p style={{ margin: '0.2rem 0 0', fontSize: '0.79rem', color: '#475569' }}>
             By Grade Level &amp; By Section Rankings across all teachers in{' '}
-            <strong>{activeSubject}</strong>
+            <strong>{activeSubject}</strong> ({effectiveQuestionCount}-Item Exams only)
             {schoolName ? ` (${schoolName})` : ''}.
           </p>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', width: compact ? '100%' : 'auto' }}>
+          <select
+            className="input"
+            aria-label="Exam Item Count"
+            value={effectiveQuestionCount}
+            onChange={(e) => setSelectedQuestionCount(Number(e.target.value))}
+            style={{
+              width: 'auto',
+              minWidth: 112,
+              height: 36,
+              padding: '0 0.7rem',
+              fontSize: '0.84rem',
+              fontWeight: 700,
+            }}
+          >
+            {itemCountOptions.map((cnt) => (
+              <option key={cnt} value={cnt}>
+                {cnt} Items
+              </option>
+            ))}
+          </select>
           {isAdmin ? (
             <select
               className="input"
