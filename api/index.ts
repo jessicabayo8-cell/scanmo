@@ -1141,7 +1141,7 @@ export default async function handler(
       return;
     }
 
-    // POST /api/school-roster/upsert (Super Admin & Dept Admin only: bulk CSV / transferee enrollment)
+    // POST /api/school-roster/upsert (Admins & Teachers: centralized school roster with strict no-duplicate LRN / Name / KeyPop ID)
     if (url === '/api/school-roster/upsert' && req.method === 'POST') {
       const body = await readJsonBody<{
         userId?: string;
@@ -1167,13 +1167,6 @@ export default async function handler(
         sendJson(res, 404, { error: 'Account not found.' });
         return;
       }
-      if (!canManageSchoolRosterRole(acct.role)) {
-        sendJson(res, 403, {
-          error:
-            'Permission denied: Only Super Admins and Department Admins can add transferees or bulk-upload students.',
-        });
-        return;
-      }
       if (!acct.schoolId && acct.schoolName) {
         const sch = resolveOrCreateSchool(meta, acct.schoolName);
         if (sch) {
@@ -1195,7 +1188,7 @@ export default async function handler(
 
       const schoolId = acct.schoolId;
       const targetDept =
-        acct.role === 'dept_admin'
+        acct.role === 'dept_admin' || acct.role === 'teacher'
           ? (acct.department ?? '').trim()
           : (body.department ?? acct.department ?? '').trim();
 
@@ -1203,93 +1196,124 @@ export default async function handler(
       const usedIds = new Set<string>(
         roster.map((s) => String(s.scanmoId ?? '').trim()).filter(Boolean),
       );
-      const byLrn = new Map<string, number>();
-      roster.forEach((s, idx) => {
-        const k = normalizeLrnKey(s.lrn);
-        if (k) byLrn.set(k, idx);
-      });
+      const byLrn = new Map<string, MasterStudentRecord>();
+      const byName = new Map<string, MasterStudentRecord>();
+      const nameKeys = (full: string, first: string, last: string): string[] => {
+        const keys = new Set<string>();
+        const normFull = full.trim().replace(/\s+/g, ' ').toLowerCase();
+        if (normFull) keys.add(normFull);
+        const f = first.trim().replace(/\s+/g, ' ').toLowerCase();
+        const l = last.trim().replace(/\s+/g, ' ').toLowerCase();
+        if (f && l) {
+          keys.add(`${l}, ${f}`);
+          keys.add(`${f} ${l}`);
+        } else if (normFull.includes(',')) {
+          const [pLast, pFirst] = normFull.split(',').map((p) => p.trim());
+          if (pLast && pFirst) keys.add(`${pFirst} ${pLast}`);
+        }
+        return Array.from(keys);
+      };
 
-      // Validate explicit KeyPop IDs first before mutating so duplicates fail atomically
+      for (const s of roster) {
+        const k = normalizeLrnKey(s.lrn);
+        if (k) byLrn.set(k, s);
+        for (const nk of nameKeys(s.fullName || '', s.firstName || '', s.lastName || '')) {
+          byName.set(nk, s);
+        }
+      }
+
+      // Strictly block ANY duplicate KeyPop ID, LRN, or Student Name within the same school
       const seenIncomingIds = new Set<string>();
+      const seenIncomingLrns = new Set<string>();
+      const seenIncomingNames = new Set<string>();
+
       for (const row of incoming) {
         const explicitId = String(row.scanmoId ?? '').trim();
-        if (!explicitId) continue;
-        const lrnKey = normalizeLrnKey(row.lrn ?? '');
-        const existingIdx = lrnKey ? byLrn.get(lrnKey) : undefined;
-        const existingOwner = roster.find((s) => String(s.scanmoId ?? '').trim() === explicitId);
-        if (existingOwner && (existingIdx === undefined || roster[existingIdx].id !== existingOwner.id)) {
-          const nextAvailable = await peekNextKeyPopId(schoolId, usedIds);
-          sendJson(res, 409, {
-            error: `Error: KeyPop ID ${explicitId} already exists. Next available KeyPop ID: ${nextAvailable}`,
-            duplicateKeyPopId: explicitId,
-            nextAvailableKeyPopId: nextAvailable,
-          });
-          return;
+        const lrnRaw = String(row.lrn ?? '').trim();
+        const lrnKey = normalizeLrnKey(lrnRaw);
+        const first = String(row.firstName ?? '').trim();
+        const last = String(row.lastName ?? '').trim();
+        const fullName =
+          String(row.fullName ?? '').trim() || `${first} ${last}`.trim();
+
+        if (explicitId) {
+          const existingOwner = roster.find((s) => String(s.scanmoId ?? '').trim() === explicitId);
+          if (existingOwner || seenIncomingIds.has(explicitId)) {
+            const nextAvailable = await peekNextKeyPopId(schoolId, usedIds);
+            sendJson(res, 409, {
+              error: existingOwner
+                ? `Duplicate KeyPop ID "${explicitId}"! Already assigned to ${existingOwner.fullName}. Next available KeyPop ID: ${nextAvailable}`
+                : `Duplicate KeyPop ID "${explicitId}" in uploaded file! Next available KeyPop ID: ${nextAvailable}`,
+              duplicateField: 'keypopId',
+              duplicateKeyPopId: explicitId,
+              nextAvailableKeyPopId: nextAvailable,
+            });
+            return;
+          }
+          seenIncomingIds.add(explicitId);
         }
-        if (seenIncomingIds.has(explicitId)) {
-          const nextAvailable = await peekNextKeyPopId(schoolId, usedIds);
-          sendJson(res, 409, {
-            error: `Error: Duplicate KeyPop ID ${explicitId} in upload. Next available KeyPop ID: ${nextAvailable}`,
-            duplicateKeyPopId: explicitId,
-            nextAvailableKeyPopId: nextAvailable,
-          });
-          return;
+
+        if (lrnKey) {
+          const existingByLrn = byLrn.get(lrnKey);
+          if (existingByLrn || seenIncomingLrns.has(lrnKey)) {
+            sendJson(res, 409, {
+              error: existingByLrn
+                ? `Duplicate LRN "${lrnRaw}"! Student ${existingByLrn.fullName} (KeyPop ID: ${existingByLrn.scanmoId}) already exists in this school.`
+                : `Duplicate LRN "${lrnRaw}" found in your upload.`,
+              duplicateField: 'lrn',
+            });
+            return;
+          }
+          seenIncomingLrns.add(lrnKey);
         }
-        seenIncomingIds.add(explicitId);
+
+        if (fullName) {
+          const rowNameKeys = nameKeys(fullName, first, last);
+          const existingByName = rowNameKeys.map((nk) => byName.get(nk)).find(Boolean);
+          const dupInBatch = rowNameKeys.some((nk) => seenIncomingNames.has(nk));
+          if (existingByName || dupInBatch) {
+            sendJson(res, 409, {
+              error: existingByName
+                ? `Duplicate Student Name "${fullName}"! Already registered as ${existingByName.fullName} (KeyPop ID: ${existingByName.scanmoId}${existingByName.lrn ? `, LRN: ${existingByName.lrn}` : ''}) in this school.`
+                : `Duplicate Student Name "${fullName}" found in your upload.`,
+              duplicateField: 'name',
+            });
+            return;
+          }
+          for (const nk of rowNameKeys) seenIncomingNames.add(nk);
+        }
       }
 
       let addedCount = 0;
-      let updatedCount = 0;
       const nowIso = new Date().toISOString();
 
       for (const row of incoming) {
         const lrnRaw = String(row.lrn ?? '').trim();
-        const lrnKey = normalizeLrnKey(lrnRaw);
-        const existingIdx = lrnKey ? byLrn.get(lrnKey) : undefined;
         const explicitId = String(row.scanmoId ?? '').trim();
         const fullName =
           String(row.fullName ?? '').trim() ||
           `${String(row.firstName ?? '').trim()} ${String(row.lastName ?? '').trim()}`.trim();
         if (!fullName) continue;
 
-        if (existingIdx !== undefined) {
-          const cur = roster[existingIdx];
-          const nextDepts = new Set<string>(cur.departments ?? []);
-          if (targetDept) nextDepts.add(targetDept);
-          roster[existingIdx] = {
-            ...cur,
-            firstName: String(row.firstName ?? '').trim() || cur.firstName,
-            lastName: String(row.lastName ?? '').trim() || cur.lastName,
-            fullName: fullName || cur.fullName,
-            gradeLevel: String(row.gradeLevel ?? '').trim() || cur.gradeLevel,
-            section: String(row.section ?? '').trim() || cur.section,
-            quizClass: String(row.quizClass ?? '').trim() || cur.quizClass,
-            departments: Array.from(nextDepts),
-            updatedAt: nowIso,
-          };
-          updatedCount += 1;
-        } else {
-          const assignedId = explicitId || (await allocateNextKeyPopId(schoolId, usedIds));
-          usedIds.add(assignedId);
-          const created: MasterStudentRecord = {
-            id: String(row.id ?? '').trim() || `stu-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            scanmoId: assignedId,
-            lrn: lrnRaw,
-            firstName: String(row.firstName ?? '').trim(),
-            lastName: String(row.lastName ?? '').trim(),
-            fullName,
-            gradeLevel: String(row.gradeLevel ?? '').trim(),
-            section: String(row.section ?? '').trim(),
-            quizClass: String(row.quizClass ?? '').trim(),
-            schoolId,
-            departments: targetDept ? [targetDept] : [],
-            addedByUserId: acct.id,
-            updatedAt: nowIso,
-          };
-          roster.push(created);
-          if (lrnKey) byLrn.set(lrnKey, roster.length - 1);
-          addedCount += 1;
-        }
+        const assignedId = explicitId || (await allocateNextKeyPopId(schoolId, usedIds));
+        usedIds.add(assignedId);
+        const created: MasterStudentRecord = {
+          id: String(row.id ?? '').trim() || `stu-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          scanmoId: assignedId,
+          lrn: lrnRaw,
+          firstName: String(row.firstName ?? '').trim(),
+          lastName: String(row.lastName ?? '').trim(),
+          fullName,
+          gradeLevel: String(row.gradeLevel ?? '').trim() || 'Unassigned',
+          section: String(row.section ?? '').trim() || 'Unassigned',
+          quizClass: String(row.quizClass ?? '').trim() || 'Unassigned',
+          schoolId,
+          departments: targetDept ? [targetDept] : [],
+          addedByUserId: acct.id,
+          updatedAt: nowIso,
+        };
+        roster.push(created);
+        addedCount += 1;
       }
 
       await writeSchoolRoster(schoolId, roster);
@@ -1298,7 +1322,7 @@ export default async function handler(
         ok: true,
         students: roster,
         addedCount,
-        updatedCount,
+        updatedCount: 0,
         nextKeyPopId,
       });
       return;

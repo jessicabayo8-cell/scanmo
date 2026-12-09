@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Download,
   Eye,
   EyeOff,
@@ -397,6 +398,7 @@ export function StudentRoster({
   const [classFilter, setClassFilter] = useState('ALL');
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [duplicatePopupMsg, setDuplicatePopupMsg] = useState<string | null>(null);
   const [savingRoster, setSavingRoster] = useState(false);
   const [showAddStudent, setShowAddStudent] = useState(true);
   const [hideStudentsList, setHideStudentsList] = useState(false);
@@ -445,6 +447,81 @@ export function StudentRoster({
     error?: string;
   }> => {
     setImportError(null);
+    setDuplicatePopupMsg(null);
+
+    // Local strict pre-check for duplicate KeyPop ID, LRN, or Student Name within this school
+    const normLrn = (v: string) => v.replace(/[^a-zA-Z0-9]/g, '').trim().toUpperCase();
+    const getNameKeys = (full: string, first: string, last: string): string[] => {
+      const keys = new Set<string>();
+      const nf = full.trim().replace(/\s+/g, ' ').toLowerCase();
+      if (nf) keys.add(nf);
+      const f = first.trim().replace(/\s+/g, ' ').toLowerCase();
+      const l = last.trim().replace(/\s+/g, ' ').toLowerCase();
+      if (f && l) {
+        keys.add(`${l}, ${f}`);
+        keys.add(`${f} ${l}`);
+      } else if (nf.includes(',')) {
+        const [pL, pF] = nf.split(',').map((p) => p.trim());
+        if (pL && pF) keys.add(`${pF} ${pL}`);
+      }
+      return Array.from(keys);
+    };
+
+    const existingById = new Map<string, StudentRecord>();
+    const existingByLrn = new Map<string, StudentRecord>();
+    const existingByName = new Map<string, StudentRecord>();
+    for (const s of students) {
+      if (s.scanmoId?.trim()) existingById.set(s.scanmoId.trim(), s);
+      const lk = normLrn(s.lrn || '');
+      if (lk) existingByLrn.set(lk, s);
+      for (const nk of getNameKeys(s.fullName || '', s.firstName || '', s.lastName || '')) {
+        existingByName.set(nk, s);
+      }
+    }
+    const batchIds = new Set<string>();
+    const batchLrns = new Set<string>();
+    const batchNames = new Set<string>();
+
+    for (const row of incoming) {
+      const rid = (row.scanmoId || '').trim();
+      const lk = normLrn(row.lrn || '');
+      const nks = getNameKeys(row.fullName || '', row.firstName || '', row.lastName || '');
+      if (rid) {
+        const owner = existingById.get(rid);
+        if (owner || batchIds.has(rid)) {
+          const msg = owner
+            ? `Duplicate KeyPop ID "${rid}"! Already assigned to ${owner.fullName}.${nextKeyPopId ? ` Next available KeyPop ID: ${nextKeyPopId}` : ''}`
+            : `Duplicate KeyPop ID "${rid}" found in your upload.`;
+          setImportError(msg);
+          setDuplicatePopupMsg(msg);
+          return { ok: false, error: msg };
+        }
+        batchIds.add(rid);
+      }
+      if (lk) {
+        const owner = existingByLrn.get(lk);
+        if (owner || batchLrns.has(lk)) {
+          const msg = owner
+            ? `Duplicate LRN "${row.lrn}"! Student ${owner.fullName} (KeyPop ID: ${owner.scanmoId}) already exists in this school.`
+            : `Duplicate LRN "${row.lrn}" found in your upload.`;
+          setImportError(msg);
+          setDuplicatePopupMsg(msg);
+          return { ok: false, error: msg };
+        }
+        batchLrns.add(lk);
+      }
+      const dupNameOwner = nks.map((nk) => existingByName.get(nk)).find(Boolean);
+      if (dupNameOwner || nks.some((nk) => batchNames.has(nk))) {
+        const msg = dupNameOwner
+          ? `Duplicate Student Name "${row.fullName}"! Already registered as ${dupNameOwner.fullName} (KeyPop ID: ${dupNameOwner.scanmoId}${dupNameOwner.lrn ? `, LRN: ${dupNameOwner.lrn}` : ''}) in this school.`
+          : `Duplicate Student Name "${row.fullName}" found in your upload.`;
+        setImportError(msg);
+        setDuplicatePopupMsg(msg);
+        return { ok: false, error: msg };
+      }
+      for (const nk of nks) batchNames.add(nk);
+    }
+
     if (userId && schoolName?.trim()) {
       setSavingRoster(true);
       try {
@@ -460,6 +537,7 @@ export function StudentRoster({
         const data = (await res.json()) as {
           ok?: boolean;
           error?: string;
+          duplicateField?: string;
           students?: StudentRecord[];
           addedCount?: number;
           updatedCount?: number;
@@ -468,6 +546,9 @@ export function StudentRoster({
         if (!res.ok || !data.ok) {
           const errMsg = data.error || 'Could not update school roster.';
           setImportError(errMsg);
+          if (res.status === 409 || data.duplicateField) {
+            setDuplicatePopupMsg(errMsg);
+          }
           return { ok: false, error: errMsg };
         }
         if (Array.isArray(data.students)) {
@@ -619,7 +700,6 @@ export function StudentRoster({
 
   const handleAddStudent = async (e: FormEvent) => {
     e.preventDefault();
-    if (!canManage) return;
     const rawId = newScanmoId.trim();
     const first = newFirstName.trim();
     const last = newLastName.trim();
@@ -665,15 +745,11 @@ export function StudentRoster({
             {schoolName ? `${schoolName} — Master Student Roster` : 'Students & Roster Upload'}
           </h1>
           <p className="section-desc">
-            {canManage
-              ? `Centralized school roster (shared across all departments). Leave KeyPop ID blank to auto-assign sequentially starting at 10000.${nextKeyPopId ? ` Next available KeyPop ID: ${nextKeyPopId}.` : ''}`
-              : 'View and search students enrolled in your school. Adding transferees and editing global KeyPop IDs is restricted to Super Admins and Department Admins.'}
+            {`Centralized school roster (shared across all departments). Admins & Teachers can add students — duplicate LRN, Student Name, or KeyPop ID is strictly blocked. Leave KeyPop ID blank to auto-assign sequentially starting at 10000.${nextKeyPopId ? ` Next available KeyPop ID: ${nextKeyPopId}.` : ''}`}
           </p>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          {canManage && (
-            <>
               <button type="button" className="btn btn-secondary" onClick={handleDownloadTemplate}>
                 <Download size={15} />
                 <span>CSV Template</span>
@@ -706,8 +782,6 @@ export function StudentRoster({
                 style={{ display: 'none' }}
                 onChange={(e) => void handleBulkRosterUpload(e)}
               />
-            </>
-          )}
         </div>
       </div>
 
@@ -731,11 +805,10 @@ export function StudentRoster({
         </div>
       )}
 
-      <div className={canManage && showAddStudent ? 'split-layout' : undefined}>
-        {canManage && (
+      <div className={showAddStudent ? 'split-layout' : undefined}>
         <aside className="card" style={!showAddStudent ? { marginBottom: '0.85rem', padding: '0.75rem 1rem' } : undefined}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: showAddStudent ? '0.75rem' : 0 }}>
-            <h2 className="card-title" style={{ margin: 0 }}>Add Transferee / Student</h2>
+            <h2 className="card-title" style={{ margin: 0 }}>Add Student</h2>
             <button
               type="button"
               className="btn btn-outline btn-sm"
@@ -830,7 +903,6 @@ export function StudentRoster({
           </form>
           )}
         </aside>
-        )}
 
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           <div
@@ -982,6 +1054,42 @@ export function StudentRoster({
           )}
         </div>
       </div>
+
+      {duplicatePopupMsg && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Duplicate Student Blocked"
+          style={{ zIndex: 280 }}
+          onClick={() => setDuplicatePopupMsg(null)}
+        >
+          <div
+            className="modal-card"
+            style={{ maxWidth: 440, border: '2px solid #ef4444', padding: '1.25rem' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', color: '#b91c1c', marginBottom: '0.5rem' }}>
+              <AlertTriangle size={22} style={{ flexShrink: 0 }} />
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800 }}>
+                Duplicate Student Blocked!
+              </h3>
+            </div>
+            <p style={{ margin: '0 0 1rem', fontSize: '0.88rem', color: '#0f172a', lineHeight: 1.5 }}>
+              {duplicatePopupMsg}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setDuplicatePopupMsg(null)}
+              >
+                OK, Got It
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
