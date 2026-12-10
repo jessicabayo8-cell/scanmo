@@ -109,6 +109,7 @@ export function QuizMenu({
   const [ecrModalOpen, setEcrModalOpen] = useState(false);
   const [docxModalOpen, setDocxModalOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDeleteResult, setConfirmDeleteResult] = useState<SavedScanResult | null>(null);
 
   const quizResults = results.filter((r) => r.testTitle === quiz.name);
   const classes = getQuizClasses(quiz, results);
@@ -861,7 +862,7 @@ export function QuizMenu({
                             <button
                               type="button"
                               className="btn btn-danger-ghost btn-sm"
-                              onClick={() => onDeleteResult(r.id)}
+                              onClick={() => setConfirmDeleteResult(r)}
                               title="Delete result"
                             >
                               <Trash2 size={13} />
@@ -1155,6 +1156,36 @@ export function QuizMenu({
           activeSectionFilter={sectionFilter}
           onClose={() => setEcrModalOpen(false)}
         />
+      )}
+
+      {confirmDeleteResult && (
+        <div className="modal-backdrop no-print" role="dialog" aria-modal="true" onClick={() => setConfirmDeleteResult(null)}>
+          <div className="modal-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.08rem', fontWeight: 800 }}>
+              Delete Scanned Paper?
+            </h3>
+            <p style={{ margin: '0 0 1rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+              Are you sure you want to delete the result for{' '}
+              <strong>{confirmDeleteResult.fullName || confirmDeleteResult.scanmoId}</strong>?
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setConfirmDeleteResult(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  onDeleteResult(confirmDeleteResult.id);
+                  setConfirmDeleteResult(null);
+                }}
+              >
+                <Trash2 size={14} />
+                <span>Yes, Delete</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Shared Delete Confirmation Modal (works on both Desktop & Mobile) */}

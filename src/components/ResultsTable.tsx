@@ -43,6 +43,8 @@ export function ResultsTable({
   const [classFilter, setClassFilter] = useState('ALL');
   const [viewingSheet, setViewingSheet] = useState<SavedScanResult | null>(null);
   const [assigningResult, setAssigningResult] = useState<SavedScanResult | null>(null);
+  const [confirmDeleteResult, setConfirmDeleteResult] = useState<SavedScanResult | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const classes = useMemo(() => {
     const set = new Set<string>();
@@ -98,7 +100,7 @@ export function ResultsTable({
             </select>
           )}
           {results.length > 0 && (
-            <button type="button" className="btn btn-secondary" onClick={onClearAll}>
+            <button type="button" className="btn btn-secondary" onClick={() => setConfirmClearAll(true)}>
               <Trash2 size={15} />
               <span>Clear Papers</span>
             </button>
@@ -206,7 +208,7 @@ export function ResultsTable({
                           type="button"
                           className="btn btn-danger-ghost"
                           aria-label={`Delete ${r.fullName}`}
-                          onClick={() => onDeleteResult(r.id)}
+                          onClick={() => setConfirmDeleteResult(r)}
                         >
                           <Trash2 size={15} />
                         </button>
@@ -232,6 +234,64 @@ export function ResultsTable({
               : undefined
           }
         />
+      )}
+      {confirmDeleteResult && (
+        <div className="modal-backdrop no-print" role="dialog" aria-modal="true" onClick={() => setConfirmDeleteResult(null)}>
+          <div className="modal-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.08rem', fontWeight: 800 }}>
+              Delete Scanned Paper?
+            </h3>
+            <p style={{ margin: '0 0 1rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+              Are you sure you want to delete the scanned paper for{' '}
+              <strong>{confirmDeleteResult.fullName || confirmDeleteResult.scanmoId}</strong>? This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setConfirmDeleteResult(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  onDeleteResult(confirmDeleteResult.id);
+                  setConfirmDeleteResult(null);
+                }}
+              >
+                <Trash2 size={14} />
+                <span>Yes, Delete</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {confirmClearAll && (
+        <div className="modal-backdrop no-print" role="dialog" aria-modal="true" onClick={() => setConfirmClearAll(false)}>
+          <div className="modal-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.08rem', fontWeight: 800 }}>
+              Clear All Papers?
+            </h3>
+            <p style={{ margin: '0 0 1rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+              Are you sure you want to delete all <strong>{results.length}</strong> scanned paper(s) for{' '}
+              <strong>{quizName}</strong>? This action cannot be undone.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setConfirmClearAll(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  onClearAll();
+                  setConfirmClearAll(false);
+                }}
+              >
+                <Trash2 size={14} />
+                <span>Yes, Clear All</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {assigningResult && onUpdateResult && (
         <AssignStudentModal

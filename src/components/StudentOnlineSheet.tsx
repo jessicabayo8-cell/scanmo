@@ -67,7 +67,14 @@ export function StudentOnlineSheet({ teacherId, quizId, prefilledStudentKey }: S
   const [confirmBlank, setConfirmBlank] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<SubmitReceipt | null>(null);
+  const [receipt, setReceipt] = useState<SubmitReceipt | null>(() => {
+    try {
+      const saved = localStorage.getItem(`keypop.studentSubmitted.${teacherId}.${quizId}`);
+      return saved ? (JSON.parse(saved) as SubmitReceipt) : null;
+    } catch {
+      return null;
+    }
+  });
 
   // Load quiz metadata + check if this student session is currently locked
   useEffect(() => {
@@ -264,6 +271,7 @@ export function StudentOnlineSheet({ teacherId, quizId, prefilledStudentKey }: S
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            sessionId,
             fullName: fullName.trim(),
             studentId: studentId.trim(),
             gradeLevel: gradeLevel.trim(),
@@ -275,6 +283,14 @@ export function StudentOnlineSheet({ teacherId, quizId, prefilledStudentKey }: S
       const data = (await res.json()) as SubmitReceipt & { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Failed to turn in answer sheet.');
+      }
+      try {
+        localStorage.setItem(
+          `keypop.studentSubmitted.${teacherId}.${quizId}`,
+          JSON.stringify(data),
+        );
+      } catch {
+        // ignore
       }
       setReceipt(data);
     } catch (err) {

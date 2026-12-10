@@ -136,6 +136,10 @@ export function App() {
   const hydratedRef = useRef(false);
   const syncingRef = useRef(false);
   const lastMutationAtRef = useRef<number>(0);
+  const inFlightMutationsRef = useRef<number>(0);
+  const deletedQuizIdsRef = useRef<Set<string>>(new Set());
+  const deletedResultIdsRef = useRef<Set<string>>(new Set());
+  const deletedStudentIdsRef = useRef<Set<string>>(new Set());
 
   // Persist session user
   useEffect(() => {
@@ -288,6 +292,8 @@ export function App() {
     let cancelled = false;
 
     const pullSchoolRoster = async () => {
+      const pullStartedAt = Date.now();
+      if (inFlightMutationsRef.current > 0) return;
       try {
         const res = await fetch(
           `/api/school-roster?userId=${encodeURIComponent(userId)}&t=${Date.now()}`,
@@ -298,10 +304,11 @@ export function App() {
           students?: StudentRecord[];
           nextKeyPopId?: string;
         };
-        if (cancelled) return;
+        if (cancelled || inFlightMutationsRef.current > 0 || lastMutationAtRef.current > pullStartedAt) return;
         if (data.nextKeyPopId) setNextKeyPopId(data.nextKeyPopId);
         if (Array.isArray(data.students) && data.students.length > 0) {
-          setStudents((prev) => mergeStudentRecords(prev, data.students!));
+          const filtered = data.students.filter((s) => !deletedStudentIdsRef.current.has(s.id));
+          setStudents((prev) => mergeStudentRecords(prev, filtered));
         }
       } catch {
         // ignore offline/transient error
@@ -510,7 +517,7 @@ export function App() {
         };
         if (cancelled) return;
         // Never overwrite newer local edits/deletes with an older in-flight pull response
-        if (lastMutationAtRef.current > pullStartedAt) return;
+        if (inFlightMutationsRef.current > 0 || lastMutationAtRef.current > pullStartedAt) return;
 
         // Always update lockedSessions so teacher is notified immediately
         setLockedSessions(data.lockedSessions ?? []);
@@ -573,28 +580,32 @@ export function App() {
           const nextSheetUrl = data.ecrSheetUrl ?? '';
           const nextScriptUrl = data.ecrScriptUrl ?? '';
           const nextSectionLinks = data.ecrSectionLinks ?? {};
+          const cleanStudents = data.students.filter((s) => !deletedStudentIdsRef.current.has(s.id));
+          const cleanResults = data.results.filter((r) => !deletedResultIdsRef.current.has(r.id));
+          const cleanQuizzes = (data.quizzes ?? []).filter((q) => !deletedQuizIdsRef.current.has(q.id));
+
           setStudents((prev) =>
             currentUser.schoolName || currentUser.schoolId
-              ? mergeStudentRecords(prev, data.students)
-              : data.students,
+              ? mergeStudentRecords(prev, cleanStudents)
+              : cleanStudents,
           );
 
           // Notify teacher immediately when a new online student answer sheet is submitted
           if (knownResultIdsRef.current === null) {
-            knownResultIdsRef.current = new Set(data.results.map((r) => r.id));
+            knownResultIdsRef.current = new Set(cleanResults.map((r) => r.id));
           } else {
-            const newlySubmitted = data.results.filter(
+            const newlySubmitted = cleanResults.filter(
               (r) => !knownResultIdsRef.current!.has(r.id) && r.id.startsWith('online-'),
             );
-            for (const r of data.results) knownResultIdsRef.current.add(r.id);
+            for (const r of cleanResults) knownResultIdsRef.current.add(r.id);
             if (newlySubmitted.length > 0 && !cancelled) {
               const first = newlySubmitted[0];
               const msg =
                 newlySubmitted.length === 1
-                  ? `${first.fullName} (${first.section || 'Online'}) submitted ${first.testTitle}: ${first.score}/${first.total} (${Math.round(first.percentage)}%)`
-                  : `${newlySubmitted.length} students just submitted their online answer sheets!`;
+                  ? `${first.fullName} (${first.section || 'Online'}) turned in ${first.testTitle}: ${first.score}/${first.total} (${Math.round(first.percentage)}%)`
+                  : `${newlySubmitted.length} students just turned in their online answer sheets!`;
               setOnlineSubmitNotice(msg);
-              window.setTimeout(() => setOnlineSubmitNotice(null), 9000);
+              window.setTimeout(() => setOnlineSubmitNotice(null), 10000);
               if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
                 try {
                   new Notification('Online Answer Sheet Submitted', { body: msg });
@@ -604,26 +615,25 @@ export function App() {
               }
             }
           }
-          void hydrateCapturedSheetsLocal(currentUser.id, data.results).then((hydrated) => {
-            if (!cancelled) {
-              setResults((prev) => {
-                const localImgMap = new Map<string, string>();
-                for (const item of prev) {
-                  if (item.capturedImageUrl) localImgMap.set(item.id, item.capturedImageUrl);
-                }
-                return hydrated.map((item) =>
-                  item.capturedImageUrl
-                    ? item
-                    : localImgMap.has(item.id)
-                      ? { ...item, capturedImageUrl: localImgMap.get(item.id) }
-                      : item,
-                );
-              });
-            }
+          void hydrateCapturedSheetsLocal(currentUser.id, cleanResults).then((hydrated) => {
+            if (cancelled || inFlightMutationsRef.current > 0 || lastMutationAtRef.current > pullStartedAt) return;
+            setResults((prev) => {
+              const localImgMap = new Map<string, string>();
+              for (const item of prev) {
+                if (item.capturedImageUrl) localImgMap.set(item.id, item.capturedImageUrl);
+              }
+              return hydrated.map((item) =>
+                item.capturedImageUrl
+                  ? item
+                  : localImgMap.has(item.id)
+                    ? { ...item, capturedImageUrl: localImgMap.get(item.id) }
+                    : item,
+              );
+            });
           });
           setSheetMeta(data.sheetMeta);
           setAnswerKey(data.answerKey);
-          setQuizzes(data.quizzes ?? []);
+          setQuizzes(cleanQuizzes);
           setEcrSheetUrl(nextSheetUrl);
           setEcrScriptUrl(nextScriptUrl);
           setEcrSectionLinks(nextSectionLinks);
@@ -674,7 +684,9 @@ export function App() {
       }
     };
     window.addEventListener('focus', refreshWhenFocused);
-    const pollId = window.setInterval(refreshWhenFocused, 15000);
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refreshWhenFocused();
+    }, 8000);
 
     return () => {
       cancelled = true;
@@ -742,6 +754,7 @@ export function App() {
       setPendingCount(next.length);
       return;
     }
+    inFlightMutationsRef.current += 1;
     try {
       const res = await fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`, {
         method: 'PUT',
@@ -757,6 +770,9 @@ export function App() {
         createdAt: new Date().toISOString(),
       });
       setPendingCount(next.length);
+    } finally {
+      lastMutationAtRef.current = Date.now();
+      inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
     }
   };
 
@@ -884,6 +900,7 @@ export function App() {
   };
 
   const handleDeleteQuiz = (quizId: string) => {
+    deletedQuizIdsRef.current.add(quizId);
     const next = quizzes.filter((q) => q.id !== quizId);
     setQuizzes(next);
     if (selectedQuiz?.id === quizId) setSelectedQuiz(null);
@@ -893,6 +910,9 @@ export function App() {
   const handleClearResults = (quizId: string) => {
     const quiz = quizzes.find((q) => q.id === quizId);
     if (!quiz) return;
+    for (const r of results) {
+      if (r.testTitle === quiz.name) deletedResultIdsRef.current.add(r.id);
+    }
     const next = results.filter((r) => r.testTitle !== quiz.name);
     setResults(next);
     void pushSync({ results: next });
@@ -957,6 +977,7 @@ export function App() {
   };
 
   const handleDeleteResult = (id: string) => {
+    deletedResultIdsRef.current.add(id);
     const next = results.filter((item) => item.id !== id);
     setResults(next);
     void deleteCapturedSheetLocal(id);
@@ -1358,6 +1379,7 @@ export function App() {
               void pushSync({ students: nextStudents, results: nextResults });
             }}
             onDeleteStudent={(studentId) => {
+              deletedStudentIdsRef.current.add(studentId);
               const target = students.find((s) => s.id === studentId);
               const nextStudents = students.filter((s) => s.id !== studentId);
               const nextResults = target
@@ -1404,6 +1426,7 @@ export function App() {
             onChangeStudents={handleChangeStudents}
             onMergeStudents={handleMergeStudents}
             onDeleteStudent={(studentId) => {
+              deletedStudentIdsRef.current.add(studentId);
               const target = students.find((s) => s.id === studentId);
               const nextStudents = students.filter((s) => s.id !== studentId);
               const nextResults = target

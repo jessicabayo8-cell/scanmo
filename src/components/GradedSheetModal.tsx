@@ -12,6 +12,8 @@ const CHOICE_OPTIONS: AnswerOption[] = ['A', 'B', 'C', 'D', 'E'];
 
 export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetModalProps) {
   const [editing, setEditing] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [itemFilter, setItemFilter] = useState<'all' | 'wrong' | 'blank'>('all');
   const [draftReadouts, setDraftReadouts] = useState(result.readouts);
   const [savedNotice, setSavedNotice] = useState(false);
 
@@ -106,17 +108,17 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
           </button>
         </div>
 
-        {/* Student & Score Summary */}
+        {/* Student & Score Summary (compact 2-col on mobile) */}
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-            gap: '0.55rem',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+            gap: '0.45rem',
             background: '#f8fafc',
             border: '1px solid var(--border)',
             borderRadius: 12,
-            padding: '0.85rem',
-            marginBottom: '1rem',
+            padding: '0.7rem 0.85rem',
+            marginBottom: '0.75rem',
           }}
         >
           <div>
@@ -168,12 +170,16 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
-            gap: '1rem',
+            gridTemplateColumns:
+              result.capturedImageUrl || result.lrn !== 'Online'
+                ? 'repeat(auto-fit, minmax(290px, 1fr))'
+                : '1fr',
+            gap: '0.85rem',
             alignItems: 'start',
           }}
         >
-          {/* Left: Captured Sheet Image */}
+          {/* Left: Captured Sheet Image (hidden for Online submissions with no scan image) */}
+          {(result.capturedImageUrl || result.lrn !== 'Online') && (
           <div
             style={{
               border: '1px solid var(--border)',
@@ -209,19 +215,18 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
             ) : (
               <div
                 style={{
-                  padding: '2rem 1rem',
+                  padding: '1.5rem 1rem',
                   background: '#f8fafc',
                   borderRadius: 8,
                   fontSize: '0.84rem',
                   color: 'var(--text-muted)',
                 }}
               >
-                {result.lrn === 'Online'
-                  ? 'Submitted via Student Online Answer Sheet (no paper scan image).'
-                  : 'Captured image not available for this earlier scan. New scans automatically save the captured sheet image.'}
+                Captured image not available for this earlier scan. New scans automatically save the captured sheet image.
               </div>
             )}
           </div>
+          )}
 
           {/* Right: Item-by-Item Readout */}
           <div
@@ -246,7 +251,42 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                 flexWrap: 'wrap',
               }}
             >
-              <span>Item-by-Item Responses ({activeReadouts.length} Items)</span>
+              <span>Responses ({activeReadouts.length} Items)</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                {!editing && (
+                  <>
+                    <button
+                      type="button"
+                      className={`btn btn-xs ${itemFilter === 'all' ? 'btn-primary' : 'btn-outline'}`}
+                      onClick={() => setItemFilter('all')}
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-xs ${itemFilter === 'wrong' ? 'btn-primary' : 'btn-outline'}`}
+                      onClick={() => setItemFilter('wrong')}
+                    >
+                      Wrong ({wrongCount})
+                    </button>
+                    {blankCount > 0 && (
+                      <button
+                        type="button"
+                        className={`btn btn-xs ${itemFilter === 'blank' ? 'btn-primary' : 'btn-outline'}`}
+                        onClick={() => setItemFilter('blank')}
+                      >
+                        Blank ({blankCount})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-soft btn-xs"
+                      onClick={() => setViewMode((v) => (v === 'grid' ? 'list' : 'grid'))}
+                    >
+                      {viewMode === 'grid' ? 'List View' : 'Compact Grid'}
+                    </button>
+                  </>
+                )}
               {onSaveResult && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   {savedNotice && (
@@ -288,8 +328,71 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                   )}
                 </div>
               )}
+              </div>
             </div>
-            <div style={{ maxHeight: 480, overflowY: 'auto' }}>
+            {(() => {
+              const displayedReadouts = activeReadouts.filter((ro) => {
+                if (editing) return true;
+                if (itemFilter === 'wrong') return ro.status === 'incorrect';
+                if (itemFilter === 'blank') return ro.status === 'blank';
+                return true;
+              });
+
+              if (!editing && viewMode === 'grid') {
+                return (
+                  <div
+                    style={{
+                      padding: '0.65rem',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))',
+                      gap: '0.4rem',
+                    }}
+                  >
+                    {displayedReadouts.map((ro) => {
+                      const isOk = ro.status === 'correct';
+                      const isBlank = ro.status === 'blank';
+                      return (
+                        <div
+                          key={ro.question}
+                          style={{
+                            borderRadius: 8,
+                            padding: '0.35rem 0.4rem',
+                            border: '1px solid',
+                            borderColor: isOk ? '#86efac' : isBlank ? '#fcd34d' : '#fca5a5',
+                            background: isOk ? '#f0fdf4' : isBlank ? '#fffbeb' : '#fef2f2',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            fontSize: '0.76rem',
+                            lineHeight: 1.25,
+                          }}
+                        >
+                          <span style={{ fontWeight: 700, color: '#64748b', fontSize: '0.68rem' }}>
+                            #{ro.question}
+                          </span>
+                          <strong
+                            className="mono-num"
+                            style={{
+                              color: isOk ? '#15803d' : isBlank ? '#b45309' : '#b91c1c',
+                              fontSize: '0.84rem',
+                            }}
+                          >
+                            {ro.selected ?? '—'} {isOk ? '✓' : '✗'}
+                          </strong>
+                          {!isOk && (
+                            <span style={{ fontSize: '0.67rem', color: '#475569' }}>
+                              Key: {ro.correct ?? '—'}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              }
+
+              return (
+            <div style={{ maxHeight: 460, overflowY: 'auto' }}>
               <table className="web-data-table" style={{ fontSize: '0.82rem' }}>
                 <thead>
                   <tr>
@@ -300,7 +403,7 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                   </tr>
                 </thead>
                 <tbody>
-                  {activeReadouts.map((ro) => (
+                  {displayedReadouts.map((ro) => (
                     <tr key={ro.question}>
                       <td className="mono-num">
                         <strong>{ro.question}</strong>
@@ -382,6 +485,8 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                 </tbody>
               </table>
             </div>
+              );
+            })()}
           </div>
         </div>
       </div>

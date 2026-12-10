@@ -399,6 +399,7 @@ export function StudentRoster({
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [duplicatePopupMsg, setDuplicatePopupMsg] = useState<string | null>(null);
+  const [confirmDeleteStudent, setConfirmDeleteStudent] = useState<StudentRecord | null>(null);
   const [savingRoster, setSavingRoster] = useState(false);
   const [showAddStudent, setShowAddStudent] = useState(true);
   const [hideStudentsList, setHideStudentsList] = useState(false);
@@ -1034,13 +1035,7 @@ export function StudentRoster({
                             type="button"
                             className="btn btn-danger-ghost"
                             aria-label={`Remove ${s.fullName}`}
-                            onClick={() => {
-                              if (onDeleteStudent) {
-                                onDeleteStudent(s.id);
-                              } else {
-                                onChangeStudents(students.filter((item) => item.id !== s.id));
-                              }
-                            }}
+                            onClick={() => setConfirmDeleteStudent(s)}
                           >
                             <Trash2 size={15} />
                           </button>
@@ -1054,6 +1049,52 @@ export function StudentRoster({
           )}
         </div>
       </div>
+
+      {confirmDeleteStudent && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm Delete Student"
+          style={{ zIndex: 280 }}
+          onClick={() => setConfirmDeleteStudent(null)}
+        >
+          <div className="modal-card" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.08rem', fontWeight: 800 }}>
+              Delete Student?
+            </h3>
+            <p style={{ margin: '0 0 1rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+              Are you sure you want to remove <strong>{confirmDeleteStudent.fullName}</strong> (KeyPop ID:{' '}
+              <strong>{confirmDeleteStudent.scanmoId}</strong>) from the roster?
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setConfirmDeleteStudent(null)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  const target = confirmDeleteStudent;
+                  setConfirmDeleteStudent(null);
+                  if (onDeleteStudent) {
+                    onDeleteStudent(target.id);
+                  } else {
+                    onChangeStudents(students.filter((item) => item.id !== target.id));
+                  }
+                }}
+              >
+                <Trash2 size={14} />
+                <span>Yes, Delete</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {duplicatePopupMsg && (
         <div

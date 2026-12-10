@@ -740,6 +740,7 @@ export function MyAccount({
   };
 
   const handleDeleteAnnouncement = async (id: string) => {
+    if (!window.confirm('Are you sure you want to delete this announcement?')) return;
     try {
       const res = await fetch(
         `/api/announcements?id=${encodeURIComponent(id)}&adminUserId=${encodeURIComponent(currentUser.id)}`,

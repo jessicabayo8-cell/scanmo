@@ -1626,6 +1626,7 @@ export default async function handler(
       }
 
       const body = await readJsonBody<{
+        sessionId?: string;
         studentId?: string;
         fullName?: string;
         gradeLevel?: string;
@@ -1633,6 +1634,7 @@ export default async function handler(
         answers?: Record<string, string | null>;
       }>(req);
 
+      const sessionIdInput = (body.sessionId ?? '').trim();
       const fullNameInput = (body.fullName ?? '').trim();
       const studentIdInput = (body.studentId ?? '').trim();
       if (!fullNameInput && !studentIdInput) {
@@ -1640,6 +1642,9 @@ export default async function handler(
         return;
       }
 
+      const meta = await readMeta();
+      ensureSchoolsBackfilled(meta);
+      const teacherAcct = meta.accounts.find((a) => a.id === teacherId);
       const ws = await readWorkspace(teacherId);
 
       const quiz = (ws.quizzes as Array<{
@@ -1655,6 +1660,7 @@ export default async function handler(
       }
 
       const studentsList = ws.students as Array<{
+        id?: string;
         scanmoId?: string;
         lrn?: string;
         firstName?: string;
@@ -1664,11 +1670,28 @@ export default async function handler(
         section?: string;
         quizClass?: string;
       }>;
-      const matched = studentIdInput
-        ? studentsList.find(
+      let schoolRosterList: MasterStudentRecord[] = [];
+      if (teacherAcct?.schoolId) {
+        schoolRosterList = await readSchoolRoster(teacherAcct.schoolId);
+      }
+
+      const findStudentMatch = (list: typeof studentsList) => {
+        if (studentIdInput) {
+          const byId = list.find(
             (s) => (s.scanmoId ?? '').trim().toUpperCase() === studentIdInput.toUpperCase(),
-          )
-        : undefined;
+          );
+          if (byId) return byId;
+        }
+        if (fullNameInput) {
+          const normIn = fullNameInput.replace(/\s+/g, ' ').toLowerCase();
+          return list.find(
+            (s) => (s.fullName ?? '').trim().replace(/\s+/g, ' ').toLowerCase() === normIn,
+          );
+        }
+        return undefined;
+      };
+
+      const matched = findStudentMatch(studentsList) || findStudentMatch(schoolRosterList);
 
       const resolvedName = matched?.fullName || fullNameInput || `Student ${studentIdInput}`;
       const nameParts = resolvedName.split(/\s+/).filter(Boolean);
@@ -1677,6 +1700,82 @@ export default async function handler(
       const gradeLevel = matched?.gradeLevel || (body.gradeLevel ?? '').trim() || 'Online';
       const section = matched?.section || (body.section ?? '').trim() || 'Online Submission';
       const quizClass = matched?.quizClass || (gradeLevel && section ? `${gradeLevel} - ${section}` : section);
+
+      // Enforce ONE-TIME submission per student per quiz
+      const normResolvedName = resolvedName.trim().replace(/\s+/g, ' ').toLowerCase();
+      const normSec = section.trim().toLowerCase();
+      const alreadySubmitted = (ws.results as Array<{
+        testTitle?: string;
+        sessionId?: string;
+        scanmoId?: string;
+        fullName?: string;
+        section?: string;
+      }>).some((r) => {
+        if ((r.testTitle ?? '').trim() !== quiz.name.trim()) return false;
+        if (sessionIdInput && r.sessionId && r.sessionId === sessionIdInput) return true;
+        const rId = (r.scanmoId ?? '').trim().toUpperCase();
+        const inId = (matched?.scanmoId || studentIdInput).trim().toUpperCase();
+        if (inId && inId !== 'ONLINE' && rId === inId) return true;
+        const rName = (r.fullName ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+        const rSec = (r.section ?? '').trim().toLowerCase();
+        return Boolean(normResolvedName && rName === normResolvedName && (!normSec || !rSec || rSec === normSec));
+      });
+
+      if (alreadySubmitted) {
+        sendJson(res, 409, {
+          error: 'You have already submitted this quiz. Only one submission per student is allowed.',
+        });
+        return;
+      }
+
+      // Auto-add new online student to Roster (both teacher workspace & centralized school roster)
+      let assignedScanmoId = matched?.scanmoId || studentIdInput;
+      if (!matched) {
+        if (teacherAcct?.schoolId) {
+          const usedIds = new Set<string>(
+            schoolRosterList.map((s) => String(s.scanmoId ?? '').trim()).filter(Boolean),
+          );
+          if (!assignedScanmoId || usedIds.has(assignedScanmoId)) {
+            assignedScanmoId = await allocateNextKeyPopId(teacherAcct.schoolId, usedIds);
+          }
+          const newMasterStu: MasterStudentRecord = {
+            id: `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            scanmoId: assignedScanmoId,
+            lrn: '',
+            firstName,
+            lastName,
+            fullName: resolvedName,
+            gradeLevel,
+            section,
+            quizClass,
+            schoolId: teacherAcct.schoolId,
+            departments: teacherAcct.department ? [teacherAcct.department] : [],
+            addedByUserId: teacherId,
+            updatedAt: new Date().toISOString(),
+          };
+          schoolRosterList.push(newMasterStu);
+          await writeSchoolRoster(teacherAcct.schoolId, schoolRosterList);
+          ws.students = [...ws.students, newMasterStu];
+        } else {
+          if (!assignedScanmoId) {
+            assignedScanmoId = String(10000 + studentsList.length);
+          }
+          ws.students = [
+            ...ws.students,
+            {
+              id: `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              scanmoId: assignedScanmoId,
+              lrn: '',
+              firstName,
+              lastName,
+              fullName: resolvedName,
+              gradeLevel,
+              section,
+              quizClass,
+            },
+          ];
+        }
+      }
 
       const total = quiz.questionCount || 20;
       const key = quiz.answerKey ?? {};
@@ -1712,7 +1811,8 @@ export default async function handler(
 
       const savedResult = {
         id: resultId,
-        scanmoId: matched?.scanmoId || studentIdInput || 'ONLINE',
+        sessionId: sessionIdInput || undefined,
+        scanmoId: assignedScanmoId || 'ONLINE',
         lrn: matched?.lrn || 'Online',
         firstName,
         lastName,
@@ -1727,6 +1827,9 @@ export default async function handler(
         percentage,
         timestamp: submittedAt,
         status: blankCount > 0 ? 'Needs Review' : 'Scanned',
+        ...(teacherAcct?.schoolId ? { schoolId: teacherAcct.schoolId } : {}),
+        ...(teacherAcct?.schoolName ? { schoolName: teacherAcct.schoolName } : {}),
+        ...(teacherAcct?.department ? { department: teacherAcct.department } : {}),
         readouts,
       };
 
