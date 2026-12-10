@@ -3,6 +3,7 @@ import {
   Award,
   Camera,
   CheckCircle2,
+  ChevronDown,
   Download,
   FileSpreadsheet,
   Gift,
@@ -25,7 +26,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavTab, QuestionCount } from '../types';
 import { getScannerPrefs, playShutterSound, saveScannerPrefs, ScannerPrefs } from '../utils/scannerAudio';
 import { HelpModal } from './HelpModal';
@@ -74,6 +75,26 @@ export function HeaderNav({
   const [scannerPrefs, setScannerPrefs] = useState<ScannerPrefs>(() => getScannerPrefs());
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [refCopied, setRefCopied] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [userMenuOpen]);
+
+  const userInitials = (currentUserName || currentUserEmail || 'KP')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('') || 'KP';
 
   const referralCode = getUserReferralCode({
     id: currentUserId,
@@ -133,9 +154,6 @@ export function HeaderNav({
             </button>
 
             <div className="web-user-meta">
-              <span className="web-current-user">
-                Current User: <strong>{currentUserEmail}</strong>
-              </span>
               {isKeyReady ? (
                 <span className="badge badge-blue">
                   <CheckCircle2 size={13} />
@@ -146,65 +164,134 @@ export function HeaderNav({
                   Key {keyReadyCount}/{questionCount}
                 </span>
               )}
+
               <button
                 type="button"
-                className="web-logout-btn"
-                onClick={handleCopyReferral}
-                title={`Copy your referral link (${referralCode})`}
-              >
-                <Gift size={15} />
-                <span>{refCopied ? 'Link Copied!' : 'Referral Link'}</span>
-              </button>
-              <button
-                type="button"
-                className="web-logout-btn"
+                className="web-quick-btn"
                 onClick={onOpenDownloadsHub}
                 title="All Downloads (Reports, CSV, Answer Sheets & Backups)"
               >
                 <Download size={15} />
                 <span>Downloads</span>
               </button>
-              {onOpenBackupSafety && (
+
+              <div className="web-profile-menu-wrap" ref={userMenuRef}>
                 <button
                   type="button"
-                  className="web-logout-btn"
-                  onClick={onOpenBackupSafety}
-                  title="Back Up Files & Save Scanned Sheets Locally"
+                  className={`web-profile-trigger ${userMenuOpen ? 'open' : ''}`}
+                  onClick={() => setUserMenuOpen((v) => !v)}
+                  aria-expanded={userMenuOpen}
+                  aria-haspopup="menu"
                 >
-                  <ShieldCheck size={15} />
-                  <span>Backup</span>
+                  <span className="web-profile-avatar">{userInitials}</span>
+                  <span className="web-profile-name">{currentUserName || currentUserEmail}</span>
+                  <ChevronDown size={14} style={{ opacity: 0.7 }} />
                 </button>
-              )}
-              <button
-                type="button"
-                className="web-logout-btn"
-                onClick={() => {
-                  setSheetView('settings');
-                  setSettingsOpen(true);
-                }}
-                title="Scanner & Grading Settings"
-              >
-                <Settings size={15} />
-                <span>Settings</span>
-              </button>
-              <button
-                type="button"
-                className="web-logout-btn"
-                onClick={() => setHelpOpen(true)}
-                title="Teacher Guide & Install App"
-              >
-                <HelpCircle size={15} />
-                <span>Help</span>
-              </button>
-              <button
-                type="button"
-                className="web-logout-btn"
-                onClick={onLogout}
-                title="Sign Out"
-              >
-                <LogOut size={15} />
-                <span>Logout</span>
-              </button>
+
+                {userMenuOpen && (
+                  <div className="web-profile-dropdown" role="menu">
+                    <div className="web-profile-dd-head">
+                      <strong>{currentUserName || 'KeyPop User'}</strong>
+                      <span>{currentUserEmail}</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="web-profile-dd-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        onSelectTab('account');
+                      }}
+                    >
+                      <User size={15} />
+                      <span>My Account</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="web-profile-dd-item"
+                      role="menuitem"
+                      onClick={() => {
+                        handleCopyReferral();
+                      }}
+                    >
+                      <Gift size={15} style={{ color: '#15803d' }} />
+                      <span>{refCopied ? 'Referral Link Copied!' : `Copy Referral Link (${referralCode})`}</span>
+                    </button>
+
+                    {onOpenBackupSafety && (
+                      <button
+                        type="button"
+                        className="web-profile-dd-item"
+                        role="menuitem"
+                        onClick={() => {
+                          setUserMenuOpen(false);
+                          onOpenBackupSafety();
+                        }}
+                      >
+                        <ShieldCheck size={15} />
+                        <span>Backup &amp; Local Save</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="web-profile-dd-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        setSheetView('settings');
+                        setSettingsOpen(true);
+                      }}
+                    >
+                      <Settings size={15} />
+                      <span>Scanner Settings</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="web-profile-dd-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        setHelpOpen(true);
+                      }}
+                    >
+                      <HelpCircle size={15} />
+                      <span>Help &amp; Install App</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="web-profile-dd-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        onSelectTab('about');
+                      }}
+                    >
+                      <Award size={15} />
+                      <span>About KeyPop</span>
+                    </button>
+
+                    <div className="web-profile-dd-divider" />
+
+                    <button
+                      type="button"
+                      className="web-profile-dd-item danger"
+                      role="menuitem"
+                      onClick={() => {
+                        setUserMenuOpen(false);
+                        onLogout();
+                      }}
+                    >
+                      <LogOut size={15} />
+                      <span>Logout</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
