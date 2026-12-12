@@ -89,7 +89,8 @@ export function QuizStatisticsCard({
         </div>
       </div>
 
-      <table className="stats-table">
+      <div className="table-wrap">
+        <table className="stats-table">
         <thead>
           <tr>
             <th />
@@ -135,6 +136,7 @@ export function QuizStatisticsCard({
           </tr>
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

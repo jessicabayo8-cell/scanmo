@@ -1,10 +1,12 @@
 import {
+  BarChart3,
   Camera,
   Download,
   FileSpreadsheet,
   HelpCircle,
   KeyRound,
   Printer,
+  Share2,
   Smartphone,
   X,
 } from 'lucide-react';
@@ -112,7 +114,7 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
             )}
           </div>
 
-          {/* 4 Helpful Tips */}
+          {/* 6 Helpful Tips */}
           <div className="help-tips-grid">
             <div className="help-tip-item">
               <div className="help-tip-icon">
@@ -121,8 +123,8 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
               <div>
                 <strong>1. Print Answer Sheets</strong>
                 <p>
-                  Choose 20, 25, 50, or 60 items in <strong>Sheets</strong>. Print on clean white paper
-                  and keep all 4 corner squares visible.
+                  Choose 20, 25, 50, or 60 items in <strong>Sheets</strong> (A–D or A–E). Print on
+                  clean white paper and keep all 4 black corner squares visible.
                 </p>
               </div>
             </div>
@@ -132,10 +134,37 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
                 <Camera size={18} />
               </div>
               <div>
-                <strong>2. Accurate Mobile Scanning</strong>
+                <strong>2. Fast Offline &amp; Live Scanning</strong>
                 <p>
-                  Place the sheet on a flat, well-lit surface. Align the 4 black-and-white corner
-                  squares inside the 4 viewfinder boxes until they turn blue.
+                  Place the sheet on a flat, well-lit surface and align the 4 corner squares inside
+                  the viewfinder boxes. Scanned papers save locally on your device even offline.
+                </p>
+              </div>
+            </div>
+
+            <div className="help-tip-item">
+              <div className="help-tip-icon">
+                <Share2 size={18} />
+              </div>
+              <div>
+                <strong>3. Online Quiz &amp; Auto-Roster</strong>
+                <p>
+                  Share an Online Quiz link for remote learners (one submission per student). Turned-in
+                  scores appear automatically with live notifications.
+                </p>
+              </div>
+            </div>
+
+            <div className="help-tip-item">
+              <div className="help-tip-icon">
+                <BarChart3 size={18} />
+              </div>
+              <div>
+                <strong>4. MPS, Item Analysis &amp; eCR Sync</strong>
+                <p>
+                  View Grade Level &amp; Section rankings, DepEd Item Analysis, and export A4 DOCX
+                  (with your local Header &amp; Footer images) or CSV. Push scores directly to
+                  Google Sheets via <strong>Sync to eCR</strong>.
                 </p>
               </div>
             </div>
@@ -145,11 +174,10 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
                 <FileSpreadsheet size={18} />
               </div>
               <div>
-                <strong>3. Import &amp; Export CSV</strong>
+                <strong>5. Centralized School Roster</strong>
                 <p>
-                  Import your student roster with 5-digit KeyPop IDs in <strong>Students</strong>,
-                  then export graded scores and item analysis in <strong>Quizzes</strong> or{' '}
-                  <strong>Classes</strong>.
+                  Students uploaded by your school admin automatically sync across teachers in the
+                  same school using unique LRNs and 5-digit KeyPop IDs.
                 </p>
               </div>
             </div>
@@ -159,10 +187,10 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
                 <KeyRound size={18} />
               </div>
               <div>
-                <strong>4. Sync &amp; License Codes</strong>
+                <strong>6. Account Sync, Backups &amp; Licenses</strong>
                 <p>
-                  Use the same account on your phone and laptop—everything syncs automatically.
-                  Redeem single-use license codes anytime in <strong>My Account</strong>.
+                  Use the same account on mobile and PC. Open <strong>Downloads</strong> anytime for
+                  all reports, CSVs, and full device backups.
                 </p>
               </div>
             </div>

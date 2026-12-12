@@ -71,7 +71,7 @@ export function HeaderNav({
   const isKeyReady = keyReadyCount === questionCount;
   const [helpOpen, setHelpOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [sheetView, setSheetView] = useState<'main' | 'settings' | 'credits'>('main');
+  const [sheetView, setSheetView] = useState<'main' | 'settings'>('main');
   const [scannerPrefs, setScannerPrefs] = useState<ScannerPrefs>(() => getScannerPrefs());
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [refCopied, setRefCopied] = useState(false);
@@ -468,9 +468,7 @@ export function HeaderNav({
               <h3>
                 {sheetView === 'settings'
                   ? 'Grading & Scanner Settings'
-                  : sheetView === 'credits'
-                    ? 'Credits & Licenses'
-                    : 'Account Info'}
+                  : 'Account Info'}
               </h3>
               <button
                 type="button"
@@ -579,15 +577,7 @@ export function HeaderNav({
                   </button>
                 </div>
 
-                <div className="kp-quick-grid-4">
-                  <button
-                    type="button"
-                    className="kp-quick-btn"
-                    onClick={() => setSheetView('credits')}
-                  >
-                    <Award size={18} />
-                    <span>Credits</span>
-                  </button>
+                <div className="kp-quick-grid-4" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
                   <button
                     type="button"
                     className="kp-quick-btn"
@@ -780,24 +770,6 @@ export function HeaderNav({
                     </button>
                   </div>
                 )}
-              </div>
-            )}
-
-            {sheetView === 'credits' && (
-              <div style={{ paddingTop: '0.35rem', fontSize: '0.84rem', color: '#475569', lineHeight: 1.55 }}>
-                <p style={{ marginTop: 0 }}>
-                  <strong>KeyPop OMR</strong> — Built for Filipino teachers for fast paper checking, MPS, Item Analysis, and SMART Least Mastered Skills reporting.
-                </p>
-                <div className="kp-account-card" style={{ marginBottom: '0.5rem' }}>
-                  <h4 style={{ fontSize: '0.88rem' }}>Open-Source Technologies</h4>
-                  <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1.1rem' }}>
-                    <li>React &amp; Vite (MIT License)</li>
-                    <li>Lucide Icons (ISC License)</li>
-                    <li>docx &amp; FileSaver.js (MIT License)</li>
-                    <li>PDF.js &amp; Mammoth.js (Apache-2.0 / BSD-2-Clause)</li>
-                    <li>Firebase Auth &amp; Firestore (Apache-2.0)</li>
-                  </ul>
-                </div>
               </div>
             )}
 

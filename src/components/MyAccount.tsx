@@ -1,10 +1,13 @@
 import {
   AlertCircle,
+  BarChart3,
   CheckCircle2,
   Copy,
   Download,
   Edit2,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   FolderOpen,
   Gift,
@@ -500,6 +503,26 @@ export function MyAccount({
   // Collapsible list toggles so the page isn't overwhelmed
   const [showAccountsList, setShowAccountsList] = useState(false);
   const [showLicensesList, setShowLicensesList] = useState(false);
+  const [showEcrSection, setShowEcrSection] = useState(true);
+  const [showAssignAccountsSection, setShowAssignAccountsSection] = useState(true);
+  const [confirmDeleteAcct, setConfirmDeleteAcct] = useState<PublicUser | null>(null);
+  const [deletingAcct, setDeletingAcct] = useState(false);
+  const [deletedAcctMsg, setDeletedAcctMsg] = useState<string | null>(null);
+  const [usageStats, setUsageStats] = useState<{
+    totalUsers: number;
+    teachersCount: number;
+    deptAdminsCount: number;
+    superAdminsCount: number;
+    activeToday: number;
+    activeLast7Days: number;
+    activeLast30Days: number;
+    totalSchools: number;
+    paidUsersCount: number;
+    trialUsersCount: number;
+    totalLicensesGenerated: number;
+    redeemedLicenses: number;
+  } | null>(null);
+  const [usageLoading, setUsageLoading] = useState(false);
   const [accountSearch, setAccountSearch] = useState('');
   const [announcements, setAnnouncements] = useState<AdminAnnouncement[]>([]);
   const [eosyBackupReminderActive, setEosyBackupReminderActive] = useState(false);
@@ -540,6 +563,7 @@ export function MyAccount({
   const [referralLoading, setReferralLoading] = useState(false);
 
   const isAdmin = isSuperAdminRole(currentUser.role);
+  const isDeveloper = currentUser.role === 'developer';
 
   const loadAccounts = useCallback(async () => {
     if (!isAdmin) return;
@@ -551,10 +575,10 @@ export function MyAccount({
     } catch {
       // Ignore network error
     }
-  }, [isAdmin]);
+  }, [isAdmin, currentUser.id]);
 
   const loadLicenses = useCallback(async () => {
-    if (!isAdmin) return;
+    if (!isDeveloper) return;
     try {
       const res = await fetch('/api/licenses');
       if (!res.ok) return;
@@ -563,10 +587,25 @@ export function MyAccount({
     } catch {
       // Ignore
     }
-  }, [isAdmin]);
+  }, [isDeveloper]);
+
+  const loadUsageStats = useCallback(async () => {
+    if (!isDeveloper) return;
+    setUsageLoading(true);
+    try {
+      const res = await fetch(`/api/admin/usage-stats?developerId=${encodeURIComponent(currentUser.id)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as typeof usageStats;
+      if (data && typeof data.totalUsers === 'number') setUsageStats(data);
+    } catch {
+      // Ignore
+    } finally {
+      setUsageLoading(false);
+    }
+  }, [isDeveloper, currentUser.id]);
 
   const loadAnnouncements = useCallback(async () => {
-    if (!isAdmin) return;
+    if (!isDeveloper) return;
     try {
       const res = await fetch('/api/announcements');
       if (!res.ok) return;
@@ -581,7 +620,7 @@ export function MyAccount({
     } catch {
       // Ignore
     }
-  }, [isAdmin]);
+  }, [isDeveloper]);
 
   const loadMyReferrals = useCallback(async () => {
     try {
@@ -635,9 +674,10 @@ export function MyAccount({
     void loadAccounts();
     void loadLicenses();
     void loadAnnouncements();
+    void loadUsageStats();
     void loadMyReferrals();
     void loadAdminReferrals();
-  }, [loadAccounts, loadLicenses, loadAnnouncements, loadMyReferrals, loadAdminReferrals]);
+  }, [loadAccounts, loadLicenses, loadAnnouncements, loadUsageStats, loadMyReferrals, loadAdminReferrals]);
 
   const handlePublishAnnouncement = async (e: FormEvent) => {
     e.preventDefault();
@@ -764,6 +804,7 @@ export function MyAccount({
         body: JSON.stringify({
           duration: newLicenseDuration,
           createdBy: currentUser.email,
+          createdByUserId: currentUser.id,
         }),
       });
       const data = (await res.json()) as { license?: LicenseCodeRecord; error?: string };
@@ -894,12 +935,20 @@ export function MyAccount({
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const executeDeleteAccount = async (acct: PublicUser) => {
+    if (deletingAcct) return;
+    setDeletingAcct(true);
     try {
-      await fetch(`/api/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      await loadAccounts();
+      const res = await fetch(`/api/accounts/${encodeURIComponent(acct.id)}`, { method: 'DELETE' });
+      if (res.ok) {
+        setConfirmDeleteAcct(null);
+        await loadAccounts();
+        setDeletedAcctMsg(`${acct.fullName} (${acct.email}) has been permanently deleted.`);
+      }
     } catch {
       // Ignore
+    } finally {
+      setDeletingAcct(false);
     }
   };
 
@@ -1274,22 +1323,34 @@ export function MyAccount({
 
         {/* ── eCR Google Sheet Link Card ── */}
         <div className="card">
-          <h2 className="card-title">
+          <h2 className="card-title" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
             <span>
               <FileSpreadsheet size={16} style={{ verticalAlign: 'middle', marginRight: 6, color: '#15803d' }} />
               eCR Web App URL (Apps Script)
             </span>
-            {ecrScriptUrl.trim() ||
-            Object.keys(ecrSectionLinks).length > 0 ? (
-              <span className="badge badge-blue">
-                {Object.keys(ecrSectionLinks).length > 0
-                  ? `${Object.keys(ecrSectionLinks).length} Section(s) Linked`
-                  : 'Linked'}
-              </span>
-            ) : (
-              <span className="badge badge-amber">Not Linked</span>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+              {ecrScriptUrl.trim() ||
+              Object.keys(ecrSectionLinks).length > 0 ? (
+                <span className="badge badge-blue">
+                  {Object.keys(ecrSectionLinks).length > 0
+                    ? `${Object.keys(ecrSectionLinks).length} Section(s) Linked`
+                    : 'Linked'}
+                </span>
+              ) : (
+                <span className="badge badge-amber">Not Linked</span>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowEcrSection((v) => !v)}
+              >
+                {showEcrSection ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span>{showEcrSection ? 'Hide' : 'Show'}</span>
+              </button>
+            </div>
           </h2>
+          {showEcrSection && (
+            <>
           <p style={{ margin: '0 0 0.75rem', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
             Choose a <strong>Section</strong> below and paste its <strong>Apps Script Web App URL</strong> (or paste all sections at once below). When you sync scores, KeyPop automatically routes each student&apos;s score to their section&apos;s Web App URL.
           </p>
@@ -1542,6 +1603,8 @@ export function MyAccount({
               </div>
             </div>
           )}
+            </>
+          )}
         </div>
       </div>
 
@@ -1754,6 +1817,103 @@ export function MyAccount({
       {/* ── Admin Only: Announcements, License Code Generator & Teacher Assignment ── */}
       {isAdmin && (
         <div className="account-admin-stack" style={{ marginTop: '1.25rem' }}>
+          {isDeveloper && (
+            <>
+              {/* Developer Admin Usage Stats Card */}
+              <div className="card" style={{ borderColor: '#bae6fd', background: 'linear-gradient(180deg, #f8fafc 0%, #ffffff 100%)' }}>
+                <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
+                  <span>
+                    <BarChart3 size={16} style={{ verticalAlign: 'middle', marginRight: 6, color: '#0284c7' }} />
+                    KeyPop Usage Overview (Developer Admin)
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => void loadUsageStats()}
+                    disabled={usageLoading}
+                  >
+                    <RefreshCw size={13} className={usageLoading ? 'spin-icon' : ''} />
+                    <span>{usageLoading ? 'Refreshing…' : 'Refresh'}</span>
+                  </button>
+                </div>
+                <p style={{ margin: '0 0 0.85rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                  Live count of registered users and how many teachers/admins are actively using KeyPop.
+                </p>
+                {usageStats ? (
+                  <>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+                        gap: '0.6rem',
+                        marginBottom: '0.85rem',
+                      }}
+                    >
+                      <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1d4ed8', textTransform: 'uppercase' }}>
+                          Registered Users
+                        </div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#1e3a8a', lineHeight: 1.2 }}>
+                          {usageStats.totalUsers}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: 2 }}>
+                          {usageStats.totalSchools} school{usageStats.totalSchools === 1 ? '' : 's'}
+                        </div>
+                      </div>
+                      <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#047857', textTransform: 'uppercase' }}>
+                          Active Today (24h)
+                        </div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#065f46', lineHeight: 1.2 }}>
+                          {usageStats.activeToday}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: 2 }}>
+                          {usageStats.totalUsers > 0
+                            ? `${Math.round((usageStats.activeToday / usageStats.totalUsers) * 100)}% of users`
+                            : '—'}
+                        </div>
+                      </div>
+                      <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase' }}>
+                          Active (7 Days)
+                        </div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#14532d', lineHeight: 1.2 }}>
+                          {usageStats.activeLast7Days}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: 2 }}>
+                          {usageStats.totalUsers > 0
+                            ? `${Math.round((usageStats.activeLast7Days / usageStats.totalUsers) * 100)}% weekly`
+                            : '—'}
+                        </div>
+                      </div>
+                      <div style={{ background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#7e22ce', textTransform: 'uppercase' }}>
+                          Active (30 Days)
+                        </div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#581c87', lineHeight: 1.2 }}>
+                          {usageStats.activeLast30Days}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: 2 }}>
+                          {usageStats.paidUsersCount} paid • {usageStats.trialUsersCount} trial
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                      <span className="badge badge-neutral">Teachers: {usageStats.teachersCount}</span>
+                      <span className="badge badge-neutral">Dept Admins: {usageStats.deptAdminsCount}</span>
+                      <span className="badge badge-neutral">Super Admins: {usageStats.superAdminsCount}</span>
+                      <span className="badge badge-blue">
+                        Licenses Redeemed: {usageStats.redeemedLicenses} / {usageStats.totalLicensesGenerated}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                    {usageLoading ? 'Loading usage statistics…' : 'Tap Refresh to load usage statistics.'}
+                  </div>
+                )}
+              </div>
+
           {/* Global Announcement Broadcaster */}
           <div className="card">
             <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
@@ -2214,15 +2374,27 @@ export function MyAccount({
               </div>
             )}
           </div>
+            </>
+          )}
 
           <div className="card">
-            <h2 className="card-title">
+            <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
               <span>
                 <Shield size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                 Assign Teacher Accounts (Admin Only)
               </span>
-            </h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowAssignAccountsSection((v) => !v)}
+              >
+                {showAssignAccountsSection ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span>{showAssignAccountsSection ? 'Hide' : 'Show'}</span>
+              </button>
+            </div>
 
+            {showAssignAccountsSection && (
+              <>
             <p style={{ margin: '0 0 0.9rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
               Accounts created here are saved to the shared KeyPop server database and work on
               every device (PC &amp; mobile).
@@ -2557,7 +2729,8 @@ export function MyAccount({
                               <button
                                 type="button"
                                 className="btn btn-danger-ghost"
-                                onClick={() => void handleDelete(acct.id)}
+                                title="Delete account"
+                                onClick={() => setConfirmDeleteAcct(acct)}
                               >
                                 <Trash2 size={14} />
                               </button>
@@ -2572,9 +2745,90 @@ export function MyAccount({
             </div>
               </>
             )}
+              </>
+            )}
           </div>
         </div>
         )}
+
+      {confirmDeleteAcct && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-acct-title">
+          <div className="modal-card" style={{ maxWidth: 420 }}>
+            <div className="modal-header">
+              <h3 id="delete-acct-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, color: '#b91c1c' }}>
+                <AlertCircle size={18} />
+                <span>Delete Teacher Account?</span>
+              </h3>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setConfirmDeleteAcct(null)}
+                disabled={deletingAcct}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div style={{ padding: '0.85rem 0', fontSize: '0.92rem', color: 'var(--text-primary)', lineHeight: 1.5 }}>
+              Are you sure you want to delete <strong>{confirmDeleteAcct.fullName}</strong> (<code>{confirmDeleteAcct.email}</code>)?
+              <div style={{ marginTop: '0.5rem', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                This action cannot be undone and will remove this account from the shared KeyPop database.
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfirmDeleteAcct(null)}
+                disabled={deletingAcct}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ background: '#dc2626', borderColor: '#dc2626' }}
+                onClick={() => void executeDeleteAccount(confirmDeleteAcct)}
+                disabled={deletingAcct}
+              >
+                <Trash2 size={14} />
+                <span>{deletingAcct ? 'Deleting…' : 'Yes, Delete Account'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deletedAcctMsg && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="deleted-acct-title">
+          <div className="modal-card" style={{ maxWidth: 400 }}>
+            <div className="modal-header">
+              <h3 id="deleted-acct-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, color: '#15803d' }}>
+                <CheckCircle2 size={18} />
+                <span>Account Deleted</span>
+              </h3>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setDeletedAcctMsg(null)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div style={{ padding: '0.85rem 0', fontSize: '0.92rem', color: 'var(--text-primary)', lineHeight: 1.5 }}>
+              {deletedAcctMsg}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setDeletedAcctMsg(null)}
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

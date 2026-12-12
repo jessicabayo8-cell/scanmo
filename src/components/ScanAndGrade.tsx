@@ -5,7 +5,6 @@ import {
   Move,
   RefreshCw,
   Save,
-  Sparkles,
   Upload,
   UserCheck,
   Users,
@@ -19,11 +18,6 @@ import {
   scanAnswerSheet,
 } from '../omr/omrEngine';
 import { getQuestionOptions } from '../config/testSections';
-import {
-  SYNTHETIC_PRESETS,
-  SyntheticPresetId,
-  generateSyntheticSheetImage,
-} from '../omr/syntheticSheet';
 import {
   AnswerKey,
   AnswerOption,
@@ -248,19 +242,6 @@ export function ScanAndGrade({
     if (file) handleFile(file);
   };
 
-  const handleLoadSynthetic = (presetId: SyntheticPresetId) => {
-    const preset = SYNTHETIC_PRESETS.find((p) => p.id === presetId);
-    const dataUrl = generateSyntheticSheetImage(
-      presetId,
-      questionCount,
-      answerKey,
-      testTitle,
-      includeOptionE,
-    );
-    setSourceUrl(dataUrl);
-    void runScan(dataUrl, questionCount, preset?.defaultFullName ?? 'Sample Sheet');
-  };
-
   const handleSwitchToDetectedCount = (detectedCount: QuestionCount) => {
     onChangeQuestionCount(detectedCount);
     if (sourceUrl) {
@@ -447,35 +428,6 @@ export function ScanAndGrade({
                 style={{ display: 'none' }}
                 onChange={handleFileChange}
               />
-            </div>
-
-            <div style={{ marginTop: '0.95rem' }}>
-              <div
-                style={{
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  color: 'var(--text-secondary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                }}
-              >
-                <Sparkles size={14} style={{ color: 'var(--accent)' }} />
-                <span>Quick Test ({questionCount}-Item Synthetic Sample Sheets)</span>
-              </div>
-              <div className="sample-buttons">
-                {SYNTHETIC_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    className="sample-card-btn"
-                    onClick={() => handleLoadSynthetic(preset.id)}
-                  >
-                    <span className="sample-card-title">{preset.label}</span>
-                    <span className="sample-card-desc">{preset.description}</span>
-                  </button>
-                ))}
-              </div>
             </div>
 
             {scanError && (

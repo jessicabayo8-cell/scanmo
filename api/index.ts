@@ -57,6 +57,7 @@ interface TeacherAccount {
   referredByEmail?: string;
   referredByCode?: string;
   referredAt?: string;
+  lastActiveAt?: string;
   createdAt: string;
 }
 
@@ -339,6 +340,7 @@ function sanitizeUser(acct: TeacherAccount) {
     referredByName: acct.referredByName,
     referredByEmail: acct.referredByEmail,
     referredByCode: acct.referredByCode,
+    lastActiveAt: acct.lastActiveAt,
     createdAt: acct.createdAt,
   };
 }
@@ -701,13 +703,23 @@ export default async function handler(
         sendJson(res, 404, { error: 'Account not found.' });
         return;
       }
+      let metaDirty = false;
       if (matched.schoolName && !matched.schoolId) {
         const school = resolveOrCreateSchool(meta, matched.schoolName);
         if (school) {
           matched.schoolId = school.id;
           matched.schoolName = school.displayName;
-          await writeMeta(meta);
+          metaDirty = true;
         }
+      }
+      const nowIso = new Date().toISOString();
+      const prevActiveMs = matched.lastActiveAt ? new Date(matched.lastActiveAt).getTime() : 0;
+      if (!prevActiveMs || Date.now() - prevActiveMs > 5 * 60 * 1000) {
+        matched.lastActiveAt = nowIso;
+        metaDirty = true;
+      }
+      if (metaDirty) {
+        await writeMeta(meta);
       }
       sendJson(res, 200, { user: sanitizeUser(matched) });
       return;
@@ -730,9 +742,10 @@ export default async function handler(
         if (school) {
           matched.schoolId = school.id;
           matched.schoolName = school.displayName;
-          await writeMeta(meta);
         }
       }
+      matched.lastActiveAt = new Date().toISOString();
+      await writeMeta(meta);
       sendJson(res, 200, { user: sanitizeUser(matched) });
       return;
     }
@@ -907,6 +920,61 @@ export default async function handler(
         }
       }
       sendJson(res, 200, { accounts: list.map(sanitizeUser) });
+      return;
+    }
+
+    // GET /api/admin/usage-stats?developerId=... (developer-only usage analytics)
+    if (url === '/api/admin/usage-stats' && req.method === 'GET') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const developerId = (parsed.searchParams.get('developerId') ?? '').trim();
+      const meta = await readMeta();
+      ensureSchoolsBackfilled(meta);
+      const devAcct = meta.accounts.find((a) => a.id === developerId);
+      if (!devAcct || devAcct.role !== 'developer') {
+        sendJson(res, 403, { error: 'Developer Admin access required.' });
+        return;
+      }
+      const nowMs = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+      const nonDev = meta.accounts.filter((a) => a.role !== 'developer');
+      let activeToday = 0;
+      let activeLast7Days = 0;
+      let activeLast30Days = 0;
+      let teachersCount = 0;
+      let deptAdminsCount = 0;
+      let superAdminsCount = 0;
+      let paidUsersCount = 0;
+      let trialUsersCount = 0;
+      for (const a of nonDev) {
+        if (a.role === 'teacher') teachersCount += 1;
+        else if (a.role === 'dept_admin') deptAdminsCount += 1;
+        else if (a.role === 'super_admin') superAdminsCount += 1;
+
+        if (a.licenseDuration && a.licenseDuration !== 'trial') paidUsersCount += 1;
+        else trialUsersCount += 1;
+
+        const ts = new Date(a.lastActiveAt || a.createdAt).getTime();
+        if (Number.isFinite(ts) && ts > 0) {
+          const diff = nowMs - ts;
+          if (diff <= dayMs) activeToday += 1;
+          if (diff <= 7 * dayMs) activeLast7Days += 1;
+          if (diff <= 30 * dayMs) activeLast30Days += 1;
+        }
+      }
+      sendJson(res, 200, {
+        totalUsers: nonDev.length,
+        teachersCount,
+        deptAdminsCount,
+        superAdminsCount,
+        activeToday,
+        activeLast7Days,
+        activeLast30Days,
+        totalSchools: (meta.schools ?? []).length,
+        paidUsersCount,
+        trialUsersCount,
+        totalLicensesGenerated: meta.licenses.length,
+        redeemedLicenses: meta.licenses.filter((l) => Boolean(l.redeemedByUserId)).length,
+      });
       return;
     }
 
@@ -1363,6 +1431,22 @@ export default async function handler(
       if (body.curriculumBanks !== undefined) ws.curriculumBanks = body.curriculumBanks;
       await writeWorkspace(userId, ws);
 
+      if (userId) {
+        try {
+          const meta = await readMeta();
+          const syncAcct = meta.accounts.find((a) => a.id === userId);
+          if (syncAcct) {
+            const prevActiveMs = syncAcct.lastActiveAt ? new Date(syncAcct.lastActiveAt).getTime() : 0;
+            if (!prevActiveMs || Date.now() - prevActiveMs > 5 * 60 * 1000) {
+              syncAcct.lastActiveAt = new Date().toISOString();
+              await writeMeta(meta);
+            }
+          }
+        } catch {
+          // ignore activity timestamp error
+        }
+      }
+
       // Mirror admin student updates to centralized school master roster
       if (Array.isArray(body.students) && userId) {
         try {
@@ -1448,14 +1532,27 @@ export default async function handler(
       return;
     }
 
-    // POST /api/licenses (admin creates new license code)
+    // POST /api/licenses (developer admin ONLY creates new license code)
     if (url === '/api/licenses' && req.method === 'POST') {
-      const body = await readJsonBody<{ duration?: LicenseDuration; createdBy?: string }>(req);
+      const body = await readJsonBody<{
+        duration?: LicenseDuration;
+        createdBy?: string;
+        createdByUserId?: string;
+      }>(req);
       const duration: LicenseDuration =
         body.duration === '1m' || body.duration === '3m' || body.duration === '1y' || body.duration === 'lifetime'
           ? body.duration
           : '1m';
       const meta = await readMeta();
+      const requester = body.createdByUserId
+        ? meta.accounts.find((a) => a.id === body.createdByUserId)
+        : meta.accounts.find(
+            (a) => a.role === 'developer' && a.email.toLowerCase() === String(body.createdBy ?? '').trim().toLowerCase(),
+          );
+      if (!requester || requester.role !== 'developer') {
+        sendJson(res, 403, { error: 'Only the Developer Admin can generate KeyPop license codes.' });
+        return;
+      }
       let code = generateLicenseCodeString();
       while (meta.licenses.some((l) => l.code === code)) {
         code = generateLicenseCodeString();
