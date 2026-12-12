@@ -414,9 +414,8 @@ async function verifyTurnstileToken(
   remoteIp: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const secret = (process.env.TURNSTILE_SECRET_KEY ?? '').trim();
-  const hasSiteKey = Boolean((process.env.VITE_TURNSTILE_SITE_KEY ?? '').trim());
-  if (!secret || !hasSiteKey) {
-    // Turnstile not fully configured yet in Vercel env — allow request while rate limits remain active
+  if (!secret) {
+    // Turnstile secret key not configured yet in Vercel env — allow request while rate limits remain active
     return { ok: true };
   }
   const cleanToken = (token ?? '').trim();

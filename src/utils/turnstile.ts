@@ -35,8 +35,13 @@ let latestToken: string | null = null;
 let pendingResolve: ((token: string | undefined) => void) | null = null;
 let initStarted = false;
 
+const DEFAULT_TURNSTILE_SITE_KEY = '0x4AAAAAAGr8P0s83I7bnkY_';
+
 function getSiteKey(): string {
-  return (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ?? '';
+  return (
+    (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ||
+    DEFAULT_TURNSTILE_SITE_KEY
+  );
 }
 
 function ensureContainer(): HTMLElement {
