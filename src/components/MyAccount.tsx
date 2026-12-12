@@ -43,6 +43,7 @@ import { KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
 import { readFileTextSmart } from '../utils/documentParser';
 import { PublicUser } from './LoginPage';
 import { getUserReferralCode, getUserReferralLink } from '../utils/referral';
+import { getBackgroundTurnstileToken } from '../utils/turnstile';
 import {
   AnswerKey,
   EcrSectionLink,
@@ -856,10 +857,11 @@ export function MyAccount({
 
     setRedeeming(true);
     try {
+      const turnstileToken = await getBackgroundTurnstileToken();
       const res = await fetch('/api/licenses/redeem', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: cleaned, userId: currentUser.id }),
+        body: JSON.stringify({ code: cleaned, userId: currentUser.id, turnstileToken }),
       });
       const data = (await res.json()) as {
         user?: PublicUser;

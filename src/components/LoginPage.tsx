@@ -21,6 +21,7 @@ import {
   TeacherAccount,
 } from '../config/accounts';
 import { KeyPopLogo } from './KeyPopLogo';
+import { getBackgroundTurnstileToken, initBackgroundTurnstile } from '../utils/turnstile';
 
 export type PublicUser = Omit<TeacherAccount, 'password'>;
 
@@ -77,6 +78,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    initBackgroundTurnstile();
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
       if (sp.get('ref')) {
@@ -190,11 +192,12 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
     setSubmitting(true);
     try {
+      const turnstileToken = await getBackgroundTurnstileToken();
       if (mode === 'login') {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: normalizedEmail, password }),
+          body: JSON.stringify({ email: normalizedEmail, password, turnstileToken }),
         });
         const data = await parseApiResponse<{ user?: PublicUser }>(res);
         if (!res.ok || !data.user) {
@@ -213,6 +216,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             email: normalizedEmail,
             schoolName: schoolName.trim(),
             newPassword: password,
+            turnstileToken,
           }),
         });
         const data = await parseApiResponse<{ ok?: boolean; message?: string }>(res);
@@ -239,6 +243,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           department,
           gradeLevel,
           referralCode: referralCode.trim().toUpperCase() || undefined,
+          turnstileToken,
         }),
       });
       const data = await parseApiResponse<{ user?: PublicUser }>(res);

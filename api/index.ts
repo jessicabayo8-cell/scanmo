@@ -371,22 +371,105 @@ function formatDurationLabel(duration: LicenseDuration): string {
   return 'Lifetime';
 }
 
+const MAX_JSON_BODY_BYTES = 4 * 1024 * 1024; // 4 MB payload limit
+const memRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function getClientIp(req: IncomingMessage): string {
+  const cf = req.headers['cf-connecting-ip'];
+  if (typeof cf === 'string' && cf.trim()) return cf.trim();
+  const xff = req.headers['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim();
+  }
+  const real = req.headers['x-real-ip'];
+  if (typeof real === 'string' && real.trim()) return real.trim();
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+function checkMemoryRateLimit(
+  key: string,
+  limit: number,
+  windowMs: number,
+): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  if (memRateBuckets.size > 5000) {
+    for (const [k, v] of memRateBuckets.entries()) {
+      if (v.resetAt <= now) memRateBuckets.delete(k);
+    }
+  }
+  const existing = memRateBuckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    memRateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  existing.count += 1;
+  if (existing.count > limit) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+async function verifyTurnstileToken(
+  token: string | undefined,
+  remoteIp: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const secret = (process.env.TURNSTILE_SECRET_KEY ?? '').trim();
+  if (!secret) {
+    // Turnstile not configured yet in Vercel env — allow request while rate limits remain active
+    return { ok: true };
+  }
+  const cleanToken = (token ?? '').trim();
+  if (!cleanToken) {
+    return { ok: false, error: 'Security verification failed. Please reload the page and try again.' };
+  }
+  try {
+    const form = new URLSearchParams();
+    form.set('secret', secret);
+    form.set('response', cleanToken);
+    if (remoteIp && remoteIp !== 'unknown') form.set('remoteip', remoteIp);
+    const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form.toString(),
+    });
+    const data = (await verifyRes.json()) as { success?: boolean };
+    if (!data.success) {
+      return { ok: false, error: 'Background bot protection check failed. Please refresh and try again.' };
+    }
+    return { ok: true };
+  } catch {
+    // Do not hard-block legitimate teachers if Cloudflare siteverify has a transient network hiccup
+    return { ok: true };
+  }
+}
+
 function sendJson(res: ServerResponse, status: number, payload: unknown) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
   res.end(JSON.stringify(payload));
 }
 
 async function readJsonBody<T>(req: IncomingMessage & { body?: unknown }): Promise<T> {
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === 'string') {
+      if (Buffer.byteLength(req.body, 'utf-8') > MAX_JSON_BODY_BYTES) {
+        throw new Error('Request payload too large.');
+      }
       return (req.body ? JSON.parse(req.body) : {}) as T;
     }
     return req.body as T;
   }
   const chunks: Buffer[] = [];
+  let totalBytes = 0;
   for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_JSON_BODY_BYTES) {
+      throw new Error('Request payload too large.');
+    }
+    chunks.push(buf);
   }
   const text = Buffer.concat(chunks).toString('utf-8');
   return text ? (JSON.parse(text) as T) : ({} as T);
@@ -677,6 +760,15 @@ export default async function handler(
     };
 
     const url = resolveApiPath(req);
+    const clientIp = getClientIp(req);
+
+    // Global flood protection: 120 API requests per minute per IP
+    const globalRl = checkMemoryRateLimit(`global:${clientIp}`, 120, 60_000);
+    if (!globalRl.allowed) {
+      res.setHeader('Retry-After', String(globalRl.retryAfterSec));
+      sendJson(res, 429, { error: 'Too many requests. Please wait a moment and try again.' });
+      return;
+    }
 
     // GET /api/schools?q=... (public autocomplete for school signup & normalized auto-detect)
     if (url === '/api/schools' && req.method === 'GET') {
@@ -727,7 +819,18 @@ export default async function handler(
 
     // POST /api/auth/login
     if (url === '/api/auth/login' && req.method === 'POST') {
-      const body = await readJsonBody<{ email?: string; password?: string }>(req);
+      const loginRl = checkMemoryRateLimit(`auth-login:${clientIp}`, 15, 10 * 60_000);
+      if (!loginRl.allowed) {
+        res.setHeader('Retry-After', String(loginRl.retryAfterSec));
+        sendJson(res, 429, { error: 'Too many login attempts. Please wait a few minutes and try again.' });
+        return;
+      }
+      const body = await readJsonBody<{ email?: string; password?: string; turnstileToken?: string }>(req);
+      const tsCheck = await verifyTurnstileToken(body.turnstileToken, clientIp);
+      if (!tsCheck.ok) {
+        sendJson(res, 403, { error: tsCheck.error });
+        return;
+      }
       const normEmail = (body.email ?? '').trim().toLowerCase();
       const password = body.password ?? '';
 
@@ -752,6 +855,12 @@ export default async function handler(
 
     // POST /api/auth/register
     if (url === '/api/auth/register' && req.method === 'POST') {
+      const regRl = checkMemoryRateLimit(`auth-reg:${clientIp}`, 10, 10 * 60_000);
+      if (!regRl.allowed) {
+        res.setHeader('Retry-After', String(regRl.retryAfterSec));
+        sendJson(res, 429, { error: 'Too many registration attempts. Please try again shortly.' });
+        return;
+      }
       const body = await readJsonBody<{
         email?: string;
         password?: string;
@@ -761,7 +870,13 @@ export default async function handler(
         department?: string;
         gradeLevel?: string;
         referralCode?: string;
+        turnstileToken?: string;
       }>(req);
+      const tsCheck = await verifyTurnstileToken(body.turnstileToken, clientIp);
+      if (!tsCheck.ok) {
+        sendJson(res, 403, { error: tsCheck.error });
+        return;
+      }
 
       const normEmail = (body.email ?? '').trim().toLowerCase();
       const password = body.password ?? '';
@@ -849,11 +964,23 @@ export default async function handler(
 
     // POST /api/auth/reset-password (self-service reset verified by registered school name or full name)
     if (url === '/api/auth/reset-password' && req.method === 'POST') {
+      const resetRl = checkMemoryRateLimit(`auth-reset:${clientIp}`, 8, 10 * 60_000);
+      if (!resetRl.allowed) {
+        res.setHeader('Retry-After', String(resetRl.retryAfterSec));
+        sendJson(res, 429, { error: 'Too many password reset attempts. Please try again later.' });
+        return;
+      }
       const body = await readJsonBody<{
         email?: string;
         schoolName?: string;
         newPassword?: string;
+        turnstileToken?: string;
       }>(req);
+      const tsCheck = await verifyTurnstileToken(body.turnstileToken, clientIp);
+      if (!tsCheck.ok) {
+        sendJson(res, 403, { error: tsCheck.error });
+        return;
+      }
 
       const normEmail = (body.email ?? '').trim().toLowerCase();
       const verifyInput = (body.schoolName ?? '').trim().toLowerCase();
@@ -1582,7 +1709,18 @@ export default async function handler(
 
     // POST /api/licenses/redeem
     if (url === '/api/licenses/redeem' && req.method === 'POST') {
-      const body = await readJsonBody<{ code?: string; userId?: string }>(req);
+      const redeemRl = checkMemoryRateLimit(`lic-redeem:${clientIp}`, 8, 15 * 60_000);
+      if (!redeemRl.allowed) {
+        res.setHeader('Retry-After', String(redeemRl.retryAfterSec));
+        sendJson(res, 429, { error: 'Too many license code attempts. Please wait 15 minutes.' });
+        return;
+      }
+      const body = await readJsonBody<{ code?: string; userId?: string; turnstileToken?: string }>(req);
+      const tsCheck = await verifyTurnstileToken(body.turnstileToken, clientIp);
+      if (!tsCheck.ok) {
+        sendJson(res, 403, { error: tsCheck.error });
+        return;
+      }
       const normCode = (body.code ?? '').trim().toUpperCase();
       const userId = (body.userId ?? '').trim();
 
