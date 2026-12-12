@@ -3,8 +3,8 @@
  * Background / Invisible Cloudflare Turnstile helper.
  *
  * When VITE_TURNSTILE_SITE_KEY is configured in Vercel Environment Variables,
- * this runs Turnstile silently in the background (`appearance: 'interaction-only'`)
- * so real teachers never see a puzzle while automated bots are blocked.
+ * this renders Turnstile silently in the background (`appearance: 'interaction-only'`)
+ * as soon as the page loads so the token is already ready before the user clicks Sign In.
  * When VITE_TURNSTILE_SITE_KEY is unset, it resolves immediately with `undefined`.
  */
 
@@ -16,7 +16,7 @@ interface TurnstileApi {
       execution?: 'render' | 'execute';
       appearance?: 'always' | 'execute' | 'interaction-only';
       callback?: (token: string) => void;
-      'error-callback'?: () => void;
+      'error-callback'?: (errorCode?: unknown) => void;
       'expired-callback'?: () => void;
     },
   ) => string;
@@ -31,7 +31,13 @@ declare global {
 }
 
 let cachedWidgetId: string | null = null;
+let latestToken: string | null = null;
 let pendingResolve: ((token: string | undefined) => void) | null = null;
+let initStarted = false;
+
+function getSiteKey(): string {
+  return (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() ?? '';
+}
 
 function ensureContainer(): HTMLElement {
   let el = document.getElementById('kp-turnstile-bg');
@@ -47,71 +53,117 @@ function ensureContainer(): HTMLElement {
   return el;
 }
 
-/**
- * Pre-warms the background Turnstile widget on page visit so verification
- * happens silently before the user even clicks Sign In or Register.
- */
-export function initBackgroundTurnstile(): void {
-  const siteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim();
-  if (!siteKey || typeof window === 'undefined' || !window.turnstile || cachedWidgetId) return;
+function renderWidget(): string | null {
+  const siteKey = getSiteKey();
+  if (!siteKey || typeof window === 'undefined' || !window.turnstile) return null;
+  if (cachedWidgetId) return cachedWidgetId;
 
   const container = ensureContainer();
   cachedWidgetId = window.turnstile.render(container, {
     sitekey: siteKey,
-    execution: 'execute',
+    execution: 'render',
     appearance: 'interaction-only',
     callback: (token: string) => {
+      latestToken = token;
       const resolve = pendingResolve;
       pendingResolve = null;
       resolve?.(token);
     },
     'error-callback': () => {
+      latestToken = null;
       const resolve = pendingResolve;
       pendingResolve = null;
       resolve?.(undefined);
     },
     'expired-callback': () => {
+      latestToken = null;
       if (cachedWidgetId && window.turnstile) {
-        window.turnstile.reset(cachedWidgetId);
+        try {
+          window.turnstile.reset(cachedWidgetId);
+        } catch {
+          // ignore
+        }
       }
     },
+  });
+  return cachedWidgetId;
+}
+
+async function waitForTurnstileScript(maxWaitMs = 3000): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  if (window.turnstile) return true;
+  const started = Date.now();
+  while (Date.now() - started < maxWaitMs) {
+    await new Promise((r) => window.setTimeout(r, 150));
+    if (window.turnstile) return true;
+  }
+  return Boolean(window.turnstile);
+}
+
+/**
+ * Pre-warms the background Turnstile widget on page visit so verification
+ * happens silently before the user even clicks Sign In or Register.
+ */
+export function initBackgroundTurnstile(): void {
+  if (!getSiteKey() || typeof window === 'undefined' || initStarted) return;
+  initStarted = true;
+  void waitForTurnstileScript(6000).then((ready) => {
+    if (ready) renderWidget();
   });
 }
 
 /**
- * Executes a silent background Turnstile verification and returns a fresh token.
- * Resolves to `undefined` if Turnstile is not configured or times out.
+ * Returns a fresh Turnstile token from the background widget.
+ * Uses the pre-solved token if available, or waits briefly / resets for a new one.
+ * Resolves to `undefined` if Turnstile is not configured or unavailable.
  */
 export async function getBackgroundTurnstileToken(): Promise<string | undefined> {
-  const siteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim();
-  if (!siteKey || typeof window === 'undefined') return undefined;
+  if (!getSiteKey() || typeof window === 'undefined') return undefined;
 
-  if (!window.turnstile) {
-    // Wait briefly if the async Turnstile script is still loading
-    await new Promise((r) => window.setTimeout(r, 400));
+  if (latestToken) {
+    const tok = latestToken;
+    latestToken = null;
+    // Pre-solve next token in background for subsequent requests
+    if (cachedWidgetId && window.turnstile) {
+      try {
+        window.turnstile.reset(cachedWidgetId);
+      } catch {
+        // ignore
+      }
+    }
+    return tok;
   }
-  if (!window.turnstile) return undefined;
 
-  if (!cachedWidgetId) {
-    initBackgroundTurnstile();
-  }
-  if (!cachedWidgetId) return undefined;
+  const ready = await waitForTurnstileScript(3000);
+  if (!ready) return undefined;
+
+  const widgetId = renderWidget();
+  if (!widgetId) return undefined;
 
   return new Promise<string | undefined>((resolve) => {
     const timeout = window.setTimeout(() => {
       if (pendingResolve === done) pendingResolve = null;
       resolve(undefined);
-    }, 5000);
+    }, 6000);
 
     const done = (token: string | undefined) => {
       window.clearTimeout(timeout);
+      if (token) {
+        latestToken = null;
+        if (cachedWidgetId && window.turnstile) {
+          try {
+            window.turnstile.reset(cachedWidgetId);
+          } catch {
+            // ignore
+          }
+        }
+      }
       resolve(token);
     };
 
     pendingResolve = done;
     try {
-      window.turnstile?.reset(cachedWidgetId!);
-      window.turnstile?.execute(cachedWidgetId!);
+      window.turnstile?.reset(widgetId);
     } catch {
       window.clearTimeout(timeout);
       pendingResolve = null;
