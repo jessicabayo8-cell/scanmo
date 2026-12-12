@@ -414,13 +414,23 @@ async function verifyTurnstileToken(
   remoteIp: string,
 ): Promise<{ ok: boolean; error?: string }> {
   const secret = (process.env.TURNSTILE_SECRET_KEY ?? '').trim();
-  if (!secret) {
-    // Turnstile not configured yet in Vercel env — allow request while rate limits remain active
+  const hasSiteKey = Boolean((process.env.VITE_TURNSTILE_SITE_KEY ?? '').trim());
+  if (!secret || !hasSiteKey) {
+    // Turnstile not fully configured yet in Vercel env — allow request while rate limits remain active
     return { ok: true };
   }
   const cleanToken = (token ?? '').trim();
   if (!cleanToken) {
-    return { ok: false, error: 'Security verification failed. Please reload the page and try again.' };
+    // Fallback for school firewalls / in-app browsers (e.g. Messenger) that block challenges.cloudflare.com:
+    // allow under stricter IP rate limit so real teachers are never locked out.
+    const fallbackRl = checkMemoryRateLimit(`no-turnstile:${remoteIp}`, 8, 10 * 60_000);
+    if (!fallbackRl.allowed) {
+      return {
+        ok: false,
+        error: 'Too many requests without security verification. Please reload the page or try again in a few minutes.',
+      };
+    }
+    return { ok: true };
   }
   try {
     const form = new URLSearchParams();
