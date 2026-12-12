@@ -172,6 +172,80 @@ export function HomeDashboard({
               <span>View Class Reports &amp; Export</span>
             </button>
           </div>
+
+          {/* ── Android App HD QR Download Banner ── */}
+          <div
+            style={{
+              marginTop: '1.35rem',
+              background: 'linear-gradient(135deg, #f0fdf4 0%, #ffffff 60%, #eff6ff 100%)',
+              border: '1.5px solid #bbf7d0',
+              borderRadius: 18,
+              padding: '1.15rem 1.35rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '1.25rem',
+              flexWrap: 'wrap',
+              textAlign: 'left',
+              boxShadow: '0 8px 26px rgba(21, 128, 61, 0.08)',
+            }}
+          >
+            <div style={{ flex: '1 1 280px', minWidth: 0 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', background: '#15803d', color: '#ffffff', fontSize: '0.72rem', fontWeight: 800, padding: '0.22rem 0.65rem', borderRadius: 999, marginBottom: '0.5rem', letterSpacing: '0.02em', textTransform: 'uppercase' }}>
+                <Smartphone size={13} />
+                <span>Android Devices Only</span>
+              </div>
+              <h3 style={{ margin: '0 0 0.35rem', fontSize: '1.08rem', fontWeight: 800, color: '#0f172a' }}>
+                Download KeyPop Android App
+              </h3>
+              <p style={{ margin: '0 0 0.55rem', fontSize: '0.86rem', color: '#334155', lineHeight: 1.5 }}>
+                Point your <strong>Android phone camera</strong> at the HD QR code to download and install the KeyPop mobile app right away.
+              </p>
+              <div
+                style={{
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  borderRadius: 10,
+                  padding: '0.55rem 0.75rem',
+                  fontSize: '0.8rem',
+                  color: '#1e3a8a',
+                  lineHeight: 1.45,
+                }}
+              >
+                <strong>Using iPhone / iOS?</strong> The QR download is for <strong>Android devices only</strong>. On iOS, simply open this website link directly in <strong>Safari</strong> on your iPhone!
+              </div>
+            </div>
+
+            <div
+              style={{
+                background: '#ffffff',
+                border: '2px solid #16a34a',
+                borderRadius: 16,
+                padding: '0.65rem',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.35rem',
+                boxShadow: '0 10px 24px rgba(15, 23, 42, 0.1)',
+                flexShrink: 0,
+              }}
+            >
+              <img
+                src="/keypop-android-qr.png"
+                alt="Scan QR Code to Download KeyPop Android App"
+                style={{
+                  width: 164,
+                  height: 164,
+                  display: 'block',
+                  imageRendering: 'crisp-edges',
+                  borderRadius: 8,
+                }}
+              />
+              <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#15803d' }}>
+                Scan with Android Camera
+              </span>
+            </div>
+          </div>
         </section>
 
         {/* Full-Width Navy Sync & Stats Banner */}

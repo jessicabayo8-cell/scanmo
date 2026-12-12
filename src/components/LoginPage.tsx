@@ -8,6 +8,7 @@ import {
   Lock,
   Mail,
   Printer,
+  Smartphone,
   User,
   UserPlus,
 } from 'lucide-react';
@@ -350,6 +351,58 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   <div>
                     <div className="login-feature-title">Instant Class Reports</div>
                     <div className="login-feature-sub">Item analysis &amp; score exports</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Android App HD QR Card on Public Sign-In Homepage */}
+              <div
+                style={{
+                  marginTop: '1.25rem',
+                  background: 'rgba(255, 255, 255, 0.12)',
+                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                  borderRadius: 16,
+                  padding: '0.9rem 1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '1rem',
+                  flexWrap: 'wrap',
+                  backdropFilter: 'blur(8px)',
+                }}
+              >
+                <div
+                  style={{
+                    background: '#ffffff',
+                    padding: '0.45rem',
+                    borderRadius: 12,
+                    flexShrink: 0,
+                    boxShadow: '0 8px 20px rgba(0, 0, 0, 0.22)',
+                  }}
+                >
+                  <img
+                    src="/keypop-android-qr.png"
+                    alt="Scan QR Code to Download KeyPop Android App"
+                    style={{
+                      width: 120,
+                      height: 120,
+                      display: 'block',
+                      imageRendering: 'crisp-edges',
+                      borderRadius: 6,
+                    }}
+                  />
+                </div>
+                <div style={{ flex: '1 1 200px', minWidth: 0, color: '#ffffff' }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', background: 'rgba(34, 197, 94, 0.28)', border: '1px solid rgba(134, 239, 172, 0.5)', color: '#dcfce7', padding: '0.16rem 0.5rem', borderRadius: 999, marginBottom: '0.35rem' }}>
+                    <Smartphone size={12} />
+                    <span>Android Only</span>
+                  </div>
+                  <div style={{ fontWeight: 800, fontSize: '0.96rem', marginBottom: '0.2rem' }}>
+                    Get KeyPop on Android
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#dcfce7', lineHeight: 1.45 }}>
+                    Scan this HD QR code with your Android camera to download the app.
+                    <br />
+                    <strong>iPhone / iOS:</strong> No download needed — just open this link directly in Safari!
                   </div>
                 </div>
               </div>
