@@ -1,23 +1,45 @@
 import {
   ArrowRight,
+  Award,
+  BarChart3,
   CheckCircle2,
   ClipboardList,
+  Download,
   FileSpreadsheet,
   FileText,
+  Image as ImageIcon,
   LayoutGrid,
   Link2,
   Pencil,
   Plus,
   Printer,
   ScanLine,
-  ShieldCheck,
   Smartphone,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
-import { NavTab, Quiz } from '../types';
+import { ChangeEvent, useMemo, useRef, useState } from 'react';
+import { NavTab, Quiz, SavedScanResult, StudentRecord } from '../types';
+import {
+  buildRemediationPlanDocxBlob,
+  buildResearchChapter4DocxBlob,
+  buildSectionScoresDocxBlob,
+  buildSubjectDataStatisticsDocxBlob,
+  DocxImageAsset,
+  SectionScoreDocxRow,
+} from '../utils/docxExport';
+import {
+  computeAtRiskWatchlist,
+  computeCompetencyHeatmap,
+  computeDistractorAnalysis,
+  computeKR20Reliability,
+  computePairedResearchStats,
+  computePrePostGain,
+  computeProficiencyDistribution,
+} from '../utils/yieldAnalytics';
+import { exportZipGradeCsv } from '../utils/zipgradeExport';
 
 interface HomeDashboardProps {
   papersChecked: number;
@@ -26,6 +48,12 @@ interface HomeDashboardProps {
   studentsCount: number;
   needsReviewCount: number;
   quizzes: Quiz[];
+  results?: SavedScanResult[];
+  students?: StudentRecord[];
+  userId?: string;
+  schoolName?: string;
+  department?: string;
+  gradeLevel?: string;
   currentUserName?: string;
   currentUserEmail?: string;
   onSelectTab: (tab: NavTab) => void;
@@ -54,6 +82,12 @@ export function HomeDashboard({
   studentsCount,
   needsReviewCount,
   quizzes,
+  results = [],
+  students = [],
+  userId = 'default',
+  schoolName,
+  department,
+  gradeLevel,
   currentUserName = 'Teacher',
   currentUserEmail = '',
   onSelectTab,
@@ -68,187 +102,599 @@ export function HomeDashboard({
   onCreateQuiz,
 }: HomeDashboardProps) {
   const [actionQuiz, setActionQuiz] = useState<Quiz | null>(null);
+  const [exportQuizId, setExportQuizId] = useState<string>(() => quizzes[0]?.id ?? '');
+  const [exportSection, setExportSection] = useState<string>('ALL');
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const headerKey = `keypop.docxHeaderFooter.${userId || 'default'}`;
+  const hdrInputRef = useRef<HTMLInputElement | null>(null);
+  const ftrInputRef = useRef<HTMLInputElement | null>(null);
+  const [localHf, setLocalHf] = useState<{
+    headerImage?: DocxImageAsset | null;
+    footerImage?: DocxImageAsset | null;
+  }>(() => {
+    try {
+      const raw = localStorage.getItem(headerKey);
+      return raw ? (JSON.parse(raw) as { headerImage?: DocxImageAsset | null; footerImage?: DocxImageAsset | null }) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const activeExportQuiz = useMemo(
+    () => quizzes.find((q) => q.id === exportQuizId) ?? quizzes[0] ?? null,
+    [quizzes, exportQuizId],
+  );
+
+  const exportSectionOptions = useMemo(() => {
+    const s = new Set<string>();
+    for (const st of students) if (st.quizClass || st.section) s.add(st.quizClass || st.section);
+    for (const r of results) if (r.quizClass || r.section) s.add(r.quizClass || r.section);
+    return Array.from(s).sort();
+  }, [students, results]);
+
+  const exportQuizResults = useMemo(() => {
+    if (!activeExportQuiz) return [];
+    return results.filter((r) => {
+      if (r.testTitle !== activeExportQuiz.name) return false;
+      if (exportSection !== 'ALL' && (r.quizClass || r.section) !== exportSection) return false;
+      return true;
+    });
+  }, [results, activeExportQuiz, exportSection]);
+
+  const exportFilteredStudents = useMemo(() => {
+    if (exportSection === 'ALL') return students;
+    return students.filter((s) => (s.quizClass || s.section) === exportSection);
+  }, [students, exportSection]);
+
+  const triggerDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  const saveLocalHeaderFooterImages = (
+    nextHeader: DocxImageAsset | null,
+    nextFooter: DocxImageAsset | null,
+  ) => {
+    setLocalHf({ headerImage: nextHeader, footerImage: nextFooter });
+    try {
+      const raw = localStorage.getItem(headerKey);
+      const prev = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      localStorage.setItem(headerKey, JSON.stringify({ ...prev, headerImage: nextHeader, footerImage: nextFooter }));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleLocalImageUpload = (e: ChangeEvent<HTMLInputElement>, kind: 'header' | 'footer') => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result ?? '');
+      const img = new Image();
+      img.onload = () => {
+        const asset: DocxImageAsset = {
+          dataUrl,
+          width: img.naturalWidth || 900,
+          height: img.naturalHeight || 160,
+        };
+        if (kind === 'header') {
+          saveLocalHeaderFooterImages(asset, localHf.footerImage ?? null);
+          setExportNotice('Header image saved locally on this PC (not uploaded to database).');
+        } else {
+          saveLocalHeaderFooterImages(localHf.headerImage ?? null, asset);
+          setExportNotice('Footer image saved locally on this PC (not uploaded to database).');
+        }
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleDirectScoresDocx = () => {
+    if (!activeExportQuiz) return;
+    const byId = new Map<string, SavedScanResult>();
+    for (const r of exportQuizResults) if (r.scanmoId) byId.set(r.scanmoId.trim(), r);
+    const rows: SectionScoreDocxRow[] = exportFilteredStudents.map((s) => {
+      const m = s.scanmoId ? byId.get(s.scanmoId.trim()) : undefined;
+      return {
+        scanmoId: s.scanmoId || '—',
+        lrn: s.lrn || '—',
+        fullName: s.fullName,
+        score: m ? m.score : null,
+        total: m ? m.total : activeExportQuiz.questionCount,
+        percentage: m ? m.percentage : null,
+        status: m ? m.status : 'Not Yet Scanned',
+      };
+    });
+    if (rows.length === 0 && exportQuizResults.length === 0) {
+      setExportNotice('No scores or students found for this selection.');
+      return;
+    }
+    const finalRows =
+      rows.length > 0
+        ? rows
+        : exportQuizResults.map((r) => ({
+            scanmoId: r.scanmoId || '—',
+            lrn: r.lrn || '—',
+            fullName: r.fullName,
+            score: r.score,
+            total: r.total,
+            percentage: r.percentage,
+            status: r.status,
+          }));
+    const secLabel = exportSection === 'ALL' ? 'All Sections' : exportSection;
+    const blob = buildSectionScoresDocxBlob({
+      quizTitle: activeExportQuiz.name,
+      sectionName: secLabel,
+      gradeLevel: activeExportQuiz.gradeLevel || gradeLevel,
+      subject: activeExportQuiz.subject || activeExportQuiz.department || department,
+      teacherName: currentUserName,
+      schoolName,
+      totalItems: activeExportQuiz.questionCount,
+      rows: finalRows,
+    });
+    triggerDownload(blob, `${activeExportQuiz.name.replace(/[^a-z0-9._-]+/gi, '_')}_Scores_A4.docx`);
+    setExportNotice(`Downloaded Student Scores (A4 DOCX) for ${activeExportQuiz.name}.`);
+  };
+
+  const handleDirectRemediationDocx = () => {
+    if (!activeExportQuiz || exportQuizResults.length === 0) {
+      setExportNotice('No graded papers found for the selected quiz and section.');
+      return;
+    }
+    const dist = computeDistractorAnalysis(
+      exportQuizResults,
+      activeExportQuiz.questionCount,
+      activeExportQuiz.answerKey,
+      Boolean(activeExportQuiz.includeOptionE),
+      activeExportQuiz.itemCompetencies,
+    );
+    const mps = exportQuizResults.reduce((a, r) => a + r.percentage, 0) / exportQuizResults.length;
+    const blob = buildRemediationPlanDocxBlob({
+      quizName: activeExportQuiz.name,
+      assessmentLabel: activeExportQuiz.assessmentType || 'Assessment',
+      sectionName: exportSection === 'ALL' ? 'All Sections' : exportSection,
+      schoolName,
+      teacherName: currentUserName,
+      mps,
+      studentCount: exportQuizResults.length,
+      heatmapRows: computeCompetencyHeatmap(dist),
+      atRiskLearners: computeAtRiskWatchlist(exportQuizResults, 75),
+    });
+    triggerDownload(blob, `${activeExportQuiz.name.replace(/[^a-z0-9._-]+/gi, '_')}_Remediation_Plan.docx`);
+    setExportNotice(`Downloaded Remediation Plan (A4 DOCX) for ${activeExportQuiz.name}.`);
+  };
+
+  const handleDirectResearchDocx = () => {
+    if (!activeExportQuiz || exportQuizResults.length === 0) {
+      setExportNotice('No graded papers found for the selected quiz and section.');
+      return;
+    }
+    const mps = exportQuizResults.reduce((a, r) => a + r.percentage, 0) / exportQuizResults.length;
+    const kr20 = computeKR20Reliability(exportQuizResults, activeExportQuiz.questionCount, activeExportQuiz.answerKey);
+    const proficiency = computeProficiencyDistribution(exportQuizResults);
+    const preQuiz = activeExportQuiz.pairedPreTestId
+      ? quizzes.find((q) => q.id === activeExportQuiz.pairedPreTestId)
+      : quizzes.find((q) => q.id !== activeExportQuiz.id && (q.assessmentType === 'pre_test' || /pre[- ]?test/i.test(q.name)));
+    const isPost = activeExportQuiz.assessmentType === 'post_test' || /post[- ]?test/i.test(activeExportQuiz.name);
+    const prePost =
+      preQuiz && isPost
+        ? computePrePostGain(
+            preQuiz.name,
+            activeExportQuiz.name,
+            results.filter((r) => r.testTitle === preQuiz.name),
+            exportQuizResults,
+          )
+        : null;
+    const blob = buildResearchChapter4DocxBlob({
+      quizName: activeExportQuiz.name,
+      sectionName: exportSection === 'ALL' ? 'All Sections' : exportSection,
+      schoolName,
+      teacherName: currentUserName,
+      mps,
+      studentCount: exportQuizResults.length,
+      kr20,
+      proficiency,
+      pairedStats: computePairedResearchStats(prePost),
+      preQuizName: preQuiz?.name,
+    });
+    triggerDownload(blob, `${activeExportQuiz.name.replace(/[^a-z0-9._-]+/gi, '_')}_Research_Chapter4.docx`);
+    setExportNotice(`Downloaded Division Research Chapter IV (A4 DOCX) for ${activeExportQuiz.name}.`);
+  };
+
+  const handleDirectDataStatsDocx = () => {
+    if (!activeExportQuiz || exportQuizResults.length === 0) {
+      setExportNotice('No graded papers found for the selected quiz and section.');
+      return;
+    }
+    const calc = (arr: SavedScanResult[]) => {
+      const n = arr.length;
+      if (!n) return { examinees: 0, meanScore: 0, mps: 0, stdDevScore: 0 };
+      const meanScore = arr.reduce((a, r) => a + r.score, 0) / n;
+      const mps = arr.reduce((a, r) => a + r.percentage, 0) / n;
+      const v = n > 1 ? arr.reduce((a, r) => a + (r.score - meanScore) ** 2, 0) / n : 0;
+      return { examinees: n, meanScore, mps, stdDevScore: Math.sqrt(v) };
+    };
+    const byGrade = new Map<string, SavedScanResult[]>();
+    const bySec = new Map<string, { gradeLevel: string; section: string; items: SavedScanResult[] }>();
+    for (const r of exportQuizResults) {
+      const g = r.gradeLevel || activeExportQuiz.gradeLevel || 'Unassigned';
+      const sec = r.quizClass || r.section || 'Unassigned';
+      byGrade.set(g, [...(byGrade.get(g) ?? []), r]);
+      const k = `${g}::${sec}`;
+      const e = bySec.get(k) ?? { gradeLevel: g, section: sec, items: [] };
+      e.items.push(r);
+      bySec.set(k, e);
+    }
+    const overall = calc(exportQuizResults);
+    const grades = Array.from(byGrade.entries()).map(([gl, arr]) => ({
+      gradeLevel: gl,
+      ...calc(arr),
+      rank: null as number | null,
+      deviationFromOverallMean: null as number | null,
+    }));
+    [...grades].sort((a, b) => b.mps - a.mps).forEach((g, i) => {
+      g.rank = i + 1;
+      g.deviationFromOverallMean = g.meanScore - overall.meanScore;
+    });
+    const sectionRows = Array.from(bySec.values())
+      .map((e) => ({
+        gradeLevel: e.gradeLevel,
+        section: e.section,
+        ...calc(e.items),
+        rankGradewide: null as number | null,
+        rankSchoolwide: null as number | null,
+      }))
+      .sort((a, b) => b.mps - a.mps);
+    sectionRows.forEach((s, i) => {
+      s.rankSchoolwide = i + 1;
+      s.rankGradewide = sectionRows.filter((x) => x.gradeLevel === s.gradeLevel && x.mps > s.mps).length + 1;
+    });
+    const blob = buildSubjectDataStatisticsDocxBlob({
+      subject: activeExportQuiz.subject || activeExportQuiz.department || department || 'General',
+      schoolName,
+      grades,
+      overall: { gradeLevel: 'Overall', ...overall, rank: null, deviationFromOverallMean: null },
+      sectionRows,
+    });
+    triggerDownload(blob, `${activeExportQuiz.name.replace(/[^a-z0-9._-]+/gi, '_')}_Data_Statistics_A4.docx`);
+    setExportNotice(`Downloaded Data & Statistics Rankings (A4 DOCX) for ${activeExportQuiz.name}.`);
+  };
+
+  const handleDirectCsv = (format: 'full' | 'standard') => {
+    if (!activeExportQuiz || exportQuizResults.length === 0) {
+      setExportNotice('No graded papers found for the selected quiz and section.');
+      return;
+    }
+    exportZipGradeCsv(
+      format,
+      exportQuizResults,
+      exportSection === 'ALL' ? activeExportQuiz.name : `${activeExportQuiz.name}-${exportSection}`,
+      activeExportQuiz.questionCount,
+      activeExportQuiz.answerKey,
+      activeExportQuiz.createdAt,
+    );
+    setExportNotice(`Downloaded ${format === 'full' ? 'Full' : 'Standard'} CSV (${exportQuizResults.length} papers).`);
+  };
+
+  const handleDirectRosterCsv = () => {
+    if (exportFilteredStudents.length === 0) {
+      setExportNotice('No students found for the selected section.');
+      return;
+    }
+    const esc = (v: string) => {
+      const s = String(v ?? '');
+      return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [
+      'Full Name,Student ID,LRN,Grade Level,Section',
+      ...exportFilteredStudents.map((s) =>
+        [s.fullName, s.scanmoId, s.lrn || '', s.gradeLevel || '', s.quizClass || s.section || ''].map(esc).join(','),
+      ),
+    ];
+    triggerDownload(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' }), 'keypop-student-roster.csv');
+    setExportNotice(`Downloaded Student Roster CSV (${exportFilteredStudents.length} students).`);
+  };
+
+  const handleDirectTemplateCsv = () => {
+    const csv = [
+      'Full Name,Student ID,LRN,Grade Level,Section',
+      'Dela Cruz, Juan M.,10000,123456789012,Grade 9,Rizal',
+      'Santos, Maria Clara,10001,123456789013,Grade 9,Rizal',
+    ].join('\r\n');
+    triggerDownload(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }), 'keypop-roster-template.csv');
+    setExportNotice('Downloaded Blank Roster Template CSV.');
+  };
 
   return (
     <>
       {/* ══════════════════════════════════════════════════════════════════
-          DESKTOP / LAPTOP: MODERN PROJECT KEYPOP DASHBOARD (>= 769px)
+          DESKTOP / LAPTOP: LIGHT, MODERN, LARGE-FONT PORTAL (>= 769px)
       ══════════════════════════════════════════════════════════════════ */}
-      <div className="web-home-portal" style={{ maxWidth: 1200, margin: '0 auto', padding: '1.25rem 1.5rem 2.5rem', display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
-        {/* 1. Modern Top Command Hero + Live KPI Bento */}
+      <div className="web-home-portal" style={{ maxWidth: 1240, margin: '0 auto', padding: '1.5rem 1.75rem 3rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+        {/* 1. Light, Spacious Hero + 4 KPI Cards */}
         <section
+          className="card"
           style={{
-            background: 'linear-gradient(135deg, #064e3b 0%, #15803d 55%, #0f766e 100%)',
-            borderRadius: 22,
-            padding: '1.65rem 1.85rem',
-            color: '#ffffff',
-            boxShadow: '0 14px 36px rgba(6, 78, 59, 0.18)',
-            display: 'grid',
-            gridTemplateColumns: 'minmax(280px, 1.35fr) minmax(280px, 1fr)',
-            gap: '1.5rem',
-            alignItems: 'center',
+            padding: '2rem 2.25rem',
+            borderRadius: 20,
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            boxShadow: '0 8px 30px rgba(15, 23, 42, 0.05)',
           }}
         >
-          <div>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                background: 'rgba(255, 255, 255, 0.14)',
-                border: '1px solid rgba(255, 255, 255, 0.22)',
-                borderRadius: 999,
-                padding: '0.25rem 0.75rem',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                letterSpacing: '0.02em',
-                marginBottom: '0.75rem',
-              }}
-            >
-              <ScanLine size={13} />
-              <span>Project KEYPOP &bull; {getGreeting()}, {currentUserName}</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1.5rem' }}>
+            <div style={{ flex: '1 1 540px' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', background: '#ecfdf5', color: '#15803d', border: '1px solid #bbf7d0', borderRadius: 999, padding: '0.32rem 0.9rem', fontSize: '0.88rem', fontWeight: 800, marginBottom: '0.85rem' }}>
+                <ScanLine size={16} />
+                <span>Project KEYPOP &bull; {getGreeting()}, {currentUserName}</span>
+              </div>
+              <h1 style={{ margin: '0 0 0.65rem', fontSize: '2.2rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.18, letterSpacing: '-0.025em' }}>
+                Knowledge Evaluation &amp; Yield Profiling for Optimized Pedagogy
+              </h1>
+              <p style={{ margin: '0 0 1.35rem', fontSize: '1.06rem', color: '#475569', lineHeight: 1.6, maxWidth: 680 }}>
+                Create quizzes and answer keys, print OMR sheets, import student rosters, and download DepEd MPS, Item Analysis, Remediation Plans, and Research reports directly from this workspace.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.7rem' }}>
+                <button type="button" className="btn btn-primary" style={{ fontSize: '1rem', padding: '0.7rem 1.25rem' }} onClick={onCreateQuiz}>
+                  <Plus size={18} />
+                  <span>New Quiz / Exam</span>
+                </button>
+                <button type="button" className="btn btn-secondary" style={{ fontSize: '1rem', padding: '0.7rem 1.2rem' }} onClick={() => onSelectTab('sheets')}>
+                  <Printer size={18} />
+                  <span>Answer Sheets</span>
+                </button>
+                <button type="button" className="btn btn-secondary" style={{ fontSize: '1rem', padding: '0.7rem 1.2rem' }} onClick={() => onSelectTab('students')}>
+                  <Upload size={18} />
+                  <span>Students &amp; Import</span>
+                </button>
+                <button type="button" className="btn btn-secondary" style={{ fontSize: '1rem', padding: '0.7rem 1.2rem' }} onClick={() => onSelectTab('classes')}>
+                  <BarChart3 size={18} />
+                  <span>Classes &amp; Reports</span>
+                </button>
+              </div>
             </div>
-            <h1 style={{ margin: '0 0 0.5rem', fontSize: '1.75rem', fontWeight: 900, lineHeight: 1.2, letterSpacing: '-0.02em' }}>
-              Knowledge Evaluation &amp; Yield Profiling for Optimized Pedagogy
-            </h1>
-            <p style={{ margin: '0 0 1.15rem', fontSize: '0.92rem', color: 'rgba(236, 253, 245, 0.88)', lineHeight: 1.55, maxWidth: 560 }}>
-              Prepare answer keys, print sheets, and analyze MPS, Item Analysis, Distractor Patterns, and Remediation Plans from your laptop — synced with your mobile scanner.
-            </p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
-              <button
-                type="button"
-                className="btn"
-                style={{ background: '#ffffff', color: '#064e3b', fontWeight: 800 }}
-                onClick={onCreateQuiz}
-              >
-                <Plus size={16} />
-                <span>New Quiz</span>
-              </button>
-              <button
-                type="button"
-                className="btn"
-                style={{ background: 'rgba(255,255,255,0.16)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.28)' }}
-                onClick={() => onSelectTab('sheets')}
-              >
-                <Printer size={16} />
-                <span>Answer Sheets</span>
-              </button>
-              <button
-                type="button"
-                className="btn"
-                style={{ background: 'rgba(255,255,255,0.16)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.28)' }}
-                onClick={() => onSelectTab('students')}
-              >
-                <Upload size={16} />
-                <span>Import Students</span>
-              </button>
-              <button
-                type="button"
-                className="btn"
-                style={{ background: 'rgba(255,255,255,0.16)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.28)' }}
-                onClick={() => onSelectTab('classes')}
-              >
-                <FileSpreadsheet size={16} />
-                <span>Class Reports</span>
-              </button>
-            </div>
-          </div>
 
-          {/* 2x2 Live KPI Bento Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.75rem' }}>
-            <div style={{ background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '0.95rem 1.05rem' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#bbf7d0', textTransform: 'uppercase' }}>Papers Checked</div>
-              <div style={{ fontSize: '1.75rem', fontWeight: 900, lineHeight: 1.15, marginTop: 4 }}>{papersChecked}</div>
-              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>Across {classesCount} section{classesCount === 1 ? '' : 's'}</div>
-            </div>
-            <div style={{ background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '0.95rem 1.05rem' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#bbf7d0', textTransform: 'uppercase' }}>Active Quizzes</div>
-              <div style={{ fontSize: '1.75rem', fontWeight: 900, lineHeight: 1.15, marginTop: 4 }}>{quizzesCount}</div>
-              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>Pre/Post, Long &amp; Term</div>
-            </div>
-            <div style={{ background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '0.95rem 1.05rem' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#bbf7d0', textTransform: 'uppercase' }}>Students</div>
-              <div style={{ fontSize: '1.75rem', fontWeight: 900, lineHeight: 1.15, marginTop: 4 }}>{studentsCount}</div>
-              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>Centralized school roster</div>
-            </div>
-            <div style={{ background: needsReviewCount > 0 ? 'rgba(251, 191, 36, 0.22)' : 'rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)', border: `1px solid ${needsReviewCount > 0 ? 'rgba(253, 224, 71, 0.45)' : 'rgba(255,255,255,0.2)'}`, borderRadius: 14, padding: '0.95rem 1.05rem' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#fef08a', textTransform: 'uppercase' }}>Need Review</div>
-              <div style={{ fontSize: '1.75rem', fontWeight: 900, lineHeight: 1.15, marginTop: 4 }}>{needsReviewCount}</div>
-              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>{currentUserEmail}</div>
+            <div style={{ flex: '1 1 380px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.9rem' }}>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: '1.05rem 1.2rem' }}>
+                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#64748b' }}>Papers Checked</div>
+                <div style={{ fontSize: '2.15rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.15, marginTop: 4 }}>{papersChecked}</div>
+                <div style={{ fontSize: '0.84rem', color: '#64748b', marginTop: 2 }}>{classesCount} section{classesCount === 1 ? '' : 's'}</div>
+              </div>
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 14, padding: '1.05rem 1.2rem' }}>
+                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#15803d' }}>Assessments</div>
+                <div style={{ fontSize: '2.15rem', fontWeight: 900, color: '#14532d', lineHeight: 1.15, marginTop: 4 }}>{quizzesCount}</div>
+                <div style={{ fontSize: '0.84rem', color: '#166534', marginTop: 2 }}>Pre/Post, Long &amp; Term</div>
+              </div>
+              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 14, padding: '1.05rem 1.2rem' }}>
+                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#1d4ed8' }}>Students</div>
+                <div style={{ fontSize: '2.15rem', fontWeight: 900, color: '#1e3a8a', lineHeight: 1.15, marginTop: 4 }}>{studentsCount}</div>
+                <div style={{ fontSize: '0.84rem', color: '#1e40af', marginTop: 2 }}>School master roster</div>
+              </div>
+              <div style={{ background: needsReviewCount > 0 ? '#fffbeb' : '#f8fafc', border: `1px solid ${needsReviewCount > 0 ? '#fde68a' : '#e2e8f0'}`, borderRadius: 14, padding: '1.05rem 1.2rem' }}>
+                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: needsReviewCount > 0 ? '#b45309' : '#64748b' }}>Need Review</div>
+                <div style={{ fontSize: '2.15rem', fontWeight: 900, color: needsReviewCount > 0 ? '#92400e' : '#0f172a', lineHeight: 1.15, marginTop: 4 }}>{needsReviewCount}</div>
+                <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>{currentUserEmail}</div>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* 2. Recent Quizzes Quick-Access Grid */}
-        <section className="card" style={{ padding: '1.2rem 1.35rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem', gap: '0.75rem' }}>
+        {/* 2. Direct Reports & File Exports (Right on Home — Easy to Find) */}
+        <section className="card" style={{ padding: '1.65rem 1.85rem', borderRadius: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.1rem' }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: '#0f172a' }}>
-                Recent Assessments &amp; Quick Actions
+              <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Download size={20} style={{ color: '#15803d' }} />
+                <span>Reports &amp; Printable Downloads</span>
               </h2>
-              <p style={{ margin: '0.15rem 0 0', fontSize: '0.82rem', color: '#64748b' }}>
-                Jump straight into Item Analysis, Answer Key editing, or Answer Sheet printing.
+              <p style={{ margin: '0.25rem 0 0', fontSize: '0.98rem', color: '#475569' }}>
+                Select an assessment and section below to download any DOCX report, CSV spreadsheet, or Answer Sheet.
               </p>
             </div>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSelectTab('quizzes')}>
-              <span>View All ({quizzesCount})</span>
-              <ArrowRight size={14} />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', alignItems: 'center' }}>
+              <select
+                className="input"
+                style={{ minWidth: 220, fontSize: '0.98rem' }}
+                value={activeExportQuiz?.id ?? ''}
+                onChange={(e) => setExportQuizId(e.target.value)}
+                aria-label="Select Assessment for Export"
+              >
+                {quizzes.length === 0 && <option value="">No quizzes yet</option>}
+                {quizzes.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.name} ({q.questionCount} items)
+                  </option>
+                ))}
+              </select>
+              <select
+                className="input"
+                style={{ minWidth: 180, fontSize: '0.98rem' }}
+                value={exportSection}
+                onChange={(e) => setExportSection(e.target.value)}
+                aria-label="Select Section for Export"
+              >
+                <option value="ALL">All Sections</option>
+                {exportSectionOptions.map((sec) => (
+                  <option key={sec} value={sec}>{sec}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {exportNotice && (
+            <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 10, background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#065f46', fontSize: '0.96rem', fontWeight: 700 }}>
+              {exportNotice}
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1rem' }}>
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: '1.15rem 1.25rem' }}>
+              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.7rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <FileText size={18} style={{ color: '#1d4ed8' }} />
+                <span>A4 Word Reports (.DOCX)</span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
+                <button type="button" className="btn btn-primary" style={{ fontSize: '0.95rem' }} onClick={handleDirectScoresDocx}>
+                  <FileText size={15} />
+                  <span>Student Scores (A4 DOCX)</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ fontSize: '0.95rem' }}
+                  onClick={() => activeExportQuiz && onOpenQuizDocx?.(activeExportQuiz.id)}
+                >
+                  <FileText size={15} />
+                  <span>MPS, Item Analysis &amp; SMART LMS</span>
+                </button>
+                <button type="button" className="btn btn-secondary" style={{ fontSize: '0.95rem' }} onClick={handleDirectDataStatsDocx}>
+                  <BarChart3 size={15} />
+                  <span>Data &amp; Statistics Rankings</span>
+                </button>
+                <button type="button" className="btn btn-secondary" style={{ fontSize: '0.95rem' }} onClick={handleDirectRemediationDocx}>
+                  <FileText size={15} />
+                  <span>Remediation Plan</span>
+                </button>
+                <button type="button" className="btn btn-secondary" style={{ fontSize: '0.95rem' }} onClick={handleDirectResearchDocx}>
+                  <Award size={15} />
+                  <span>Division Research Chapter IV</span>
+                </button>
+              </div>
+            </div>
+
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: '1.15rem 1.25rem' }}>
+              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.7rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <FileSpreadsheet size={18} style={{ color: '#15803d' }} />
+                <span>Spreadsheets (.CSV) &amp; Answer Sheets</span>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
+                <button type="button" className="btn btn-secondary" style={{ fontSize: '0.95rem' }} onClick={() => handleDirectCsv('full')}>
+                  <FileSpreadsheet size={15} />
+                  <span>Exam Results (Full CSV)</span>
+                </button>
+                <button type="button" className="btn btn-outline" style={{ fontSize: '0.95rem' }} onClick={() => handleDirectCsv('standard')}>
+                  <FileSpreadsheet size={15} />
+                  <span>Standard CSV</span>
+                </button>
+                <button type="button" className="btn btn-outline" style={{ fontSize: '0.95rem' }} onClick={handleDirectRosterCsv}>
+                  <Users size={15} />
+                  <span>Student Roster CSV</span>
+                </button>
+                <button type="button" className="btn btn-outline" style={{ fontSize: '0.95rem' }} onClick={handleDirectTemplateCsv}>
+                  <Download size={15} />
+                  <span>Blank Roster Template</span>
+                </button>
+                <button type="button" className="btn btn-soft" style={{ fontSize: '0.95rem' }} onClick={() => onSelectTab('sheets')}>
+                  <Printer size={15} />
+                  <span>4-Up Answer Sheets (DOCX / PDF / PNG)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Local-Only School Header & Footer Banners */}
+          <div style={{ marginTop: '1rem', padding: '1rem 1.2rem', borderRadius: 14, background: '#f0fdf4', border: '1px solid #bbf7d0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
+            <div>
+              <strong style={{ fontSize: '1rem', color: '#14532d', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <ImageIcon size={17} />
+                <span>School Header &amp; Footer Banners (Saved Locally on This PC Only)</span>
+              </strong>
+              <span style={{ fontSize: '0.92rem', color: '#166534' }}>
+                Used in A4 DOCX reports — stored on your computer only so your cloud database stays fast.
+              </span>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center' }}>
+              <button type="button" className="btn btn-secondary" style={{ fontSize: '0.92rem' }} onClick={() => hdrInputRef.current?.click()}>
+                <ImageIcon size={15} />
+                <span>{localHf.headerImage ? 'Change Header Banner' : 'Upload Header Banner'}</span>
+              </button>
+              {localHf.headerImage && (
+                <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => saveLocalHeaderFooterImages(null, localHf.footerImage ?? null)}>
+                  <Trash2 size={14} />
+                </button>
+              )}
+              <button type="button" className="btn btn-secondary" style={{ fontSize: '0.92rem' }} onClick={() => ftrInputRef.current?.click()}>
+                <ImageIcon size={15} />
+                <span>{localHf.footerImage ? 'Change Footer Banner' : 'Upload Footer Banner'}</span>
+              </button>
+              {localHf.footerImage && (
+                <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => saveLocalHeaderFooterImages(localHf.headerImage ?? null, null)}>
+                  <Trash2 size={14} />
+                </button>
+              )}
+              <input ref={hdrInputRef} type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" style={{ display: 'none' }} onChange={(e) => handleLocalImageUpload(e, 'header')} />
+              <input ref={ftrInputRef} type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" style={{ display: 'none' }} onChange={(e) => handleLocalImageUpload(e, 'footer')} />
+            </div>
+          </div>
+        </section>
+
+        {/* 3. Recent Assessments Grid */}
+        <section className="card" style={{ padding: '1.65rem 1.85rem', borderRadius: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.75rem' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: '#0f172a' }}>
+                Recent Assessments
+              </h2>
+              <p style={{ margin: '0.2rem 0 0', fontSize: '0.96rem', color: '#475569' }}>
+                Open any test to edit the answer key, inspect DepEd Item Analysis, or copy student quiz links.
+              </p>
+            </div>
+            <button type="button" className="btn btn-secondary" style={{ fontSize: '0.95rem' }} onClick={() => onSelectTab('quizzes')}>
+              <span>All Quizzes ({quizzesCount})</span>
+              <ArrowRight size={16} />
             </button>
           </div>
 
           {quizzes.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '1.5rem 1rem', background: '#f8fafc', borderRadius: 12, border: '1px dashed #cbd5e1' }}>
-              <p style={{ margin: '0 0 0.75rem', fontSize: '0.9rem', color: '#475569' }}>
-                No assessments created yet. Create your first Pre-Test, Quiz, Summative Test, or Term Exam.
+            <div style={{ textAlign: 'center', padding: '1.75rem 1rem', background: '#f8fafc', borderRadius: 12, border: '1px dashed #cbd5e1' }}>
+              <p style={{ margin: '0 0 0.85rem', fontSize: '1rem', color: '#475569' }}>
+                No assessments created yet. Click below to create your first Pre-Test, Post-Test, Summative Test, or Term Exam.
               </p>
-              <button type="button" className="btn btn-primary btn-sm" onClick={onCreateQuiz}>
-                <Plus size={15} />
+              <button type="button" className="btn btn-primary" onClick={onCreateQuiz}>
+                <Plus size={16} />
                 <span>Create First Assessment</span>
               </button>
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.8rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '0.95rem' }}>
               {quizzes.slice(0, 6).map((q) => (
-                <div
-                  key={q.id}
-                  style={{
-                    border: '1px solid #e2e8f0',
-                    borderRadius: 14,
-                    padding: '0.9rem 1rem',
-                    background: '#ffffff',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: '0.65rem',
-                  }}
-                >
+                <div key={q.id} style={{ border: '1px solid #e2e8f0', borderRadius: 14, padding: '1.1rem 1.2rem', background: '#ffffff', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '0.8rem' }}>
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
-                      <strong style={{ fontSize: '0.95rem', color: '#0f172a', wordBreak: 'break-word' }}>{q.name}</strong>
-                      <span className="badge badge-blue" style={{ flexShrink: 0 }}>{q.questionCount}Q</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <strong style={{ fontSize: '1.08rem', color: '#0f172a', wordBreak: 'break-word' }}>{q.name}</strong>
+                      <span className="badge badge-blue" style={{ flexShrink: 0, fontSize: '0.84rem' }}>{q.questionCount}Q</span>
                     </div>
-                    <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 4 }}>
+                    <div style={{ fontSize: '0.92rem', color: '#64748b', marginTop: 4 }}>
                       {[q.department, q.gradeLevel].filter(Boolean).join(' • ') || 'General'}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                    <button type="button" className="btn btn-primary btn-xs" onClick={() => onEditQuizKey(q.id)}>
-                      <ClipboardList size={12} />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                    <button type="button" className="btn btn-primary btn-sm" style={{ fontSize: '0.9rem' }} onClick={() => onEditQuizKey(q.id)}>
+                      <ClipboardList size={14} />
                       <span>Open</span>
                     </button>
-                    <button type="button" className="btn btn-secondary btn-xs" onClick={() => onDownloadQuizSheet(q.id)}>
-                      <Printer size={12} />
+                    <button type="button" className="btn btn-secondary btn-sm" style={{ fontSize: '0.9rem' }} onClick={() => onDownloadQuizSheet(q.id)}>
+                      <Printer size={14} />
                       <span>Sheets</span>
                     </button>
                     {onCopyStudentLink && (
-                      <button type="button" className="btn btn-outline btn-xs" onClick={() => onCopyStudentLink(q.id)}>
-                        <Link2 size={12} />
+                      <button type="button" className="btn btn-outline btn-sm" style={{ fontSize: '0.9rem' }} onClick={() => onCopyStudentLink(q.id)}>
+                        <Link2 size={14} />
                         <span>Quiz Link</span>
                       </button>
                     )}
                     {onOpenQuizDocx && (
-                      <button type="button" className="btn btn-outline btn-xs" onClick={() => onOpenQuizDocx(q.id)}>
-                        <FileText size={12} />
+                      <button type="button" className="btn btn-outline btn-sm" style={{ fontSize: '0.9rem' }} onClick={() => onOpenQuizDocx(q.id)}>
+                        <FileText size={14} />
                         <span>DOCX</span>
                       </button>
                     )}
@@ -259,137 +705,46 @@ export function HomeDashboard({
           )}
         </section>
 
-        {/* 3. Two-Column Row: 3-Step Workflow + Android HD QR / iOS Safari Card */}
-        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1.15rem' }}>
-          {/* Left: Clean 3-Step Workflow */}
-          <div className="card" style={{ padding: '1.25rem 1.35rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '0.85rem' }}>
-            <div>
-              <h2 style={{ margin: '0 0 0.25rem', fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
-                3-Step Classroom Workflow
-              </h2>
-              <p style={{ margin: 0, fontSize: '0.82rem', color: '#64748b' }}>
-                Simple daily flow from test prep to DepEd reporting.
-              </p>
+        {/* 4. Mobile App Download (Android HD QR + iOS Safari) */}
+        <section
+          className="card"
+          style={{
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: 18,
+            padding: '1.5rem 1.85rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '1.5rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ flex: '1 1 340px', minWidth: 0 }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', background: '#15803d', color: '#ffffff', fontSize: '0.8rem', fontWeight: 800, padding: '0.26rem 0.75rem', borderRadius: 999, marginBottom: '0.6rem', textTransform: 'uppercase' }}>
+              <Smartphone size={14} />
+              <span>Android Devices Only</span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-              <button
-                type="button"
-                onClick={() => onSelectTab('sheets')}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', padding: '0.75rem 0.9rem', borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', textAlign: 'left' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-                  <span style={{ width: 28, height: 28, borderRadius: 8, background: '#15803d', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.82rem', flexShrink: 0 }}>1</span>
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.88rem', color: '#0f172a' }}>Print 20–60 Item Answer Sheets</strong>
-                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>4-up A4 DOCX, PDF, or HD PNG with student names &amp; IDs</span>
-                  </div>
-                </div>
-                <ArrowRight size={15} style={{ color: '#64748b', flexShrink: 0 }} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSelectTab('quizzes')}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', padding: '0.75rem 0.9rem', borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', textAlign: 'left' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-                  <span style={{ width: 28, height: 28, borderRadius: 8, background: '#15803d', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.82rem', flexShrink: 0 }}>2</span>
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.88rem', color: '#0f172a' }}>Set Answer Key &amp; Scan on Mobile</strong>
-                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Offline-ready camera OMR or 1-submit Online Quiz link</span>
-                  </div>
-                </div>
-                <ArrowRight size={15} style={{ color: '#64748b', flexShrink: 0 }} />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSelectTab('classes')}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', padding: '0.75rem 0.9rem', borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', textAlign: 'left' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-                  <span style={{ width: 28, height: 28, borderRadius: 8, background: '#15803d', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.82rem', flexShrink: 0 }}>3</span>
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.88rem', color: '#0f172a' }}>Export MPS, Research Stats &amp; eCR</strong>
-                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Download A4 DOCX reports, CSVs, and push to Google Sheets</span>
-                  </div>
-                </div>
-                <ArrowRight size={15} style={{ color: '#64748b', flexShrink: 0 }} />
-              </button>
-            </div>
-          </div>
-
-          {/* Right: Android HD QR Download + iOS Safari Notice */}
-          <div
-            className="card"
-            style={{
-              background: 'linear-gradient(135deg, #f0fdf4 0%, #ffffff 60%, #eff6ff 100%)',
-              borderColor: '#bbf7d0',
-              padding: '1.25rem 1.35rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '1.1rem',
-              flexWrap: 'wrap',
-            }}
-          >
-            <div style={{ flex: '1 1 210px', minWidth: 0 }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: '#15803d', color: '#ffffff', fontSize: '0.7rem', fontWeight: 800, padding: '0.2rem 0.6rem', borderRadius: 999, marginBottom: '0.45rem', textTransform: 'uppercase' }}>
-                <Smartphone size={12} />
-                <span>Android Devices Only</span>
-              </div>
-              <h3 style={{ margin: '0 0 0.3rem', fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
-                Get KeyPop Mobile App
-              </h3>
-              <p style={{ margin: '0 0 0.55rem', fontSize: '0.83rem', color: '#334155', lineHeight: 1.45 }}>
-                Scan this HD QR code with your <strong>Android phone camera</strong> to download the KeyPop Android APK.
-              </p>
-              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '0.5rem 0.7rem', fontSize: '0.78rem', color: '#1e3a8a', lineHeight: 1.45 }}>
-                <strong>Using iPhone / iOS?</strong> The QR download is for <strong>Android only</strong>. On iOS, just open this link directly in <strong>Safari</strong>!
-              </div>
-            </div>
-
-            <div style={{ background: '#ffffff', border: '2px solid #16a34a', borderRadius: 14, padding: '0.55rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.3rem', boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)', flexShrink: 0 }}>
-              <img
-                src="/keypop-android-qr.png"
-                alt="Scan QR Code to Download KeyPop Android App"
-                style={{ width: 148, height: 148, display: 'block', imageRendering: 'crisp-edges', borderRadius: 8 }}
-              />
-              <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#15803d' }}>
-                Scan with Android Camera
-              </span>
-            </div>
-          </div>
-        </section>
-
-        {/* 4. Project KEYPOP 3-Pillar Strip */}
-        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.9rem' }}>
-          <div className="card" style={{ padding: '1rem 1.1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, color: '#15803d', fontWeight: 800, fontSize: '0.92rem' }}>
-              <ScanLine size={17} />
-              <span>Knowledge Evaluation</span>
-            </div>
-            <p style={{ margin: 0, fontSize: '0.82rem', color: '#475569', lineHeight: 1.5 }}>
-              Fast OMR answer sheet scanning, online quizzing, and automated checking with 4-corner accuracy.
+            <h3 style={{ margin: '0 0 0.4rem', fontSize: '1.3rem', fontWeight: 900, color: '#0f172a' }}>
+              Scan Answer Sheets with KeyPop Mobile App
+            </h3>
+            <p style={{ margin: '0 0 0.75rem', fontSize: '1rem', color: '#334155', lineHeight: 1.55 }}>
+              Scan this HD QR code with your <strong>Android phone camera</strong> to download the KeyPop Android APK.
             </p>
-          </div>
-          <div className="card" style={{ padding: '1rem 1.1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, color: '#1d4ed8', fontWeight: 800, fontSize: '0.92rem' }}>
-              <FileSpreadsheet size={17} />
-              <span>Yield Profiling</span>
+            <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: '0.75rem 1rem', fontSize: '0.94rem', color: '#1e3a8a', lineHeight: 1.5 }}>
+              <strong>Using iPhone / iOS?</strong> The QR download is for <strong>Android only</strong>. On iOS, simply open this website link in <strong>Safari</strong>!
             </div>
-            <p style={{ margin: 0, fontSize: '0.82rem', color: '#475569', lineHeight: 1.5 }}>
-              Instant MPS, DepEd Item Analysis, KR-20 reliability, Pre/Post gain, and item-level distractor patterns.
-            </p>
           </div>
-          <div className="card" style={{ padding: '1rem 1.1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, color: '#7e22ce', fontWeight: 800, fontSize: '0.92rem' }}>
-              <ShieldCheck size={17} />
-              <span>Optimized Pedagogy</span>
-            </div>
-            <p style={{ margin: 0, fontSize: '0.82rem', color: '#475569', lineHeight: 1.5 }}>
-              Root-cause error diagnosis paired with actionable remediation plans and targeted learner watchlists.
-            </p>
+
+          <div style={{ background: '#ffffff', border: '2px solid #16a34a', borderRadius: 16, padding: '0.7rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.35rem', boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)', flexShrink: 0 }}>
+            <img
+              src="/keypop-android-qr.png"
+              alt="Scan QR Code to Download KeyPop Android App"
+              style={{ width: 160, height: 160, display: 'block', imageRendering: 'crisp-edges', borderRadius: 8 }}
+            />
+            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#15803d' }}>
+              Scan with Android Camera
+            </span>
           </div>
         </section>
 
@@ -401,7 +756,7 @@ export function HomeDashboard({
                 <ScanLine size={20} />
                 <span>PROJECT KEYPOP</span>
               </div>
-              <p className="web-footer-desc">
+              <p className="web-footer-desc" style={{ fontSize: '0.94rem' }}>
                 Knowledge Evaluation and Yield Profiling for Optimized Pedagogy.
               </p>
             </div>

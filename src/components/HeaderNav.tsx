@@ -4,7 +4,6 @@ import {
   Camera,
   CheckCircle2,
   ChevronDown,
-  Download,
   FileSpreadsheet,
   Gift,
   GraduationCap,
@@ -37,7 +36,7 @@ interface HeaderNavProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   onOpenCameraScan: () => void;
-  onOpenDownloadsHub: () => void;
+  onOpenDownloadsHub?: () => void;
   onOpenInstallGuide?: () => void;
   onOpenBackupSafety?: () => void;
   questionCount: QuestionCount;
@@ -56,7 +55,7 @@ export function HeaderNav({
   activeTab,
   onSelectTab,
   onOpenCameraScan,
-  onOpenDownloadsHub,
+  onOpenDownloadsHub: _onOpenDownloadsHub,
   onOpenInstallGuide,
   onOpenBackupSafety,
   questionCount,
@@ -166,16 +165,6 @@ export function HeaderNav({
                   Key {keyReadyCount}/{questionCount}
                 </span>
               )}
-
-              <button
-                type="button"
-                className="web-quick-btn"
-                onClick={onOpenDownloadsHub}
-                title="All Downloads (Reports, CSV, Answer Sheets & Backups)"
-              >
-                <Download size={15} />
-                <span>Downloads</span>
-              </button>
 
               <div className="web-profile-menu-wrap" ref={userMenuRef}>
                 <button

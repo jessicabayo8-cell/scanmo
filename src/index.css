@@ -6272,3 +6272,44 @@ html.kp-mobile-device .web-quiz-table-wrap {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
+
+/* ── Desktop / Website Bigger Readable Typography ── */
+@media (min-width: 769px) {
+  html:not(.kp-mobile-device) .web-nav-link {
+    font-size: 0.98rem;
+    padding: 0.85rem 1.05rem;
+  }
+
+  html:not(.kp-mobile-device) .section-title {
+    font-size: 1.65rem;
+  }
+
+  html:not(.kp-mobile-device) .section-desc {
+    font-size: 1.02rem;
+  }
+
+  html:not(.kp-mobile-device) .card-title {
+    font-size: 1.15rem;
+  }
+
+  html:not(.kp-mobile-device) .web-data-table,
+  html:not(.kp-mobile-device) .results-table {
+    font-size: 0.97rem;
+  }
+
+  html:not(.kp-mobile-device) .web-data-table th,
+  html:not(.kp-mobile-device) .results-table th {
+    font-size: 0.92rem;
+    padding: 0.85rem 1rem;
+  }
+
+  html:not(.kp-mobile-device) .web-data-table td,
+  html:not(.kp-mobile-device) .results-table td {
+    padding: 0.85rem 1rem;
+  }
+
+  html:not(.kp-mobile-device) .input,
+  html:not(.kp-mobile-device) .field label {
+    font-size: 0.98rem;
+  }
+}

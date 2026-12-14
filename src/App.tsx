@@ -6,7 +6,6 @@ import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { BackupSafetyModal } from './components/BackupSafetyModal';
 import { ClassesView } from './components/ClassesView';
 import { DocxReportModal } from './components/DocxReportModal';
-import { DownloadsHubModal } from './components/DownloadsHubModal';
 import { EcrSyncModal } from './components/EcrSyncModal';
 import { EndOfYearBackupModal } from './components/EndOfYearBackupModal';
 import { FullScreenScanner } from './components/FullScreenScanner';
@@ -107,9 +106,6 @@ export function App() {
   const [onlineSubmitNotice, setOnlineSubmitNotice] = useState<string | null>(null);
   const knownResultIdsRef = useRef<Set<string> | null>(null);
   const [docxModalSection, setDocxModalSection] = useState<string>('ALL');
-  const [downloadsHubOpen, setDownloadsHubOpen] = useState(false);
-  const [downloadsInitQuiz, setDownloadsInitQuiz] = useState<string | undefined>(undefined);
-  const [downloadsInitSection, setDownloadsInitSection] = useState<string>('ALL');
   const [activeAnnouncement, setActiveAnnouncement] = useState<AdminAnnouncement | null>(null);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
   const [eosyForceActive, setEosyForceActive] = useState(false);
@@ -1090,11 +1086,6 @@ export function App() {
           }
           openNavCameraScanner();
         }}
-        onOpenDownloadsHub={() => {
-          setDownloadsInitQuiz(selectedQuiz?.name);
-          setDownloadsInitSection('ALL');
-          setDownloadsHubOpen(true);
-        }}
         onOpenInstallGuide={() => setShowInstallGuide(true)}
         onOpenBackupSafety={() => {
           setBackupSafetyRequired(false);
@@ -1242,6 +1233,12 @@ export function App() {
               studentsCount={students.length}
               needsReviewCount={results.filter((r) => r.status === 'Needs Review').length}
               quizzes={visibleQuizzes}
+              results={results}
+              students={students}
+              userId={currentUser.id}
+              schoolName={currentUser.schoolName}
+              department={currentUser.department}
+              gradeLevel={currentUser.gradeLevel}
               currentUserName={currentUser.fullName}
               currentUserEmail={currentUser.email}
               onSelectTab={(tab) => { setActiveTab(tab); setSelectedQuiz(null); }}
@@ -1362,11 +1359,6 @@ export function App() {
             onClearResults={handleClearResults}
             onDeleteQuiz={handleDeleteQuiz}
             onLoadSampleRoster={handleLoadSampleRoster}
-            onOpenDownloadsHub={(section) => {
-              setDownloadsInitQuiz(selectedQuiz.name);
-              setDownloadsInitSection(section || 'ALL');
-              setDownloadsHubOpen(true);
-            }}
           />
         )}
 
@@ -1380,11 +1372,6 @@ export function App() {
             answerKey={answerKey}
             onGoToStudents={() => setActiveTab('students')}
             onOpenCameraScan={openNavCameraScanner}
-            onOpenDownloadsHub={(section) => {
-              setDownloadsInitQuiz(undefined);
-              setDownloadsInitSection(section || 'ALL');
-              setDownloadsHubOpen(true);
-            }}
             onDeleteClass={(quizClass) => {
               const nextStudents = students.filter(
                 (s) => (s.quizClass || s.section || 'Unassigned') !== quizClass,
@@ -1496,11 +1483,6 @@ export function App() {
             defaultTeacherName={currentUser.fullName}
             defaultGradeLevel={currentUser.gradeLevel}
             onUpdateResult={(updated) => handleReplaceResult(updated.id, updated)}
-            onOpenDownloadsHub={() => {
-              setDownloadsInitQuiz(undefined);
-              setDownloadsInitSection('ALL');
-              setDownloadsHubOpen(true);
-            }}
             onSyncQuizToEcr={(quizTitle) => {
               const target = visibleQuizzes.find((q) => q.name === quizTitle);
               if (target) setEcrModalQuiz(target);
@@ -1670,35 +1652,6 @@ export function App() {
             setDocxModalQuiz(null);
             setDocxModalSection('ALL');
           }}
-        />
-      )}
-
-      {downloadsHubOpen && (
-        <DownloadsHubModal
-          userId={currentUser.id}
-          teacherName={currentUser.fullName}
-          schoolName={currentUser.schoolName}
-          department={currentUser.department}
-          gradeLevel={currentUser.gradeLevel}
-          quizzes={visibleQuizzes}
-          results={results}
-          students={students}
-          sheetMeta={sheetMeta}
-          answerKey={answerKey}
-          ecrSheetUrl={ecrSheetUrl}
-          ecrScriptUrl={ecrScriptUrl}
-          ecrSectionLinks={ecrSectionLinks}
-          initialQuizName={downloadsInitQuiz}
-          initialSection={downloadsInitSection}
-          onOpenMpsDocxModal={(quiz, section) => {
-            setDocxModalSection(section || 'ALL');
-            setDocxModalQuiz(quiz);
-          }}
-          onGoToAnswerSheets={() => {
-            setSelectedQuiz(null);
-            setActiveTab('sheets');
-          }}
-          onClose={() => setDownloadsHubOpen(false)}
         />
       )}
 
