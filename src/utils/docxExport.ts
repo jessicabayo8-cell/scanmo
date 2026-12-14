@@ -1320,33 +1320,44 @@ export function buildRemediationPlanDocxBlob(params: {
     ),
   );
 
+  const tier3Count = atRiskLearners.filter((s) => s.tier.startsWith('Tier 3')).length;
+  const tier2Count = atRiskLearners.filter((s) => s.tier.startsWith('Tier 2')).length;
+  const tier1Count = atRiskLearners.filter((s) => s.tier.startsWith('Tier 1')).length;
+
   bodyParts.push(
-    wParagraph(`II. Learners Requiring Targeted Remediation (< 75% Score) — Total: ${atRiskLearners.length}`, {
+    wParagraph(`II. Individualized Learner Remediation Plan (< 75% Score) — Total: ${atRiskLearners.length}`, {
       bold: true,
       sizeHalfPt: 22,
       color: '1E293B',
-      spaceAfter: 80,
+      spaceAfter: 40,
     }),
+  );
+  bodyParts.push(
+    wParagraph(
+      `Tier 3 Intensive (<50%): ${tier3Count}   |   Tier 2 Targeted (50–64%): ${tier2Count}   |   Tier 1 Near-Mastery (65–74%): ${tier1Count}`,
+      { italic: true, sizeHalfPt: 19, color: '475569', spaceAfter: 80 },
+    ),
   );
 
   const riskRows =
     atRiskLearners.length > 0
       ? atRiskLearners.map((s, idx) => [
           String(idx + 1),
-          s.fullName,
-          s.section,
-          `${s.score}/${s.total} (${s.percentage.toFixed(1)}%)`,
-          s.missedItems.slice(0, 12).map((n) => `Q${n}`).join(', ') +
-            (s.missedItems.length > 12 ? ` (+${s.missedItems.length - 12} more)` : ''),
+          `${s.fullName}\n(${s.section})`,
+          `${s.score}/${s.total} (${s.percentage.toFixed(1)}%)\n${s.tier}`,
+          `${s.errorPattern}\nMissed: ${s.missedItems.slice(0, 8).map((n) => `Q${n}`).join(', ')}${
+            s.missedItems.length > 8 ? ` (+${s.missedItems.length - 8})` : ''
+          }`,
+          s.suggestedPlan,
         ])
       : [['—', 'No learners below 75%', '—', '—', 'All learners met passing mastery.']];
 
   bodyParts.push(
     wTable(
-      ['#', 'Learner Name', 'Section', 'Score (%)', 'Missed Items to Review'],
+      ['#', 'Learner & Section', 'Score & Tier', 'Error Pattern & Missed Items', 'Tailored Suggested Plan'],
       riskRows,
-      [550, 2600, 1700, 1500, 3396],
-      { centerCols: [0, 3], fontSizeHalfPt: 18 },
+      [450, 2100, 1650, 2400, 3146],
+      { centerCols: [0, 2], fontSizeHalfPt: 17 },
     ),
   );
 

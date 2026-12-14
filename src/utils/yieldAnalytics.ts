@@ -67,6 +67,8 @@ export interface PrePostSummary {
   rows: PrePostStudentRow[];
 }
 
+export type RemediationTier = 'Tier 3: Intensive (<50%)' | 'Tier 2: Targeted (50–64%)' | 'Tier 1: Near-Mastery (65–74%)';
+
 export interface AtRiskLearner {
   id: string;
   scanmoId: string;
@@ -76,6 +78,10 @@ export interface AtRiskLearner {
   total: number;
   percentage: number;
   missedItems: number[];
+  blankCount: number;
+  tier: RemediationTier;
+  errorPattern: string;
+  suggestedPlan: string;
 }
 
 function diagnoseDistractor(
@@ -83,6 +89,7 @@ function diagnoseDistractor(
   topWrongOpt: string | null,
   topWrongPct: number,
   masteryPct: number,
+  blankOrMultiPct = 0,
 ): { rootCauseHint: string; remediationStrategy: string } {
   if (masteryPct >= 75) {
     return {
@@ -90,21 +97,27 @@ function diagnoseDistractor(
       remediationStrategy: 'Provide enrichment / peer-tutoring role for early finishers.',
     };
   }
-  if (topWrongOpt && topWrongPct >= 30) {
+  if (blankOrMultiPct >= 20) {
     return {
-      rootCauseHint: `Strong misconception: ${topWrongPct.toFixed(0)}% selected "${topWrongOpt}" instead of "${correctOpt || 'key'}".`,
-      remediationStrategy: `Run a 10-minute error-analysis mini-lesson comparing Option ${topWrongOpt} vs. Option ${correctOpt || 'correct answer'} with guided examples.`,
+      rootCauseHint: `Pacing / Mechanics Issue: ${blankOrMultiPct.toFixed(0)}% left blank or double-marked.`,
+      remediationStrategy: 'Provide time-management pacing cues, simplify item stem, and conduct a 5-item guided check.',
+    };
+  }
+  if (topWrongOpt && topWrongPct >= 25) {
+    return {
+      rootCauseHint: `Misconception Trap: ${topWrongPct.toFixed(0)}% selected "${topWrongOpt}" instead of "${correctOpt || 'key'}".`,
+      remediationStrategy: `Run a 10-minute contrastive error-analysis mini-lesson comparing Option ${topWrongOpt} vs. Option ${correctOpt || 'correct answer'} with concrete examples.`,
     };
   }
   if (masteryPct < 50) {
     return {
-      rootCauseHint: 'Responses scattered across options — foundational concept gap or unmastered prerequisite.',
-      remediationStrategy: 'Re-teach core concept using scaffolded modeling (I Do – We Do – You Do) and a 5-item mastery drill.',
+      rootCauseHint: 'Foundational Concept Gap: responses scattered across options (< 50% mastery).',
+      remediationStrategy: 'Re-teach core prerequisite using explicit scaffolding (I Do – We Do – You Do) followed by a 5-item mastery exit ticket.',
     };
   }
   return {
-    rootCauseHint: 'Partial mastery — learners hesitate on nuanced wording or multi-step reasoning.',
-    remediationStrategy: 'Conduct small-group guided practice and targeted think-aloud questioning.',
+    rootCauseHint: 'Borderline Mastery (50–74%): learners hesitate on nuanced wording or multi-step reasoning.',
+    remediationStrategy: 'Conduct small-group guided practice with think-aloud questioning and peer coaching.',
   };
 }
 
@@ -156,6 +169,7 @@ export function computeDistractorAnalysis(
 
     const masteryPercent = totalResponses > 0 ? (correctCount / totalResponses) * 100 : 0;
     const topWrongPercent = totalResponses > 0 ? (topWrongCount / totalResponses) * 100 : 0;
+    const blankOrMultiPct = totalResponses > 0 ? (blankOrMultiCount / totalResponses) * 100 : 0;
     const choices: DistractorChoiceStat[] = opts.map((o) => {
       const c = counts[o] ?? 0;
       return {
@@ -167,7 +181,13 @@ export function computeDistractorAnalysis(
       };
     });
 
-    const diag = diagnoseDistractor(correctOpt, topWrongOpt, topWrongPercent, masteryPercent);
+    const diag = diagnoseDistractor(
+      correctOpt,
+      topWrongOpt,
+      topWrongPercent,
+      masteryPercent,
+      blankOrMultiPct,
+    );
 
     rows.push({
       question: q,
@@ -303,21 +323,87 @@ export function computePrePostGain(
   };
 }
 
-export function computeAtRiskWatchlist(results: SavedScanResult[], thresholdPct = 75): AtRiskLearner[] {
+export function computeAtRiskWatchlist(
+  results: SavedScanResult[],
+  thresholdPct = 75,
+  distractorRows?: ItemDistractorRow[],
+): AtRiskLearner[] {
+  const distByQ = new Map<number, ItemDistractorRow>();
+  if (distractorRows) {
+    for (const d of distractorRows) distByQ.set(d.question, d);
+  }
+
   return results
     .filter((r) => r.percentage < thresholdPct)
-    .map((r) => ({
-      id: r.id,
-      scanmoId: r.scanmoId || '—',
-      fullName: r.fullName || 'Unnamed Student',
-      section: r.quizClass || r.section || '—',
-      score: r.score,
-      total: r.total,
-      percentage: r.percentage,
-      missedItems: (r.readouts ?? [])
+    .map((r) => {
+      const readouts = r.readouts ?? [];
+      const missedItems = readouts
         .filter((ro) => ro.status !== 'correct')
-        .map((ro) => ro.question),
-    }))
+        .map((ro) => ro.question);
+      const blankCount = readouts.filter((ro) => ro.status === 'blank').length;
+
+      const tier: RemediationTier =
+        r.percentage < 50
+          ? 'Tier 3: Intensive (<50%)'
+          : r.percentage < 65
+            ? 'Tier 2: Targeted (50–64%)'
+            : 'Tier 1: Near-Mastery (65–74%)';
+
+      // Detect dominant error pattern for this learner
+      let misconceptionHits = 0;
+      const focusComps = new Set<string>();
+      for (const ro of readouts) {
+        if (ro.status === 'correct') continue;
+        const dRow = distByQ.get(ro.question);
+        if (dRow) {
+          if (dRow.masteryPercent < 75) focusComps.add(dRow.competency);
+          if (ro.selected && dRow.topWrongOption === ro.selected && dRow.topWrongPercent >= 25) {
+            misconceptionHits += 1;
+          }
+        }
+      }
+
+      let errorPattern = 'Conceptual / Skill Gap';
+      if (blankCount >= Math.max(3, Math.ceil(r.total * 0.15))) {
+        errorPattern = `Pacing / Unanswered (${blankCount} blank)`;
+      } else if (misconceptionHits >= 2) {
+        errorPattern = `Distractor Misconception (${misconceptionHits} trap items)`;
+      } else if (r.percentage >= 65) {
+        errorPattern = 'Near-Mastery Slip';
+      }
+
+      const topFocus = Array.from(focusComps).slice(0, 2).join('; ');
+      const focusSlice = missedItems.slice(0, 5).map((n) => `Q${n}`).join(', ');
+      let suggestedPlan = '';
+      if (tier === 'Tier 3: Intensive (<50%)') {
+        suggestedPlan = `Intensive 1-on-1 / small-group re-teaching (I Do–We Do–You Do)${
+          topFocus ? ` on ${topFocus}` : ''
+        }; scaffolded worksheet on ${focusSlice || 'missed items'} + 5-item mastery re-test.`;
+      } else if (tier === 'Tier 2: Targeted (50–64%)') {
+        suggestedPlan = `Guided error-analysis drill & peer coaching${
+          topFocus ? ` (${topFocus})` : ''
+        }; review ${focusSlice || 'missed items'} and complete targeted practice.`;
+      } else {
+        suggestedPlan = `Quick 10-min misconception check on ${
+          focusSlice || 'missed items'
+        } + 5-item formative exit ticket to reach ≥75% mastery.`;
+      }
+
+      return {
+        id: r.id,
+        scanmoId: r.scanmoId || '—',
+        fullName: r.fullName || 'Unnamed Student',
+        section: r.quizClass || r.section || '—',
+        score: r.score,
+        total: r.total,
+        percentage: r.percentage,
+        missedItems,
+        blankCount,
+        tier,
+        errorPattern,
+        suggestedPlan,
+      };
+    })
     .sort((a, b) => a.percentage - b.percentage || a.fullName.localeCompare(b.fullName));
 }
 

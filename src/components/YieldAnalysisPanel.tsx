@@ -71,6 +71,7 @@ export function YieldAnalysisPanel({
   });
 
   const [showWatchlist, setShowWatchlist] = useState(true);
+  const [tierFilter, setTierFilter] = useState<'ALL' | 'Tier 3' | 'Tier 2' | 'Tier 1'>('ALL');
 
   const distractorRows = useMemo(
     () =>
@@ -90,8 +91,16 @@ export function YieldAnalysisPanel({
   );
 
   const atRiskLearners = useMemo(
-    () => computeAtRiskWatchlist(quizResults, 75),
-    [quizResults],
+    () => computeAtRiskWatchlist(quizResults, 75, distractorRows),
+    [quizResults, distractorRows],
+  );
+
+  const filteredAtRisk = useMemo(
+    () =>
+      tierFilter === 'ALL'
+        ? atRiskLearners
+        : atRiskLearners.filter((s) => s.tier.startsWith(tierFilter)),
+    [atRiskLearners, tierFilter],
   );
 
   const preQuiz = useMemo(
@@ -369,35 +378,89 @@ export function YieldAnalysisPanel({
                 All {quizResults.length} examinee(s) achieved 75% or higher mastery!
               </div>
             ) : (
-              <div className="table-wrap">
-                <table className="results-table">
-                  <thead>
-                    <tr>
-                      <th>Student</th>
-                      <th>Section</th>
-                      <th>Score</th>
-                      <th>%</th>
-                      <th>Items Missed</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {atRiskLearners.map((s) => (
-                      <tr key={s.id}>
-                        <td><strong>{s.fullName}</strong></td>
-                        <td>{s.section}</td>
-                        <td className="mono-num">{s.score}/{s.total}</td>
-                        <td className="mono-num" style={{ color: '#b91c1c', fontWeight: 700 }}>
-                          {s.percentage.toFixed(1)}%
-                        </td>
-                        <td style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                          {s.missedItems.slice(0, 8).map((n) => `Q${n}`).join(', ')}
-                          {s.missedItems.length > 8 ? ` (+${s.missedItems.length - 8})` : ''}
-                        </td>
+              <>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.75rem', alignItems: 'center' }}>
+                  {(
+                    [
+                      { key: 'ALL', label: `All Failing (${atRiskLearners.length})` },
+                      {
+                        key: 'Tier 3',
+                        label: `Tier 3 Intensive <50% (${atRiskLearners.filter((s) => s.tier.startsWith('Tier 3')).length})`,
+                      },
+                      {
+                        key: 'Tier 2',
+                        label: `Tier 2 Targeted 50–64% (${atRiskLearners.filter((s) => s.tier.startsWith('Tier 2')).length})`,
+                      },
+                      {
+                        key: 'Tier 1',
+                        label: `Tier 1 Near-Mastery 65–74% (${atRiskLearners.filter((s) => s.tier.startsWith('Tier 1')).length})`,
+                      },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      className={`btn btn-xs ${tierFilter === t.key ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => setTierFilter(t.key)}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="table-wrap">
+                  <table className="results-table">
+                    <thead>
+                      <tr>
+                        <th>Student</th>
+                        <th>Section</th>
+                        <th>Score</th>
+                        <th>Tier</th>
+                        <th>Error Pattern</th>
+                        <th>Items Missed</th>
+                        <th>Suggested Remediation Plan</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {filteredAtRisk.map((s) => (
+                        <tr key={s.id}>
+                          <td><strong>{s.fullName}</strong></td>
+                          <td>{s.section}</td>
+                          <td className="mono-num" style={{ color: '#b91c1c', fontWeight: 700 }}>
+                            {s.score}/{s.total} ({s.percentage.toFixed(1)}%)
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                s.tier.startsWith('Tier 3')
+                                  ? 'badge-amber'
+                                  : s.tier.startsWith('Tier 2')
+                                    ? 'badge-neutral'
+                                    : 'badge-blue'
+                              }`}
+                              style={
+                                s.tier.startsWith('Tier 3')
+                                  ? { background: '#fee2e2', color: '#991b1b', border: '1px solid #fca5a5' }
+                                  : undefined
+                              }
+                            >
+                              {s.tier}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: '0.82rem', fontWeight: 600 }}>{s.errorPattern}</td>
+                          <td style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                            {s.missedItems.slice(0, 8).map((n) => `Q${n}`).join(', ')}
+                            {s.missedItems.length > 8 ? ` (+${s.missedItems.length - 8})` : ''}
+                          </td>
+                          <td style={{ fontSize: '0.82rem', minWidth: 240, whiteSpace: 'normal', color: '#0f172a' }}>
+                            {s.suggestedPlan}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         )}
