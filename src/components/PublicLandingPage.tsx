@@ -91,8 +91,8 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
 
       {/* Main Content */}
       <main style={{ flex: 1 }}>
-        {/* 1. Editorial ZipGrade-Inspired Hero */}
-        <section style={{ maxWidth: 1040, margin: '0 auto', padding: '2.75rem 1.5rem 2.25rem', textAlign: 'center' }}>
+        {/* 1. Original Project KEYPOP Editorial Hero (Spacious ZipGrade-like Proportions) */}
+        <section style={{ maxWidth: 940, margin: '0 auto', padding: '2.5rem 1.5rem 2rem', textAlign: 'center' }}>
           <div
             style={{
               display: 'inline-flex',
@@ -102,28 +102,28 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
               color: '#15803d',
               border: '1px solid #bbf7d0',
               borderRadius: 999,
-              padding: '0.32rem 0.95rem',
-              fontSize: '0.88rem',
-              fontWeight: 800,
+              padding: '0.28rem 0.85rem',
+              fontSize: '0.82rem',
+              fontWeight: 700,
               marginBottom: '1rem',
             }}
           >
-            <ScanLine size={15} />
+            <ScanLine size={14} />
             <span>Project KEYPOP &mdash; Knowledge Evaluation and Yield Profiling for Optimized Pedagogy</span>
           </div>
 
           <h1
             style={{
-              margin: '0 auto 1.4rem',
-              fontSize: '2.45rem',
-              fontWeight: 900,
+              margin: '0 auto 1.35rem',
+              fontSize: '2rem',
+              fontWeight: 700,
               color: '#0f172a',
-              letterSpacing: '-0.03em',
-              lineHeight: 1.15,
-              maxWidth: 780,
+              letterSpacing: '-0.02em',
+              lineHeight: 1.2,
+              maxWidth: 740,
             }}
           >
-            Touchless grading when in class...
+            Instant paper checking in class...
           </h1>
 
           {/* Visual Split Showcase Card */}
@@ -131,10 +131,10 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
             style={{
               display: 'grid',
               gridTemplateColumns: '1fr 1fr',
-              borderRadius: 20,
+              borderRadius: 14,
               overflow: 'hidden',
               border: '1px solid #cbd5e1',
-              boxShadow: '0 18px 42px rgba(15, 23, 42, 0.1)',
+              boxShadow: '0 14px 34px rgba(15, 23, 42, 0.08)',
               textAlign: 'left',
               marginBottom: '1.35rem',
             }}
@@ -143,21 +143,21 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
               style={{
                 background: 'linear-gradient(135deg, #064e3b 0%, #15803d 100%)',
                 color: '#ffffff',
-                padding: '2rem 2.1rem',
+                padding: '1.85rem 2rem',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
-                gap: '0.65rem',
+                gap: '0.55rem',
               }}
             >
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.92rem', fontWeight: 800, color: '#bbf7d0' }}>
-                <Smartphone size={20} />
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.86rem', fontWeight: 700, color: '#bbf7d0' }}>
+                <Smartphone size={18} />
                 <span>In-Person OMR Camera Scanner</span>
               </div>
-              <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 900, lineHeight: 1.25 }}>
-                Scan papers in seconds using your phone
+              <h2 style={{ margin: 0, fontSize: '1.32rem', fontWeight: 700, lineHeight: 1.3 }}>
+                Scan answer sheets in seconds
               </h2>
-              <p style={{ margin: 0, fontSize: '1rem', color: 'rgba(236, 253, 245, 0.9)', lineHeight: 1.55 }}>
+              <p style={{ margin: 0, fontSize: '0.92rem', color: 'rgba(236, 253, 245, 0.9)', lineHeight: 1.55 }}>
                 Grade 20-, 25-, 50-, or 60-item sheets instantly on Android or iPhone — even without internet.
               </p>
             </div>
@@ -166,21 +166,21 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
               style={{
                 background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
                 color: '#ffffff',
-                padding: '2rem 2.1rem',
+                padding: '1.85rem 2rem',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
-                gap: '0.65rem',
+                gap: '0.55rem',
               }}
             >
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.92rem', fontWeight: 800, color: '#93c5fd' }}>
-                <MonitorSmartphone size={20} />
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.86rem', fontWeight: 700, color: '#93c5fd' }}>
+                <MonitorSmartphone size={18} />
                 <span>Companion Web Portal &amp; Remote Quiz</span>
               </div>
-              <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 900, lineHeight: 1.25 }}>
+              <h2 style={{ margin: 0, fontSize: '1.32rem', fontWeight: 700, lineHeight: 1.3 }}>
                 Analyze MPS, LMS &amp; Remediation Plans
               </h2>
-              <p style={{ margin: 0, fontSize: '1rem', color: 'rgba(226, 232, 240, 0.9)', lineHeight: 1.55 }}>
+              <p style={{ margin: 0, fontSize: '0.92rem', color: 'rgba(226, 232, 240, 0.9)', lineHeight: 1.55 }}>
                 Share 1-submit Online Quizzes, inspect Distractor Patterns, view Grade 7–10 Bar Graphs, and export DepEd A4 DOCX reports.
               </p>
             </div>
@@ -188,30 +188,30 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
 
           <h2
             style={{
-              margin: '0 auto 1.25rem',
-              fontSize: '1.85rem',
-              fontWeight: 800,
+              margin: '0 auto 1.2rem',
+              fontSize: '1.65rem',
+              fontWeight: 600,
               color: '#1e293b',
-              letterSpacing: '-0.02em',
+              letterSpacing: '-0.015em',
             }}
           >
-            ...online &amp; remote for students that are not.
+            ...actionable yield insights for every learner.
           </h2>
 
           <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
             <button
               type="button"
               className="btn btn-primary"
-              style={{ fontSize: '1.05rem', padding: '0.78rem 1.65rem' }}
+              style={{ fontSize: '0.94rem', padding: '0.68rem 1.45rem' }}
               onClick={onOpenSignup}
             >
               <span>Create Free Teacher Account</span>
-              <ArrowRight size={18} />
+              <ArrowRight size={16} />
             </button>
             <button
               type="button"
               className="btn btn-secondary"
-              style={{ fontSize: '1.05rem', padding: '0.78rem 1.5rem' }}
+              style={{ fontSize: '0.94rem', padding: '0.68rem 1.35rem' }}
               onClick={onOpenLogin}
             >
               <span>Teacher Login</span>
@@ -268,9 +268,9 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
           </div>
         </section>
 
-        {/* 3. ZipGrade-Style 2-Column 8-Feature Grid */}
-        <section style={{ maxWidth: 980, margin: '0 auto', padding: '3rem 1.5rem 2.25rem' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(280px, 1fr))', gap: '2.25rem 3rem' }}>
+        {/* 3. Spacious 2-Column 8-Feature Grid */}
+        <section style={{ maxWidth: 900, margin: '0 auto', padding: '2.75rem 1.5rem 2rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(260px, 1fr))', gap: '2.25rem 3.5rem' }}>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                 <Smartphone size={28} style={{ color: '#15803d' }} />
