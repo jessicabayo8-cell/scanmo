@@ -21,6 +21,7 @@ import {
   TeacherAccount,
 } from '../config/accounts';
 import { KeyPopLogo } from './KeyPopLogo';
+import { PublicLandingPage } from './PublicLandingPage';
 import { getBackgroundTurnstileToken, initBackgroundTurnstile } from '../utils/turnstile';
 
 export type PublicUser = Omit<TeacherAccount, 'password'>;
@@ -76,6 +77,14 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showLanding, setShowLanding] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    if (document.documentElement.classList.contains('kp-mobile-device')) return false;
+    if (window.matchMedia?.('(max-width: 768px)').matches) return false;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('ref')) return false;
+    return true;
+  });
 
   useEffect(() => {
     initBackgroundTurnstile();
@@ -270,6 +279,24 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     }
   };
 
+  if (showLanding) {
+    return (
+      <PublicLandingPage
+        onOpenLogin={() => {
+          setMode('login');
+          setError(null);
+          setShowLanding(false);
+        }}
+        onOpenSignup={() => {
+          setMode('signup');
+          setError(null);
+          setNotice(null);
+          setShowLanding(false);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="login-page-shell">
       <header className="login-topbar">
@@ -285,6 +312,13 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           </div>
 
           <div className="login-topbar-actions">
+            <button
+              type="button"
+              className="login-mode-pill web-only-section"
+              onClick={() => setShowLanding(true)}
+            >
+              Home
+            </button>
             <button
               type="button"
               className={`login-mode-pill ${mode === 'login' ? 'active' : ''}`}
