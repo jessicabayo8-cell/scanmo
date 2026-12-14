@@ -2,12 +2,10 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardList,
-  Download,
   FileSpreadsheet,
   FileText,
   LayoutGrid,
   Link2,
-  MonitorSmartphone,
   Pencil,
   Plus,
   Printer,
@@ -74,348 +72,342 @@ export function HomeDashboard({
   return (
     <>
       {/* ══════════════════════════════════════════════════════════════════
-          DESKTOP / LAPTOP: ZIPGRADE-STYLE COMPANION WEBSITE (>= 769px)
+          DESKTOP / LAPTOP: MODERN PROJECT KEYPOP DASHBOARD (>= 769px)
       ══════════════════════════════════════════════════════════════════ */}
-      <div className="web-home-portal">
-        {/* Editorial Hero Section */}
-        <section className="web-hero-section">
-          <div className="web-hero-eyebrow">
-            Welcome, {currentUserName} ({currentUserEmail})
-          </div>
-          <h1 className="web-hero-lead">
-            Touchless grading on your phone...
-          </h1>
-
-          {/* Visual Split Showcase */}
-          <div className="web-hero-showcase">
-            <div className="web-showcase-pane web-showcase-left">
-              <div className="web-showcase-icon-row">
-                <Smartphone size={26} />
-                <span>Mobile Phone Scanner</span>
-              </div>
-              <h3>Scan papers in seconds</h3>
-              <p>
-                Point your phone camera at any 20-, 25-, 50-, or 60-item KeyPop sheet using the
-                KeyPop Mobile App. Scores and Student IDs are detected automatically.
-              </p>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  padding: '0.45rem 0.85rem',
-                  borderRadius: 10,
-                  background: 'rgba(255, 255, 255, 0.14)',
-                  border: '1px solid rgba(255, 255, 255, 0.25)',
-                  color: '#dcfce7',
-                  fontSize: '0.84rem',
-                  fontWeight: 700,
-                }}
+      <div className="web-home-portal" style={{ maxWidth: 1200, margin: '0 auto', padding: '1.25rem 1.5rem 2.5rem', display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
+        {/* 1. Modern Top Command Hero + Live KPI Bento */}
+        <section
+          style={{
+            background: 'linear-gradient(135deg, #064e3b 0%, #15803d 55%, #0f766e 100%)',
+            borderRadius: 22,
+            padding: '1.65rem 1.85rem',
+            color: '#ffffff',
+            boxShadow: '0 14px 36px rgba(6, 78, 59, 0.18)',
+            display: 'grid',
+            gridTemplateColumns: 'minmax(280px, 1.35fr) minmax(280px, 1fr)',
+            gap: '1.5rem',
+            alignItems: 'center',
+          }}
+        >
+          <div>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                background: 'rgba(255, 255, 255, 0.14)',
+                border: '1px solid rgba(255, 255, 255, 0.22)',
+                borderRadius: 999,
+                padding: '0.25rem 0.75rem',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                letterSpacing: '0.02em',
+                marginBottom: '0.75rem',
+              }}
+            >
+              <ScanLine size={13} />
+              <span>Project KEYPOP &bull; {getGreeting()}, {currentUserName}</span>
+            </div>
+            <h1 style={{ margin: '0 0 0.5rem', fontSize: '1.75rem', fontWeight: 900, lineHeight: 1.2, letterSpacing: '-0.02em' }}>
+              Knowledge Evaluation &amp; Yield Profiling for Optimized Pedagogy
+            </h1>
+            <p style={{ margin: '0 0 1.15rem', fontSize: '0.92rem', color: 'rgba(236, 253, 245, 0.88)', lineHeight: 1.55, maxWidth: 560 }}>
+              Prepare answer keys, print sheets, and analyze MPS, Item Analysis, Distractor Patterns, and Remediation Plans from your laptop — synced with your mobile scanner.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
+              <button
+                type="button"
+                className="btn"
+                style={{ background: '#ffffff', color: '#064e3b', fontWeight: 800 }}
+                onClick={onCreateQuiz}
               >
-                <Smartphone size={15} />
-                <span>Scan Papers via KeyPop Mobile App</span>
-              </span>
+                <Plus size={16} />
+                <span>New Quiz</span>
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{ background: 'rgba(255,255,255,0.16)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.28)' }}
+                onClick={() => onSelectTab('sheets')}
+              >
+                <Printer size={16} />
+                <span>Answer Sheets</span>
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{ background: 'rgba(255,255,255,0.16)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.28)' }}
+                onClick={() => onSelectTab('students')}
+              >
+                <Upload size={16} />
+                <span>Import Students</span>
+              </button>
+              <button
+                type="button"
+                className="btn"
+                style={{ background: 'rgba(255,255,255,0.16)', color: '#ffffff', border: '1px solid rgba(255,255,255,0.28)' }}
+                onClick={() => onSelectTab('classes')}
+              >
+                <FileSpreadsheet size={16} />
+                <span>Class Reports</span>
+              </button>
             </div>
+          </div>
 
-            <div className="web-showcase-divider" aria-hidden="true" />
+          {/* 2x2 Live KPI Bento Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.75rem' }}>
+            <div style={{ background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '0.95rem 1.05rem' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#bbf7d0', textTransform: 'uppercase' }}>Papers Checked</div>
+              <div style={{ fontSize: '1.75rem', fontWeight: 900, lineHeight: 1.15, marginTop: 4 }}>{papersChecked}</div>
+              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>Across {classesCount} section{classesCount === 1 ? '' : 's'}</div>
+            </div>
+            <div style={{ background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '0.95rem 1.05rem' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#bbf7d0', textTransform: 'uppercase' }}>Active Quizzes</div>
+              <div style={{ fontSize: '1.75rem', fontWeight: 900, lineHeight: 1.15, marginTop: 4 }}>{quizzesCount}</div>
+              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>Pre/Post, Long &amp; Term</div>
+            </div>
+            <div style={{ background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 14, padding: '0.95rem 1.05rem' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#bbf7d0', textTransform: 'uppercase' }}>Students</div>
+              <div style={{ fontSize: '1.75rem', fontWeight: 900, lineHeight: 1.15, marginTop: 4 }}>{studentsCount}</div>
+              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>Centralized school roster</div>
+            </div>
+            <div style={{ background: needsReviewCount > 0 ? 'rgba(251, 191, 36, 0.22)' : 'rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)', border: `1px solid ${needsReviewCount > 0 ? 'rgba(253, 224, 71, 0.45)' : 'rgba(255,255,255,0.2)'}`, borderRadius: 14, padding: '0.95rem 1.05rem' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#fef08a', textTransform: 'uppercase' }}>Need Review</div>
+              <div style={{ fontSize: '1.75rem', fontWeight: 900, lineHeight: 1.15, marginTop: 4 }}>{needsReviewCount}</div>
+              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>{currentUserEmail}</div>
+            </div>
+          </div>
+        </section>
 
-            <div className="web-showcase-pane web-showcase-right">
-              <div className="web-showcase-icon-row">
-                <MonitorSmartphone size={26} />
-                <span>Desktop Web Portal</span>
-              </div>
-              <h3>Import, export &amp; manage everything</h3>
-              <p>
-                Prepare answer keys, bulk-import student rosters, download printable
-                answer sheets, and export class reports right from your laptop.
+        {/* 2. Recent Quizzes Quick-Access Grid */}
+        <section className="card" style={{ padding: '1.2rem 1.35rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem', gap: '0.75rem' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: '#0f172a' }}>
+                Recent Assessments &amp; Quick Actions
+              </h2>
+              <p style={{ margin: '0.15rem 0 0', fontSize: '0.82rem', color: '#64748b' }}>
+                Jump straight into Item Analysis, Answer Key editing, or Answer Sheet printing.
               </p>
-              <div className="web-showcase-actions">
-                <button
-                  type="button"
-                  className="web-showcase-btn-primary"
-                  onClick={() => onSelectTab('sheets')}
+            </div>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => onSelectTab('quizzes')}>
+              <span>View All ({quizzesCount})</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+
+          {quizzes.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '1.5rem 1rem', background: '#f8fafc', borderRadius: 12, border: '1px dashed #cbd5e1' }}>
+              <p style={{ margin: '0 0 0.75rem', fontSize: '0.9rem', color: '#475569' }}>
+                No assessments created yet. Create your first Pre-Test, Quiz, Summative Test, or Term Exam.
+              </p>
+              <button type="button" className="btn btn-primary btn-sm" onClick={onCreateQuiz}>
+                <Plus size={15} />
+                <span>Create First Assessment</span>
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.8rem' }}>
+              {quizzes.slice(0, 6).map((q) => (
+                <div
+                  key={q.id}
+                  style={{
+                    border: '1px solid #e2e8f0',
+                    borderRadius: 14,
+                    padding: '0.9rem 1rem',
+                    background: '#ffffff',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: '0.65rem',
+                  }}
                 >
-                  <Download size={16} />
-                  <span>Download Sheets</span>
-                </button>
-                <button
-                  type="button"
-                  className="web-showcase-btn-ghost"
-                  onClick={() => onSelectTab('students')}
-                >
-                  <Upload size={16} />
-                  <span>Import Students</span>
-                </button>
-              </div>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 6 }}>
+                      <strong style={{ fontSize: '0.95rem', color: '#0f172a', wordBreak: 'break-word' }}>{q.name}</strong>
+                      <span className="badge badge-blue" style={{ flexShrink: 0 }}>{q.questionCount}Q</span>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 4 }}>
+                      {[q.department, q.gradeLevel].filter(Boolean).join(' • ') || 'General'}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                    <button type="button" className="btn btn-primary btn-xs" onClick={() => onEditQuizKey(q.id)}>
+                      <ClipboardList size={12} />
+                      <span>Open</span>
+                    </button>
+                    <button type="button" className="btn btn-secondary btn-xs" onClick={() => onDownloadQuizSheet(q.id)}>
+                      <Printer size={12} />
+                      <span>Sheets</span>
+                    </button>
+                    {onCopyStudentLink && (
+                      <button type="button" className="btn btn-outline btn-xs" onClick={() => onCopyStudentLink(q.id)}>
+                        <Link2 size={12} />
+                        <span>Quiz Link</span>
+                      </button>
+                    )}
+                    {onOpenQuizDocx && (
+                      <button type="button" className="btn btn-outline btn-xs" onClick={() => onOpenQuizDocx(q.id)}>
+                        <FileText size={12} />
+                        <span>DOCX</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 3. Two-Column Row: 3-Step Workflow + Android HD QR / iOS Safari Card */}
+        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1.15rem' }}>
+          {/* Left: Clean 3-Step Workflow */}
+          <div className="card" style={{ padding: '1.25rem 1.35rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '0.85rem' }}>
+            <div>
+              <h2 style={{ margin: '0 0 0.25rem', fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+                3-Step Classroom Workflow
+              </h2>
+              <p style={{ margin: 0, fontSize: '0.82rem', color: '#64748b' }}>
+                Simple daily flow from test prep to DepEd reporting.
+              </p>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              <button
+                type="button"
+                onClick={() => onSelectTab('sheets')}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', padding: '0.75rem 0.9rem', borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', textAlign: 'left' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                  <span style={{ width: 28, height: 28, borderRadius: 8, background: '#15803d', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.82rem', flexShrink: 0 }}>1</span>
+                  <div>
+                    <strong style={{ display: 'block', fontSize: '0.88rem', color: '#0f172a' }}>Print 20–60 Item Answer Sheets</strong>
+                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>4-up A4 DOCX, PDF, or HD PNG with student names &amp; IDs</span>
+                  </div>
+                </div>
+                <ArrowRight size={15} style={{ color: '#64748b', flexShrink: 0 }} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectTab('quizzes')}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', padding: '0.75rem 0.9rem', borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', textAlign: 'left' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                  <span style={{ width: 28, height: 28, borderRadius: 8, background: '#15803d', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.82rem', flexShrink: 0 }}>2</span>
+                  <div>
+                    <strong style={{ display: 'block', fontSize: '0.88rem', color: '#0f172a' }}>Set Answer Key &amp; Scan on Mobile</strong>
+                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Offline-ready camera OMR or 1-submit Online Quiz link</span>
+                  </div>
+                </div>
+                <ArrowRight size={15} style={{ color: '#64748b', flexShrink: 0 }} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectTab('classes')}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', padding: '0.75rem 0.9rem', borderRadius: 12, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', textAlign: 'left' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                  <span style={{ width: 28, height: 28, borderRadius: 8, background: '#15803d', color: '#fff', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.82rem', flexShrink: 0 }}>3</span>
+                  <div>
+                    <strong style={{ display: 'block', fontSize: '0.88rem', color: '#0f172a' }}>Export MPS, Research Stats &amp; eCR</strong>
+                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Download A4 DOCX reports, CSVs, and push to Google Sheets</span>
+                  </div>
+                </div>
+                <ArrowRight size={15} style={{ color: '#64748b', flexShrink: 0 }} />
+              </button>
             </div>
           </div>
 
-          <h2 className="web-hero-trail">
-            ...synced seamlessly to your KeyPop Web Portal.
-          </h2>
-
-          <div className="web-hero-cta-row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => onSelectTab('quizzes')}
-            >
-              <ClipboardList size={17} />
-              <span>Manage Quizzes &amp; Keys</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => onSelectTab('classes')}
-            >
-              <FileSpreadsheet size={17} />
-              <span>View Class Reports &amp; Export</span>
-            </button>
-          </div>
-
-          {/* ── Android App HD QR Download Banner ── */}
+          {/* Right: Android HD QR Download + iOS Safari Notice */}
           <div
+            className="card"
             style={{
-              marginTop: '1.35rem',
               background: 'linear-gradient(135deg, #f0fdf4 0%, #ffffff 60%, #eff6ff 100%)',
-              border: '1.5px solid #bbf7d0',
-              borderRadius: 18,
-              padding: '1.15rem 1.35rem',
+              borderColor: '#bbf7d0',
+              padding: '1.25rem 1.35rem',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: '1.25rem',
+              gap: '1.1rem',
               flexWrap: 'wrap',
-              textAlign: 'left',
-              boxShadow: '0 8px 26px rgba(21, 128, 61, 0.08)',
             }}
           >
-            <div style={{ flex: '1 1 280px', minWidth: 0 }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', background: '#15803d', color: '#ffffff', fontSize: '0.72rem', fontWeight: 800, padding: '0.22rem 0.65rem', borderRadius: 999, marginBottom: '0.5rem', letterSpacing: '0.02em', textTransform: 'uppercase' }}>
-                <Smartphone size={13} />
+            <div style={{ flex: '1 1 210px', minWidth: 0 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: '#15803d', color: '#ffffff', fontSize: '0.7rem', fontWeight: 800, padding: '0.2rem 0.6rem', borderRadius: 999, marginBottom: '0.45rem', textTransform: 'uppercase' }}>
+                <Smartphone size={12} />
                 <span>Android Devices Only</span>
               </div>
-              <h3 style={{ margin: '0 0 0.35rem', fontSize: '1.08rem', fontWeight: 800, color: '#0f172a' }}>
-                Download KeyPop Android App
+              <h3 style={{ margin: '0 0 0.3rem', fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+                Get KeyPop Mobile App
               </h3>
-              <p style={{ margin: '0 0 0.55rem', fontSize: '0.86rem', color: '#334155', lineHeight: 1.5 }}>
-                Point your <strong>Android phone camera</strong> at the HD QR code to download and install the KeyPop mobile app right away.
+              <p style={{ margin: '0 0 0.55rem', fontSize: '0.83rem', color: '#334155', lineHeight: 1.45 }}>
+                Scan this HD QR code with your <strong>Android phone camera</strong> to download the KeyPop Android APK.
               </p>
-              <div
-                style={{
-                  background: '#eff6ff',
-                  border: '1px solid #bfdbfe',
-                  borderRadius: 10,
-                  padding: '0.55rem 0.75rem',
-                  fontSize: '0.8rem',
-                  color: '#1e3a8a',
-                  lineHeight: 1.45,
-                }}
-              >
-                <strong>Using iPhone / iOS?</strong> The QR download is for <strong>Android devices only</strong>. On iOS, simply open this website link directly in <strong>Safari</strong> on your iPhone!
+              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 10, padding: '0.5rem 0.7rem', fontSize: '0.78rem', color: '#1e3a8a', lineHeight: 1.45 }}>
+                <strong>Using iPhone / iOS?</strong> The QR download is for <strong>Android only</strong>. On iOS, just open this link directly in <strong>Safari</strong>!
               </div>
             </div>
 
-            <div
-              style={{
-                background: '#ffffff',
-                border: '2px solid #16a34a',
-                borderRadius: 16,
-                padding: '0.65rem',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '0.35rem',
-                boxShadow: '0 10px 24px rgba(15, 23, 42, 0.1)',
-                flexShrink: 0,
-              }}
-            >
+            <div style={{ background: '#ffffff', border: '2px solid #16a34a', borderRadius: 14, padding: '0.55rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.3rem', boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)', flexShrink: 0 }}>
               <img
                 src="/keypop-android-qr.png"
                 alt="Scan QR Code to Download KeyPop Android App"
-                style={{
-                  width: 164,
-                  height: 164,
-                  display: 'block',
-                  imageRendering: 'crisp-edges',
-                  borderRadius: 8,
-                }}
+                style={{ width: 148, height: 148, display: 'block', imageRendering: 'crisp-edges', borderRadius: 8 }}
               />
-              <span style={{ fontSize: '0.73rem', fontWeight: 800, color: '#15803d' }}>
+              <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#15803d' }}>
                 Scan with Android Camera
               </span>
             </div>
           </div>
         </section>
 
-        {/* Full-Width Navy Sync & Stats Banner */}
-        <section className="web-banner-strip" aria-label="Workspace Summary">
-          <div className="web-banner-strip-inner">
-            <div className="web-banner-copy">
-              <strong>Your Classroom Data, Synced Across Devices</strong>
-              <span>
-                Scan papers using your mobile phone in class, then review results,
-                import rosters, and export reports on your laptop.
-              </span>
+        {/* 4. Project KEYPOP 3-Pillar Strip */}
+        <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.9rem' }}>
+          <div className="card" style={{ padding: '1rem 1.1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, color: '#15803d', fontWeight: 800, fontSize: '0.92rem' }}>
+              <ScanLine size={17} />
+              <span>Knowledge Evaluation</span>
             </div>
-            <div className="web-banner-stats">
-              <div className="web-banner-stat">
-                <strong>{papersChecked}</strong>
-                <span>Papers Checked</span>
-              </div>
-              <div className="web-banner-stat">
-                <strong>{quizzesCount}</strong>
-                <span>Quizzes</span>
-              </div>
-              <div className="web-banner-stat">
-                <strong>{studentsCount}</strong>
-                <span>Students</span>
-              </div>
-              <div className="web-banner-stat">
-                <strong>{needsReviewCount}</strong>
-                <span>Need Review</span>
-              </div>
+            <p style={{ margin: 0, fontSize: '0.82rem', color: '#475569', lineHeight: 1.5 }}>
+              Fast OMR answer sheet scanning, online quizzing, and automated checking with 4-corner accuracy.
+            </p>
+          </div>
+          <div className="card" style={{ padding: '1rem 1.1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, color: '#1d4ed8', fontWeight: 800, fontSize: '0.92rem' }}>
+              <FileSpreadsheet size={17} />
+              <span>Yield Profiling</span>
             </div>
+            <p style={{ margin: 0, fontSize: '0.82rem', color: '#475569', lineHeight: 1.5 }}>
+              Instant MPS, DepEd Item Analysis, KR-20 reliability, Pre/Post gain, and item-level distractor patterns.
+            </p>
+          </div>
+          <div className="card" style={{ padding: '1rem 1.1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, color: '#7e22ce', fontWeight: 800, fontSize: '0.92rem' }}>
+              <ShieldCheck size={17} />
+              <span>Optimized Pedagogy</span>
+            </div>
+            <p style={{ margin: 0, fontSize: '0.82rem', color: '#475569', lineHeight: 1.5 }}>
+              Root-cause error diagnosis paired with actionable remediation plans and targeted learner watchlists.
+            </p>
           </div>
         </section>
 
-        {/* 6-Feature Companion Website Grid (ZipGrade-style) */}
-        <section className="web-features-section" aria-label="Platform Capabilities">
-          <div className="web-features-grid">
-            <article className="web-feature-block">
-              <div className="web-feature-icon-box">
-                <Smartphone size={28} />
-              </div>
-              <h3>Scan on Mobile Phone</h3>
-              <ul>
-                <li>Use your iPhone or Android browser camera to grade papers</li>
-                <li>Automatic 4-corner fiducial alignment &amp; Student ID detection</li>
-                <li>Results sync immediately to your KeyPop web account</li>
-              </ul>
-            </article>
-
-            <article className="web-feature-block">
-              <div className="web-feature-icon-box">
-                <MonitorSmartphone size={28} />
-              </div>
-              <h3>Companion Web Portal</h3>
-              <ul>
-                <li>Full-screen desktop workspace for quizzes, keys, and item analysis</li>
-                <li>Review flagged sheets and override answers when needed</li>
-                <li>View class-wide scores and performance summaries</li>
-              </ul>
-            </article>
-
-            <article className="web-feature-block">
-              <div className="web-feature-icon-box">
-                <FileSpreadsheet size={28} />
-              </div>
-              <h3>Import &amp; Export CSV</h3>
-              <ul>
-                <li>Import student rosters and KeyPop IDs in seconds</li>
-                <li>Export graded quiz results to CSV for your class record</li>
-                <li>Organize learners by section and grade level</li>
-              </ul>
-            </article>
-
-            <article className="web-feature-block">
-              <div className="web-feature-icon-box">
-                <Printer size={28} />
-              </div>
-              <h3>Flexible Answer Sheets</h3>
-              <ul>
-                <li>Standard 20-, 25-, 50-, and 60-item KeyPop answer sheets</li>
-                <li>Supports Multiple Choice, True/False, and Matching Type sections</li>
-                <li>Download high-resolution PNG sheets or print directly</li>
-              </ul>
-            </article>
-
-            <article className="web-feature-block">
-              <div className="web-feature-icon-box">
-                <ShieldCheck size={28} />
-              </div>
-              <h3>One Account Everywhere</h3>
-              <ul>
-                <li>Create a teacher account on your phone or use an assigned account</li>
-                <li>Log in with the exact same credentials on this desktop website</li>
-                <li>All quizzes, keys, rosters, and scanned results stay in sync</li>
-              </ul>
-            </article>
-
-            <article className="web-feature-block">
-              <div className="web-feature-icon-box">
-                <CheckCircle2 size={28} />
-              </div>
-              <h3>Save Time &amp; Paper</h3>
-              <ul>
-                <li>Print crisp answer sheets on ordinary bond paper</li>
-                <li>No expensive proprietary OMR machines or special ink required</li>
-                <li>Built for teachers—para sa bata at para sa paaralan</li>
-              </ul>
-            </article>
-          </div>
-        </section>
-
-        {/* 3-Step Workflow Strip */}
-        <section className="web-workflow-section">
-          <h2 className="web-workflow-heading">Getting Started Workflow</h2>
-          <div className="web-workflow-steps">
-            <button
-              type="button"
-              className="web-step-card"
-              onClick={() => onSelectTab('sheets')}
-            >
-              <span className="web-step-num">1</span>
-              <h4>Download &amp; Print Sheets</h4>
-              <p>Choose 20, 25, 50, or 60 items and customize sections for your test.</p>
-              <span className="web-step-link">
-                Go to Answer Sheets <ArrowRight size={14} />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className="web-step-card"
-              onClick={() => onSelectTab('quizzes')}
-            >
-              <span className="web-step-num">2</span>
-              <h4>Set Answer Key &amp; Scan on Phone</h4>
-              <p>Create your quiz key here, then scan student papers with your phone.</p>
-              <span className="web-step-link">
-                Go to Quizzes <ArrowRight size={14} />
-              </span>
-            </button>
-
-            <button
-              type="button"
-              className="web-step-card"
-              onClick={() => onSelectTab('classes')}
-            >
-              <span className="web-step-num">3</span>
-              <h4>Review &amp; Export Reports</h4>
-              <p>Inspect item analysis, class averages, and export CSV scores.</p>
-              <span className="web-step-link">
-                Go to Classes <ArrowRight size={14} />
-              </span>
-            </button>
-          </div>
-        </section>
-
-        {/* ZipGrade-style Deep Navy Footer */}
-        <footer className="web-footer">
+        {/* 5. Clean Minimal Footer */}
+        <footer className="web-footer" style={{ borderRadius: 18 }}>
           <div className="web-footer-inner">
             <div className="web-footer-col">
               <div className="web-footer-brand">
                 <ScanLine size={20} />
-                <span>KEYPOP</span>
+                <span>PROJECT KEYPOP</span>
               </div>
               <p className="web-footer-desc">
-                Classroom OMR answer sheet generator, mobile scanner, and web grading portal.
+                Knowledge Evaluation and Yield Profiling for Optimized Pedagogy.
               </p>
             </div>
 
             <div className="web-footer-col">
-              <h5>PRODUCT</h5>
+              <h5>PORTAL</h5>
               <button type="button" onClick={() => onSelectTab('quizzes')}>Quizzes</button>
               <button type="button" onClick={() => onSelectTab('classes')}>Classes &amp; Reports</button>
               <button type="button" onClick={() => onSelectTab('students')}>Students &amp; Import</button>
@@ -425,12 +417,12 @@ export function HomeDashboard({
             <div className="web-footer-col">
               <h5>ACCOUNT &amp; INFO</h5>
               <button type="button" onClick={() => onSelectTab('account')}>My Account</button>
-              <button type="button" onClick={() => onSelectTab('about')}>About KeyPop</button>
+              <button type="button" onClick={() => onSelectTab('about')}>About Project KEYPOP</button>
               <span className="web-footer-credit">Developer: Randy A. de Guzman, Teacher II</span>
             </div>
           </div>
           <div className="web-footer-bottom">
-            <span>&copy; 2026 KeyPop. Para sa Bata, Para sa Paaralan.</span>
+            <span>&copy; 2026 Project KEYPOP. Para sa Bata, Para sa Paaralan.</span>
           </div>
         </footer>
       </div>

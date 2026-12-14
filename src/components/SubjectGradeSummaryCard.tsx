@@ -721,7 +721,7 @@ export function SubjectGradeSummaryCard({
           </button>
           <button
             type="button"
-            className="btn btn-soft btn-sm"
+            className="btn btn-soft btn-sm web-only-section"
             style={{ height: 36 }}
             disabled={overall.examinees === 0}
             onClick={handleExportDocx}
@@ -731,7 +731,7 @@ export function SubjectGradeSummaryCard({
           </button>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-primary btn-sm web-only-section"
             style={{ height: 36 }}
             disabled={overall.examinees === 0}
             onClick={handleExportCsv}

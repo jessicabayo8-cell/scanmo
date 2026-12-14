@@ -399,7 +399,7 @@ export function QuizMenu({
           </h1>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-primary btn-sm web-only-section"
             disabled={filteredResults.length === 0}
             onClick={() => setDocxModalOpen(true)}
           >
@@ -1095,17 +1095,6 @@ export function QuizMenu({
             <span>ONLINE LINKS</span>
           </button>
         )}
-
-        <button
-          type="button"
-          className="quiz-action-btn"
-          onClick={() =>
-            onOpenDownloadsHub ? onOpenDownloadsHub(sectionFilter) : handleDownloadScoresDocx()
-          }
-        >
-          <div className="quiz-action-icon"><Download size={22} /></div>
-          <span>DOWNLOADS</span>
-        </button>
 
         <button
           type="button"

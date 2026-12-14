@@ -581,7 +581,7 @@ export function HeaderNav({
                   </button>
                 </div>
 
-                <div className="kp-quick-grid-4" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+                <div className="kp-quick-grid-4" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
                   <button
                     type="button"
                     className="kp-quick-btn"
@@ -592,17 +592,6 @@ export function HeaderNav({
                   >
                     <HelpCircle size={18} />
                     <span>Help</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="kp-quick-btn"
-                    onClick={() => {
-                      setSettingsOpen(false);
-                      onOpenDownloadsHub();
-                    }}
-                  >
-                    <Download size={18} />
-                    <span>Downloads</span>
                   </button>
                   <button
                     type="button"
