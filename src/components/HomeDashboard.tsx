@@ -89,7 +89,7 @@ export function HomeDashboard({
   department,
   gradeLevel,
   currentUserName = 'Teacher',
-  currentUserEmail = '',
+  currentUserEmail: _currentUserEmail = '',
   onSelectTab,
   onOpenCameraScan: _onOpenCameraScan,
   onScanQuiz,
@@ -463,26 +463,22 @@ export function HomeDashboard({
               </div>
             </div>
 
-            <div style={{ flex: '1 1 380px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.9rem' }}>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: '1.05rem 1.2rem' }}>
-                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#64748b' }}>Papers Checked</div>
-                <div style={{ fontSize: '2.15rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.15, marginTop: 4 }}>{papersChecked}</div>
-                <div style={{ fontSize: '0.84rem', color: '#64748b', marginTop: 2 }}>{classesCount} section{classesCount === 1 ? '' : 's'}</div>
+            <div style={{ flex: '1 1 380px', display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 16, padding: '1.15rem 1.35rem' }}>
+                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>
+                  Our Vision
+                </div>
+                <p style={{ margin: 0, fontSize: '0.98rem', color: '#14532d', lineHeight: 1.55 }}>
+                  Every Filipino classroom empowered by instant, data-driven assessment insights so no learner is left behind.
+                </p>
               </div>
-              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 14, padding: '1.05rem 1.2rem' }}>
-                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#15803d' }}>Assessments</div>
-                <div style={{ fontSize: '2.15rem', fontWeight: 900, color: '#14532d', lineHeight: 1.15, marginTop: 4 }}>{quizzesCount}</div>
-                <div style={{ fontSize: '0.84rem', color: '#166534', marginTop: 2 }}>Pre/Post, Long &amp; Term</div>
-              </div>
-              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 14, padding: '1.05rem 1.2rem' }}>
-                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#1d4ed8' }}>Students</div>
-                <div style={{ fontSize: '2.15rem', fontWeight: 900, color: '#1e3a8a', lineHeight: 1.15, marginTop: 4 }}>{studentsCount}</div>
-                <div style={{ fontSize: '0.84rem', color: '#1e40af', marginTop: 2 }}>School master roster</div>
-              </div>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: '1.05rem 1.2rem' }}>
-                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#64748b' }}>Classes / Sections</div>
-                <div style={{ fontSize: '2.15rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.15, marginTop: 4 }}>{classesCount}</div>
-                <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>{currentUserEmail}</div>
+              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 16, padding: '1.15rem 1.35rem' }}>
+                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>
+                  Our Mission
+                </div>
+                <p style={{ margin: 0, fontSize: '0.98rem', color: '#1e3a8a', lineHeight: 1.55 }}>
+                  To automate paper checking, uncover Least Mastered Skills and distractor misconceptions, and equip teachers with actionable remediation strategies.
+                </p>
               </div>
             </div>
           </div>

@@ -215,6 +215,7 @@ export function SubjectGradeSummaryCard({
   const [remoteData, setRemoteData] = useState<SubjectAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [graphGradeFilter, setGraphGradeFilter] = useState<string>('ALL');
 
   useEffect(() => {
     if (defaultSubject?.trim()) {
@@ -747,6 +748,89 @@ export function SubjectGradeSummaryCard({
           {errorMsg}
         </p>
       )}
+
+      {/* Color-Coded Section Performance Comparison Bar Graph (Grades 7–10) */}
+      {sectionRows.length > 0 && (() => {
+        const gradeTabs = ['ALL', '7', '8', '9', '10'];
+        const normG = (g: string) => g.replace(/^Grade\s+/i, '').trim();
+        const filteredBars = sectionRows
+          .filter((s) => graphGradeFilter === 'ALL' || normG(s.gradeLevel) === graphGradeFilter)
+          .slice()
+          .sort((a, b) => b.mps - a.mps);
+
+        return (
+          <div style={{ marginBottom: '1.15rem', padding: '1rem 1.15rem', borderRadius: 14, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.75rem' }}>
+              <div>
+                <div style={{ fontSize: '0.96rem', fontWeight: 800, color: '#0f172a' }}>
+                  Section Performance Comparison (Bar Graph)
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', fontSize: '0.78rem', fontWeight: 700, marginTop: 4 }}>
+                  <span style={{ color: '#15803d' }}>● Top Performing (MPS ≥ 75%)</span>
+                  <span style={{ color: '#d97706' }}>● Average (50% – 74.9%)</span>
+                  <span style={{ color: '#dc2626' }}>● Low Performing (&lt; 50%)</span>
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                {gradeTabs.map((gt) => (
+                  <button
+                    key={gt}
+                    type="button"
+                    className={`btn btn-xs ${graphGradeFilter === gt ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={() => setGraphGradeFilter(gt)}
+                  >
+                    {gt === 'ALL' ? 'All Grades' : `Grade ${gt}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredBars.length === 0 ? (
+              <div style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                No section scores recorded for Grade {graphGradeFilter} yet.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {filteredBars.map((s) => {
+                  const barColor =
+                    s.mps >= 75 ? '#16a34a' : s.mps >= 50 ? '#d97706' : '#dc2626';
+                  const tierLabel =
+                    s.mps >= 75 ? 'Top' : s.mps >= 50 ? 'Average' : 'Low';
+                  return (
+                    <div
+                      key={`bar-${s.gradeLevel}-${s.section}`}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'minmax(115px, 165px) 1fr 110px',
+                        alignItems: 'center',
+                        gap: '0.6rem',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {s.section}
+                      </div>
+                      <div style={{ height: 18, borderRadius: 999, background: '#e2e8f0', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            width: `${Math.max(4, Math.min(100, s.mps))}%`,
+                            height: '100%',
+                            background: barColor,
+                            borderRadius: 999,
+                            transition: 'width 0.35s ease',
+                          }}
+                        />
+                      </div>
+                      <div className="mono-num" style={{ fontSize: '0.8rem', fontWeight: 800, color: barColor, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {s.mps.toFixed(1)}% ({tierLabel})
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Table 1 (Desktop): Data and Statistics: By Grade Level */}
       <div className="web-only-section">
