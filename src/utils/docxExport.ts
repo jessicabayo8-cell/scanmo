@@ -1412,7 +1412,7 @@ export function buildResearchChapter4DocxBlob(params: {
 
   const bodyParts: string[] = [];
   bodyParts.push(
-    wParagraph('PROJECT KEYPOP — DIVISION RESEARCH STATISTICAL REPORT', {
+    wParagraph('PROJECT KEYPOP — STATISTICAL YIELD & RELIABILITY REPORT', {
       bold: true,
       align: 'center',
       sizeHalfPt: 26,

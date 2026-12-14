@@ -388,7 +388,7 @@ export function DownloadsHubModal({
     });
     const safeQuiz = selectedQuiz.name.replace(/[^a-z0-9._-]+/gi, '_');
     triggerBlobDownload(blob, `${safeQuiz}_KEYPOP_Research_Chapter4.docx`);
-    setStatusMsg(`Downloaded Division Research Chapter IV DOCX for ${selectedQuiz.name}.`);
+    setStatusMsg(`Downloaded Statistical Report (Chapter IV DOCX) for ${selectedQuiz.name}.`);
   };
 
   const handleDownloadDataStatsDocx = () => {
@@ -738,7 +738,7 @@ export function DownloadsHubModal({
                 onClick={handleDownloadResearchChapter4Docx}
               >
                 <Award size={14} />
-                <span>Division Research Chapter IV (A4 DOCX)</span>
+                <span>Statistical Report Chapter IV (A4 DOCX)</span>
               </button>
             </div>
           </div>

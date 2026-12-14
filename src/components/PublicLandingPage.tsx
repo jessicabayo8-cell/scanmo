@@ -346,7 +346,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                 <Award size={28} style={{ color: '#b45309' }} />
-                <h3 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800 }}>Division Research Ready</h3>
+                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700 }}>Statistical Yield Analytics</h3>
               </div>
               <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#475569', fontSize: '0.98rem', lineHeight: 1.65 }}>
                 <li>KR-20 test reliability coefficient &amp; DepEd proficiency levels</li>

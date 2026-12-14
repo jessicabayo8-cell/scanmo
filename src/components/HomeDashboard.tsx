@@ -307,7 +307,7 @@ export function HomeDashboard({
       preQuizName: preQuiz?.name,
     });
     triggerDownload(blob, `${activeExportQuiz.name.replace(/[^a-z0-9._-]+/gi, '_')}_Research_Chapter4.docx`);
-    setExportNotice(`Downloaded Division Research Chapter IV (A4 DOCX) for ${activeExportQuiz.name}.`);
+    setExportNotice(`Downloaded Statistical Report (Chapter IV A4 DOCX) for ${activeExportQuiz.name}.`);
   };
 
   const handleDirectDataStatsDocx = () => {
@@ -562,7 +562,7 @@ export function HomeDashboard({
                 </button>
                 <button type="button" className="btn btn-secondary" style={{ fontSize: '0.95rem' }} onClick={handleDirectResearchDocx}>
                   <Award size={15} />
-                  <span>Division Research Chapter IV</span>
+                  <span>Statistical Report (Chapter IV)</span>
                 </button>
               </div>
             </div>

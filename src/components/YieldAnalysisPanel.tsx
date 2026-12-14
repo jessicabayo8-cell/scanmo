@@ -679,7 +679,7 @@ export function YieldAnalysisPanel({
             </div>
           </div>
         )}
-        {/* 4. Division Research Statistical Suite (Website Only) */}
+        {/* 4. Statistical Yield Analytics Suite (Website Only) */}
         {quizResults.length > 0 && (
           <div className="card" style={{ padding: '1rem', borderColor: '#bfdbfe', background: 'linear-gradient(180deg, #f8fafc 0%, #ffffff 100%)' }}>
             <div
@@ -695,7 +695,7 @@ export function YieldAnalysisPanel({
               <div>
                 <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Award size={18} style={{ color: '#1d4ed8' }} />
-                  <span>Division Research Statistical Suite (KR-20, Paired t-test, Cohen&apos;s d &amp; Hake&apos;s g)</span>
+                  <span>Statistical Yield Analytics Suite (KR-20, Paired t-test, Cohen&apos;s d &amp; Hake&apos;s g)</span>
                 </h2>
                 <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
                   Publication-grade reliability &amp; pre/post significance metrics ready for DepEd BERF / Action Research Chapter IV.
