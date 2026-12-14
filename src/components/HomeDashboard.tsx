@@ -80,7 +80,7 @@ export function HomeDashboard({
   quizzesCount,
   classesCount,
   studentsCount,
-  needsReviewCount,
+  needsReviewCount: _needsReviewCount,
   quizzes,
   results = [],
   students = [],
@@ -479,9 +479,9 @@ export function HomeDashboard({
                 <div style={{ fontSize: '2.15rem', fontWeight: 900, color: '#1e3a8a', lineHeight: 1.15, marginTop: 4 }}>{studentsCount}</div>
                 <div style={{ fontSize: '0.84rem', color: '#1e40af', marginTop: 2 }}>School master roster</div>
               </div>
-              <div style={{ background: needsReviewCount > 0 ? '#fffbeb' : '#f8fafc', border: `1px solid ${needsReviewCount > 0 ? '#fde68a' : '#e2e8f0'}`, borderRadius: 14, padding: '1.05rem 1.2rem' }}>
-                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: needsReviewCount > 0 ? '#b45309' : '#64748b' }}>Need Review</div>
-                <div style={{ fontSize: '2.15rem', fontWeight: 900, color: needsReviewCount > 0 ? '#92400e' : '#0f172a', lineHeight: 1.15, marginTop: 4 }}>{needsReviewCount}</div>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 14, padding: '1.05rem 1.2rem' }}>
+                <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#64748b' }}>Classes / Sections</div>
+                <div style={{ fontSize: '2.15rem', fontWeight: 900, color: '#0f172a', lineHeight: 1.15, marginTop: 4 }}>{classesCount}</div>
                 <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>{currentUserEmail}</div>
               </div>
             </div>

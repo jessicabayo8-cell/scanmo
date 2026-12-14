@@ -168,12 +168,8 @@ export function ResultsTable({
                         {formatTimestamp(r.timestamp)}
                       </td>
                       <td>
-                        <span
-                          className={`badge ${
-                            r.status === 'Scanned' ? 'badge-green' : 'badge-amber'
-                          }`}
-                        >
-                          {r.status}
+                        <span className="badge badge-green">
+                          Scanned
                         </span>
                       </td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
