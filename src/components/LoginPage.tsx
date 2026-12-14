@@ -312,8 +312,8 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
       <main className="login-main">
         <div className="login-split-container">
-          {/* Left Hero Showcase */}
-          <section className="login-hero-panel" aria-label="KeyPop Overview">
+          {/* Left Hero Showcase (Website / Desktop Only) */}
+          <section className="login-hero-panel web-only-section" aria-label="KeyPop Overview">
             <div className="login-hero-glow" aria-hidden="true" />
             <div className="login-hero-inner">
               <span className="login-hero-badge">

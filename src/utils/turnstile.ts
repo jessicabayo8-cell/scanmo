@@ -50,9 +50,11 @@ function ensureContainer(): HTMLElement {
     el = document.createElement('div');
     el.id = 'kp-turnstile-bg';
     el.style.position = 'fixed';
-    el.style.bottom = '8px';
-    el.style.right = '8px';
+    el.style.bottom = '4px';
+    el.style.right = '4px';
     el.style.zIndex = '9999';
+    el.style.transform = 'scale(0.8)';
+    el.style.transformOrigin = 'bottom right';
     document.body.appendChild(el);
   }
   return el;
