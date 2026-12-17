@@ -1322,7 +1322,7 @@ export default async function handler(
       return;
     }
 
-    // DELETE /api/school-roster/:studentId?userId=... (Super Admin & Dept Admin only — permanently removes from school roster + all school workspaces)
+    // DELETE /api/school-roster/:studentId?userId=... (Super Admin & Dept Admin only)
     if (url.startsWith('/api/school-roster/') && req.method === 'DELETE') {
       const studentId = decodeURIComponent(url.slice('/api/school-roster/'.length));
       const parsed = new URL(req.url ?? '/', 'http://localhost');
@@ -1334,63 +1334,12 @@ export default async function handler(
         sendJson(res, 403, { error: 'Only Super Admins and Department Admins can remove students.' });
         return;
       }
-
-      const targetSchoolIds = acct.schoolId
-        ? [acct.schoolId]
-        : acct.role === 'developer'
-          ? (meta.schools ?? []).map((s) => s.id)
-          : [];
-
-      let targetScanmoId = '';
-      let targetLrn = '';
-      let updatedRoster: MasterStudentRecord[] = [];
-
-      for (const schId of targetSchoolIds) {
-        const roster = await readSchoolRoster(schId);
-        const target = roster.find((s) => s.id === studentId || s.scanmoId === studentId);
-        if (target) {
-          if (target.scanmoId) targetScanmoId = String(target.scanmoId).trim();
-          if (target.lrn) targetLrn = normalizeLrnKey(target.lrn);
-        }
-        const matchesDeleted = (s: { id?: string; scanmoId?: string; lrn?: string }) => {
-          if (s.id === studentId) return true;
-          if (targetScanmoId && String(s.scanmoId ?? '').trim() === targetScanmoId) return true;
-          if (targetLrn && normalizeLrnKey(s.lrn ?? '') === targetLrn) return true;
-          return false;
-        };
-        const nextRoster = roster.filter((s) => !matchesDeleted(s));
-        if (schId === acct.schoolId) updatedRoster = nextRoster;
-        if (nextRoster.length !== roster.length) {
-          await writeSchoolRoster(schId, nextRoster);
-        }
+      if (acct.schoolId) {
+        const roster = await readSchoolRoster(acct.schoolId);
+        const nextRoster = roster.filter((s) => s.id !== studentId);
+        await writeSchoolRoster(acct.schoolId, nextRoster);
       }
-
-      // Also purge from all same-school workspaces so backfill never resurrects the deleted student
-      const schoolMembers = acct.schoolId
-        ? meta.accounts.filter((a) => a.schoolId === acct.schoolId)
-        : [acct];
-      for (const member of schoolMembers) {
-        try {
-          const mWs = await readWorkspace(member.id);
-          const origStudents = Array.isArray(mWs.students) ? mWs.students : [];
-          const nextWsStudents = origStudents.filter((raw) => {
-            if (!raw || typeof raw !== 'object') return true;
-            const s = raw as { id?: string; scanmoId?: string; lrn?: string };
-            if (s.id === studentId) return false;
-            if (targetScanmoId && String(s.scanmoId ?? '').trim() === targetScanmoId) return false;
-            if (targetLrn && normalizeLrnKey(s.lrn ?? '') === targetLrn) return false;
-            return true;
-          });
-          if (nextWsStudents.length !== origStudents.length) {
-            mWs.students = nextWsStudents;
-            await writeWorkspace(member.id, mWs);
-          }
-        } catch {
-          // ignore per-workspace read error
-        }
-      }
-
-      sendJson(res, 200, { ok: true, students: updatedRoster });
+      sendJson(res, 200, { ok: true });
       return;
     }
 

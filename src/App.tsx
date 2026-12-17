@@ -306,9 +306,9 @@ export function App() {
         };
         if (cancelled || inFlightMutationsRef.current > 0 || lastMutationAtRef.current > pullStartedAt) return;
         if (data.nextKeyPopId) setNextKeyPopId(data.nextKeyPopId);
-        if (Array.isArray(data.students)) {
+        if (Array.isArray(data.students) && data.students.length > 0) {
           const filtered = data.students.filter((s) => !deletedStudentIdsRef.current.has(s.id));
-          setStudents(filtered);
+          setStudents((prev) => mergeStudentRecords(prev, filtered));
         }
       } catch {
         // ignore offline/transient error
@@ -584,7 +584,11 @@ export function App() {
           const cleanResults = data.results.filter((r) => !deletedResultIdsRef.current.has(r.id));
           const cleanQuizzes = (data.quizzes ?? []).filter((q) => !deletedQuizIdsRef.current.has(q.id));
 
-          setStudents(cleanStudents);
+          setStudents((prev) =>
+            currentUser.schoolName || currentUser.schoolId
+              ? mergeStudentRecords(prev, cleanStudents)
+              : cleanStudents,
+          );
 
           // Notify teacher immediately when a new online student answer sheet is submitted
           if (knownResultIdsRef.current === null) {
@@ -861,52 +865,6 @@ export function App() {
     setShowNewQuizModal(false);
     setSelectedQuiz(newQuiz);
     void pushSync({ quizzes: next });
-  };
-
-  const handleDeleteStudent = async (studentId: string) => {
-    deletedStudentIdsRef.current.add(studentId);
-    const target = students.find((s) => s.id === studentId);
-    const nextStudents = students.filter((s) => s.id !== studentId);
-    const nextResults = target
-      ? results.filter((r) => {
-          if (target.scanmoId && r.scanmoId && r.scanmoId === target.scanmoId) {
-            return false;
-          }
-          const sameName =
-            (r.fullName || '').trim().toLowerCase() ===
-            (target.fullName || '').trim().toLowerCase();
-          const sameClass =
-            (r.quizClass || r.section || '').trim().toLowerCase() ===
-            (target.quizClass || target.section || '').trim().toLowerCase();
-          return !(sameName && sameClass);
-        })
-      : results;
-    setStudents(nextStudents);
-    setResults(nextResults);
-
-    inFlightMutationsRef.current += 1;
-    lastMutationAtRef.current = Date.now();
-    try {
-      await pushSync({ students: nextStudents, results: nextResults });
-      if (currentUser?.id) {
-        const res = await fetch(
-          `/api/school-roster/${encodeURIComponent(studentId)}?userId=${encodeURIComponent(currentUser.id)}`,
-          { method: 'DELETE' },
-        );
-        if (res.ok) {
-          const data = (await res.json()) as { students?: StudentRecord[] };
-          if (Array.isArray(data.students)) {
-            const filtered = data.students.filter((s) => !deletedStudentIdsRef.current.has(s.id));
-            setStudents(filtered);
-          }
-        }
-      }
-    } catch {
-      // ignore network error; local state already updated
-    } finally {
-      inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
-      lastMutationAtRef.current = Date.now();
-    }
   };
 
   const handleUpdateQuizMeta = (quizId: string, patch: Partial<Quiz>) => {
@@ -1426,7 +1384,32 @@ export function App() {
               void pushSync({ students: nextStudents, results: nextResults });
             }}
             onDeleteStudent={(studentId) => {
-              void handleDeleteStudent(studentId);
+              deletedStudentIdsRef.current.add(studentId);
+              const target = students.find((s) => s.id === studentId);
+              const nextStudents = students.filter((s) => s.id !== studentId);
+              const nextResults = target
+                ? results.filter((r) => {
+                    if (target.scanmoId && r.scanmoId && r.scanmoId === target.scanmoId) {
+                      return false;
+                    }
+                    const sameName =
+                      (r.fullName || '').trim().toLowerCase() ===
+                      (target.fullName || '').trim().toLowerCase();
+                    const sameClass =
+                      (r.quizClass || r.section || '').trim().toLowerCase() ===
+                      (target.quizClass || target.section || '').trim().toLowerCase();
+                    return !(sameName && sameClass);
+                  })
+                : results;
+              setStudents(nextStudents);
+              setResults(nextResults);
+              void pushSync({ students: nextStudents, results: nextResults });
+              if (currentUser?.id) {
+                void fetch(
+                  `/api/school-roster/${encodeURIComponent(studentId)}?userId=${encodeURIComponent(currentUser.id)}`,
+                  { method: 'DELETE' },
+                ).catch(() => {});
+              }
             }}
             onUpdateResult={(updated) => handleReplaceResult(updated.id, updated)}
           />
@@ -1448,7 +1431,32 @@ export function App() {
             onChangeStudents={handleChangeStudents}
             onMergeStudents={handleMergeStudents}
             onDeleteStudent={(studentId) => {
-              void handleDeleteStudent(studentId);
+              deletedStudentIdsRef.current.add(studentId);
+              const target = students.find((s) => s.id === studentId);
+              const nextStudents = students.filter((s) => s.id !== studentId);
+              const nextResults = target
+                ? results.filter((r) => {
+                    if (target.scanmoId && r.scanmoId && r.scanmoId === target.scanmoId) {
+                      return false;
+                    }
+                    const sameName =
+                      (r.fullName || '').trim().toLowerCase() ===
+                      (target.fullName || '').trim().toLowerCase();
+                    const sameClass =
+                      (r.quizClass || r.section || '').trim().toLowerCase() ===
+                      (target.quizClass || target.section || '').trim().toLowerCase();
+                    return !(sameName && sameClass);
+                  })
+                : results;
+              setStudents(nextStudents);
+              setResults(nextResults);
+              void pushSync({ students: nextStudents, results: nextResults });
+              if (currentUser?.id) {
+                void fetch(
+                  `/api/school-roster/${encodeURIComponent(studentId)}?userId=${encodeURIComponent(currentUser.id)}`,
+                  { method: 'DELETE' },
+                ).catch(() => {});
+              }
             }}
           />
         )}
