@@ -36,14 +36,14 @@ export function isDecemberThemeActive(mode: DecemberThemeMode): boolean {
   return isDecemberMonth();
 }
 
-const SNOWFLAKES = Array.from({ length: 28 }, (_, i) => ({
+const SNOWFLAKES = Array.from({ length: 34 }, (_, i) => ({
   id: i,
   left: `${((i * 37 + 11) % 98) + 1}%`,
-  size: `${10 + (i % 4) * 4}px`,
-  duration: `${8 + (i % 6) * 2.2}s`,
+  size: `${13 + (i % 4) * 5}px`,
+  duration: `${7.5 + (i % 6) * 2}s`,
   delay: `-${((i * 1.7) % 10).toFixed(1)}s`,
-  opacity: 0.45 + (i % 5) * 0.11,
-  char: i % 3 === 0 ? '❄' : i % 3 === 1 ? '❅' : '•',
+  opacity: 0.7 + (i % 4) * 0.08,
+  char: i % 3 === 0 ? '❄' : i % 3 === 1 ? '❅' : '❆',
 }));
 
 export function DecemberSnowTheme() {
