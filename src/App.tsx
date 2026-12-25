@@ -5,6 +5,7 @@ import { AdminAnnouncement, AnnouncementModal } from './components/AnnouncementM
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { BackupSafetyModal } from './components/BackupSafetyModal';
 import { ClassesView } from './components/ClassesView';
+import { DecemberSnowTheme } from './components/DecemberSnowTheme';
 import { DocxReportModal } from './components/DocxReportModal';
 import { EcrSyncModal } from './components/EcrSyncModal';
 import { EndOfYearBackupModal } from './components/EndOfYearBackupModal';
@@ -801,6 +802,7 @@ export function App() {
   if (!currentUser) {
     return (
       <>
+        <DecemberSnowTheme />
         {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
         <LoginPage onLoginSuccess={(user) => setCurrentUser(user)} />
         {!showSplash && activeAnnouncement && !announcementDismissed && (
@@ -1072,6 +1074,7 @@ export function App() {
 
   return (
     <div>
+      <DecemberSnowTheme />
       {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
       <HeaderNav
         activeTab={effectiveTab}

@@ -6313,3 +6313,65 @@ html.kp-mobile-device .web-quiz-table-wrap {
     font-size: 0.98rem;
   }
 }
+
+/* ── December Christmas Theme & Falling Snowflakes (Mobile + Laptop) ── */
+.kp-snow-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  pointer-events: none;
+  overflow: hidden;
+  user-select: none;
+}
+
+.kp-snowflake {
+  position: absolute;
+  top: -28px;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(15, 23, 42, 0.25), 0 0 8px rgba(186, 230, 253, 0.7);
+  will-change: transform;
+  animation-name: kpSnowFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes kpSnowFall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(22px, 50vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(-14px, 108vh, 0) rotate(360deg);
+  }
+}
+
+html.kp-december-theme body {
+  background: linear-gradient(180deg, #eff6ff 0%, #f0fdf4 45%, #fef2f2 100%);
+}
+
+html.kp-december-theme .web-header-top,
+html.kp-december-theme .kp-mobile-header,
+html.kp-december-theme .login-topbar {
+  border-top: 3px solid #dc2626;
+  background: linear-gradient(90deg, #ffffff 0%, #f0fdf4 50%, #fef2f2 100%);
+}
+
+html.kp-december-theme .web-navbar {
+  background: linear-gradient(90deg, #14532d 0%, #166534 55%, #991b1b 100%);
+}
+
+html.kp-december-theme .kp-summary-card {
+  background: linear-gradient(135deg, #14532d 0%, #166534 62%, #b91c1c 100%) !important;
+  box-shadow: 0 10px 26px rgba(185, 28, 28, 0.2) !important;
+}
+
+html.kp-december-theme .kp-mobile-logo {
+  background: linear-gradient(135deg, #16a34a 0%, #dc2626 100%);
+}
+
+html.kp-december-theme .kp-mobile-bottom-nav {
+  border-top: 2px solid #fca5a5;
+  background: linear-gradient(180deg, #ffffff 0%, #fef2f2 100%);
+}

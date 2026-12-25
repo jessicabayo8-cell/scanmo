@@ -29,6 +29,11 @@ import { useEffect, useRef, useState } from 'react';
 import { NavTab, QuestionCount } from '../types';
 import { getScannerPrefs, playShutterSound, saveScannerPrefs, ScannerPrefs } from '../utils/scannerAudio';
 import { HelpModal } from './HelpModal';
+import {
+  DecemberThemeMode,
+  getDecemberThemeMode,
+  setDecemberThemeMode,
+} from './DecemberSnowTheme';
 import { KeyPopLogo } from './KeyPopLogo';
 import { getUserReferralCode, getUserReferralLink } from '../utils/referral';
 
@@ -74,6 +79,7 @@ export function HeaderNav({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sheetView, setSheetView] = useState<'main' | 'settings'>('main');
   const [scannerPrefs, setScannerPrefs] = useState<ScannerPrefs>(() => getScannerPrefs());
+  const [decemberMode, setDecemberMode] = useState<DecemberThemeMode>(() => getDecemberThemeMode());
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [refCopied, setRefCopied] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -752,6 +758,39 @@ export function HeaderNav({
                     </button>
                   </div>
                 )}
+
+                <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#b91c1c', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                    Holiday Theme &amp; Snowflakes
+                  </div>
+                  <div className="kp-settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.45rem' }}>
+                    <div>
+                      <strong>December Christmas &amp; Snowflakes</strong>
+                      <span>Automatically activates every December (Mobile &amp; Laptop)</span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
+                      {(
+                        [
+                          { id: 'auto', label: 'Auto (Dec)' },
+                          { id: 'on', label: 'Always On' },
+                          { id: 'off', label: 'Off' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          className={`btn btn-xs ${decemberMode === opt.id ? 'btn-primary' : 'btn-secondary'}`}
+                          onClick={() => {
+                            setDecemberMode(opt.id);
+                            setDecemberThemeMode(opt.id);
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
