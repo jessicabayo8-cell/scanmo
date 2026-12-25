@@ -760,13 +760,13 @@ export function HeaderNav({
                 )}
 
                 <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
-                    Winter Theme &amp; Snowflakes
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                    December Holiday Effect
                   </div>
                   <div className="kp-settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.45rem' }}>
                     <div>
-                      <strong>December Winter Grey &amp; Snowflakes</strong>
-                      <span>Automatically activates every December (Mobile &amp; Laptop)</span>
+                      <strong>Snowflakes &amp; Santa Hat Logo</strong>
+                      <span>Subtle homepage snowflakes &amp; Santa hat every December</span>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
                       {(

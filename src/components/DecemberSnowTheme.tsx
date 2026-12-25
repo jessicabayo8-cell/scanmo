@@ -36,17 +36,17 @@ export function isDecemberThemeActive(mode: DecemberThemeMode): boolean {
   return isDecemberMonth();
 }
 
-const SNOWFLAKES = Array.from({ length: 34 }, (_, i) => ({
+const SNOWFLAKES = Array.from({ length: 20 }, (_, i) => ({
   id: i,
-  left: `${((i * 37 + 11) % 98) + 1}%`,
-  size: `${13 + (i % 4) * 5}px`,
-  duration: `${7.5 + (i % 6) * 2}s`,
-  delay: `-${((i * 1.7) % 10).toFixed(1)}s`,
-  opacity: 0.7 + (i % 4) * 0.08,
-  char: i % 3 === 0 ? '❄' : i % 3 === 1 ? '❅' : '❆',
+  left: `${((i * 41 + 9) % 96) + 2}%`,
+  size: `${9 + (i % 3) * 3}px`,
+  duration: `${10 + (i % 5) * 2.4}s`,
+  delay: `-${((i * 1.9) % 12).toFixed(1)}s`,
+  opacity: 0.24 + (i % 4) * 0.06,
+  char: i % 2 === 0 ? '❄' : '❅',
 }));
 
-export function DecemberSnowTheme() {
+export function DecemberSnowTheme({ showSnow = true }: { showSnow?: boolean }) {
   const [mode, setMode] = useState<DecemberThemeMode>(() => getDecemberThemeMode());
 
   useEffect(() => {
@@ -68,7 +68,7 @@ export function DecemberSnowTheme() {
     };
   }, [active]);
 
-  if (!active) return null;
+  if (!active || !showSnow) return null;
 
   return (
     <div className="kp-snow-overlay" aria-hidden="true">

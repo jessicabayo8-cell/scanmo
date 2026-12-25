@@ -1074,7 +1074,7 @@ export function App() {
 
   return (
     <div>
-      <DecemberSnowTheme />
+      <DecemberSnowTheme showSnow={effectiveTab === 'home' && !globalScanOpen} />
       {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
       <HeaderNav
         activeTab={effectiveTab}
