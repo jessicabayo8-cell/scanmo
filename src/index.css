@@ -6017,7 +6017,7 @@ html.kp-light-mode .kp-splash-inner {
   width: 96px;
   height: 96px;
   border-radius: 26px;
-  background: linear-gradient(135deg, #C81E2B 0%, #991B1B 100%);
+  background: linear-gradient(135deg, #E50914 0%, #B91C1C 100%);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.28);
   display: grid;
   place-items: center;
@@ -6953,12 +6953,49 @@ html:not(.kp-light-mode) .kp-toggle-row {
 }
 
 html:not(.kp-light-mode) .kp-settings-row {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid #2D2D33 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html:not(.kp-light-mode) .kp-settings-row:hover {
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+
+/* Fix invisible names in Reports, Classes, and Settings footer */
+html:not(.kp-light-mode) .kp-report-row strong,
+html:not(.kp-light-mode) .kp-report-row-btn strong,
+html:not(.kp-light-mode) .class-select-card strong,
+html:not(.kp-light-mode) .kp-made-with strong {
+  color: #F4F4F5 !important;
+}
+
+html:not(.kp-light-mode) .kp-report-row span,
+html:not(.kp-light-mode) .kp-report-row-btn span,
+html:not(.kp-light-mode) .kp-made-with {
+  color: #B8B8C2 !important;
+}
+
+html:not(.kp-light-mode) .kp-report-row {
   background: #232327 !important;
   border-color: #32323A !important;
 }
 
-html:not(.kp-light-mode) .kp-settings-row:hover {
-  background: #2B2B31 !important;
+html:not(.kp-light-mode) .class-select-card {
+  background: #18181B !important;
+  border: 1px solid #2D2D33 !important;
+  color: #F4F4F5 !important;
+}
+
+html:not(.kp-light-mode) .class-select-card.active {
+  background: rgba(200, 30, 43, 0.14) !important;
+  border-color: #C81E2B !important;
+}
+
+html:not(.kp-light-mode) .class-select-card strong[style*="accent"] {
+  color: #F87171 !important;
 }
 
 /* Soften harsh red accent on dark mode so it's easy on the eyes */
@@ -7342,4 +7379,36 @@ html.kp-light-mode .kp-toggle-row {
   border-right: none !important;
   border-top: none !important;
   border-radius: 0 !important;
+}
+
+html.kp-light-mode .kp-settings-row {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid #E4E4E7 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+html.kp-light-mode .kp-report-row strong,
+html.kp-light-mode .kp-report-row-btn strong,
+html.kp-light-mode .class-select-card strong,
+html.kp-light-mode .kp-made-with strong {
+  color: #18181B !important;
+}
+
+html.kp-light-mode .kp-report-row span,
+html.kp-light-mode .kp-report-row-btn span,
+html.kp-light-mode .kp-made-with {
+  color: #52525B !important;
+}
+
+html.kp-light-mode .class-select-card {
+  background: #FFFFFF !important;
+  border: 1px solid #E4E4E7 !important;
+  color: #18181B !important;
+}
+
+html.kp-light-mode .class-select-card.active {
+  background: #FEF2F2 !important;
+  border-color: #DC2626 !important;
 }

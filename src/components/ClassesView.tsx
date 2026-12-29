@@ -446,7 +446,7 @@ export function ClassesView({
                 style={{
                   padding: '0.75rem 1rem',
                   borderBottom: '1px solid var(--border)',
-                  background: '#f8fafc',
+                  background: 'var(--bg-subtle)',
                   display: 'flex',
                   flexWrap: 'wrap',
                   alignItems: 'center',
