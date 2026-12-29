@@ -93,8 +93,8 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <FileImage size={20} style={{ color: '#15803d' }} />
-            <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800 }}>
+            <FileImage size={20} style={{ color: 'var(--accent)' }} />
+            <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               Graded Answer Sheet — {result.fullName}
             </h3>
           </div>
@@ -114,24 +114,25 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
             gap: '0.45rem',
-            background: '#f8fafc',
+            background: 'var(--bg-subtle)',
             border: '1px solid var(--border)',
             borderRadius: 12,
             padding: '0.7rem 0.85rem',
             marginBottom: '0.75rem',
+            color: 'var(--text-primary)',
           }}
         >
           <div>
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>
               STUDENT
             </div>
-            <strong style={{ fontSize: '0.92rem' }}>{result.fullName}</strong>
+            <strong style={{ fontSize: '0.92rem', color: 'var(--text-primary)' }}>{result.fullName}</strong>
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>
               KEYPOP ID / LRN
             </div>
-            <strong className="mono-num" style={{ fontSize: '0.9rem' }}>
+            <strong className="mono-num" style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>
               {result.scanmoId} {result.lrn && result.lrn !== '—' ? `• ${result.lrn}` : ''}
             </strong>
           </div>
@@ -139,7 +140,7 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>
               GRADE &amp; SECTION
             </div>
-            <strong style={{ fontSize: '0.9rem' }}>
+            <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>
               {result.quizClass || result.section || 'Unassigned'}
             </strong>
           </div>
@@ -147,11 +148,11 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>
               QUIZ / EXAM
             </div>
-            <strong style={{ fontSize: '0.9rem' }}>{result.testTitle}</strong>
+            <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>{result.testTitle}</strong>
           </div>
           <div>
-            <div style={{ fontSize: '0.72rem', color: '#15803d', fontWeight: 800 }}>SCORE</div>
-            <strong style={{ fontSize: '1.1rem', color: '#15803d' }}>
+            <div style={{ fontSize: '0.72rem', color: 'var(--green-text)', fontWeight: 800 }}>SCORE</div>
+            <strong style={{ fontSize: '1.1rem', color: 'var(--green-text)' }}>
               {liveScore} / {liveTotal} ({livePct.toFixed(1)}%)
             </strong>
           </div>
@@ -159,7 +160,7 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700 }}>
               BREAKDOWN
             </div>
-            <span style={{ fontSize: '0.8rem', fontWeight: 700 }}>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)' }}>
               {correctCount}✓ • {wrongCount}✗
               {blankCount > 0 ? ` • ${blankCount} blank` : ''}
               {ambiguousCount > 0 ? ` • ${ambiguousCount} multi` : ''}
@@ -185,7 +186,7 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
               border: '1px solid var(--border)',
               borderRadius: 12,
               padding: '0.75rem',
-              background: '#ffffff',
+              background: 'var(--bg-subtle)',
               textAlign: 'center',
             }}
           >
@@ -209,17 +210,19 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                   maxHeight: 520,
                   objectFit: 'contain',
                   borderRadius: 8,
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid var(--border)',
+                  background: '#ffffff',
                 }}
               />
             ) : (
               <div
                 style={{
                   padding: '1.5rem 1rem',
-                  background: '#f8fafc',
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--border)',
                   borderRadius: 8,
                   fontSize: '0.84rem',
-                  color: 'var(--text-muted)',
+                  color: 'var(--text-secondary)',
                 }}
               >
                 Captured image not available for this earlier scan. New scans automatically save the captured sheet image.
@@ -234,7 +237,7 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
               border: '1px solid var(--border)',
               borderRadius: 12,
               overflow: 'hidden',
-              background: '#fff',
+              background: 'var(--bg-subtle)',
             }}
           >
             <div
@@ -243,7 +246,8 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                 borderBottom: '1px solid var(--border)',
                 fontSize: '0.82rem',
                 fontWeight: 800,
-                background: '#f8fafc',
+                background: 'var(--bg-card)',
+                color: 'var(--text-primary)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -251,7 +255,7 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                 flexWrap: 'wrap',
               }}
             >
-              <span>Responses ({activeReadouts.length} Items)</span>
+              <span style={{ color: 'var(--text-primary)' }}>Responses ({activeReadouts.length} Items)</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                 {!editing && (
                   <>
@@ -358,8 +362,8 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                             borderRadius: 8,
                             padding: '0.35rem 0.4rem',
                             border: '1px solid',
-                            borderColor: isOk ? '#86efac' : isBlank ? '#fcd34d' : '#fca5a5',
-                            background: isOk ? '#f0fdf4' : isBlank ? '#fffbeb' : '#fef2f2',
+                            borderColor: isOk ? 'var(--green-border)' : isBlank ? 'var(--amber-border)' : 'var(--red-border)',
+                            background: isOk ? 'var(--green-bg)' : isBlank ? 'var(--amber-bg)' : 'var(--red-bg)',
                             display: 'flex',
                             flexDirection: 'column',
                             alignItems: 'center',
@@ -367,20 +371,20 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                             lineHeight: 1.25,
                           }}
                         >
-                          <span style={{ fontWeight: 700, color: '#64748b', fontSize: '0.68rem' }}>
+                          <span style={{ fontWeight: 700, color: 'var(--text-secondary)', fontSize: '0.68rem' }}>
                             #{ro.question}
                           </span>
                           <strong
                             className="mono-num"
                             style={{
-                              color: isOk ? '#15803d' : isBlank ? '#b45309' : '#b91c1c',
+                              color: isOk ? 'var(--green-text)' : isBlank ? 'var(--amber-text)' : 'var(--red-text)',
                               fontSize: '0.84rem',
                             }}
                           >
                             {ro.selected ?? '—'} {isOk ? '✓' : '✗'}
                           </strong>
                           {!isOk && (
-                            <span style={{ fontSize: '0.67rem', color: '#475569' }}>
+                            <span style={{ fontSize: '0.67rem', color: 'var(--text-secondary)' }}>
                               Key: {ro.correct ?? '—'}
                             </span>
                           )}
@@ -422,10 +426,10 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                                   borderRadius: 6,
                                   border: '1px solid',
                                   borderColor:
-                                    ro.selected === opt ? '#15803d' : '#cbd5e1',
+                                    ro.selected === opt ? 'var(--accent)' : 'var(--border-strong)',
                                   background:
-                                    ro.selected === opt ? '#15803d' : '#ffffff',
-                                  color: ro.selected === opt ? '#ffffff' : '#334155',
+                                    ro.selected === opt ? 'var(--accent)' : 'var(--bg-card)',
+                                  color: ro.selected === opt ? '#ffffff' : 'var(--text-primary)',
                                   fontWeight: 700,
                                   fontSize: '0.74rem',
                                   cursor: 'pointer',
@@ -444,9 +448,9 @@ export function GradedSheetModal({ result, onClose, onSaveResult }: GradedSheetM
                                 height: 24,
                                 borderRadius: 6,
                                 border: '1px solid',
-                                borderColor: ro.selected === null ? '#d97706' : '#cbd5e1',
-                                background: ro.selected === null ? '#fef3c7' : '#ffffff',
-                                color: '#92400e',
+                                borderColor: ro.selected === null ? 'var(--amber-border)' : 'var(--border-strong)',
+                                background: ro.selected === null ? 'var(--amber-bg)' : 'var(--bg-card)',
+                                color: ro.selected === null ? 'var(--amber-text)' : 'var(--text-primary)',
                                 fontWeight: 700,
                                 fontSize: '0.74rem',
                                 cursor: 'pointer',

@@ -54,6 +54,7 @@ interface HeaderNavProps {
   currentUserReferralCode?: string;
   currentUserEmail: string;
   currentUserName: string;
+  isDeveloper?: boolean;
   onLogout: () => void;
 }
 
@@ -73,6 +74,7 @@ export function HeaderNav({
   currentUserReferralCode,
   currentUserEmail,
   currentUserName,
+  isDeveloper = false,
   onLogout,
 }: HeaderNavProps) {
   const isKeyReady = keyReadyCount === questionCount;
@@ -803,6 +805,7 @@ export function HeaderNav({
                   </div>
                 </div>
 
+                {isDeveloper && (
                 <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.45rem' }}>
                     December Holiday Effect
@@ -835,6 +838,7 @@ export function HeaderNav({
                     </div>
                   </div>
                 </div>
+                )}
               </div>
             )}
 

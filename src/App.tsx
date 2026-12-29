@@ -1103,6 +1103,7 @@ export function App() {
         quizzesCount={visibleQuizzes.length}
         currentUserId={currentUser.id}
         currentUserReferralCode={currentUser.referralCode}
+        isDeveloper={currentUser.role === 'developer'}
         currentUserEmail={currentUser.email}
         currentUserName={currentUser.fullName}
         onLogout={() => {
