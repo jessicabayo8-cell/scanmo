@@ -20,7 +20,7 @@ export function applyThemeMode(mode: AppThemeMode): void {
   root.classList.toggle('kp-light-mode', mode === 'light');
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', mode === 'dark' ? '#000000' : '#ffffff');
+    metaTheme.setAttribute('content', mode === 'dark' ? '#0F0F11' : '#FFFFFF');
   }
 }
 

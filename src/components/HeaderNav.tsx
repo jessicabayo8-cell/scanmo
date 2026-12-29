@@ -158,7 +158,7 @@ export function HeaderNav({
               onClick={() => onSelectTab('home')}
               title="KeyPop Home"
             >
-              <div className="web-brand-badge" aria-hidden="true" style={{ background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)', color: '#ffffff' }}>
+              <div className="web-brand-badge" aria-hidden="true" style={{ background: 'linear-gradient(135deg, #C81E2B 0%, #991B1B 100%)', color: '#ffffff' }}>
                 <KeyPopLogo size={24} variant="solid" />
               </div>
               <span className="web-brand-wordmark">KEYPOP</span>
@@ -217,7 +217,7 @@ export function HeaderNav({
                         handleCopyReferral();
                       }}
                     >
-                      <Gift size={15} style={{ color: '#15803d' }} />
+                      <Gift size={15} style={{ color: 'var(--accent)' }} />
                       <span>{refCopied ? 'Referral Link Copied!' : `Copy Referral Link (${referralCode})`}</span>
                     </button>
 
@@ -509,7 +509,7 @@ export function HeaderNav({
                   </div>
                   <div className="kp-account-meta-row">
                     <span>Sync Status</span>
-                    <strong style={{ color: '#15803d' }}>
+                    <strong style={{ color: 'var(--green-text)' }}>
                       {syncNotice || 'Cloud synced & up to date'}
                     </strong>
                   </div>
@@ -527,7 +527,7 @@ export function HeaderNav({
                     <button
                       type="button"
                       className="btn-outline btn-sm"
-                      style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                      style={{ color: 'var(--red-text)', borderColor: 'var(--red-border)' }}
                       onClick={() => {
                         setSettingsOpen(false);
                         onLogout();
@@ -538,11 +538,11 @@ export function HeaderNav({
                   </div>
                 </div>
 
-                <div className="kp-account-card" style={{ borderColor: 'var(--accent-border)', background: 'var(--accent-soft)' }}>
-                  <h4 style={{ color: '#14532d', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <Gift size={15} /> My Referral Link ({referralCode})
+                <div className="kp-account-card" style={{ borderColor: 'var(--border-strong)', background: 'var(--bg-subtle)' }}>
+                  <h4 style={{ color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <Gift size={15} style={{ color: 'var(--accent)' }} /> My Referral Link ({referralCode})
                   </h4>
-                  <p style={{ margin: '0 0 0.55rem', fontSize: '0.8rem', color: '#166534' }}>
+                  <p style={{ margin: '0 0 0.55rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                     Share this link with co-teachers. When they sign up, your name is credited automatically!
                   </p>
                   <input
@@ -550,7 +550,7 @@ export function HeaderNav({
                     readOnly
                     value={referralLink}
                     className="input"
-                    style={{ fontSize: '0.78rem', background: '#ffffff', marginBottom: '0.55rem' }}
+                    style={{ fontSize: '0.78rem', marginBottom: '0.55rem' }}
                     onFocus={(e) => e.currentTarget.select()}
                   />
                   <div className="kp-account-btn-row">
@@ -628,7 +628,7 @@ export function HeaderNav({
                         <strong>Backup &amp; Save Scanned Sheets</strong>
                         <span>Protect scanned paper photos &amp; download backup</span>
                       </div>
-                      <ShieldCheck size={19} style={{ color: '#15803d' }} />
+                      <ShieldCheck size={19} style={{ color: 'var(--text-secondary)' }} />
                     </button>
                   )}
 
@@ -645,7 +645,7 @@ export function HeaderNav({
                         <strong>Install App Guide (Walkthrough)</strong>
                         <span>Step-by-step tutorial to add KeyPop on your phone</span>
                       </div>
-                      <Smartphone size={19} style={{ color: '#15803d' }} />
+                      <Smartphone size={19} style={{ color: 'var(--text-secondary)' }} />
                     </button>
                   )}
 
@@ -661,7 +661,7 @@ export function HeaderNav({
                       <strong>eCR Web App URL</strong>
                       <span>Add or update your eCR Apps Script Web App URL</span>
                     </div>
-                    <FileSpreadsheet size={19} style={{ color: '#15803d' }} />
+                    <FileSpreadsheet size={19} style={{ color: 'var(--text-secondary)' }} />
                   </button>
 
                   <button
@@ -699,7 +699,7 @@ export function HeaderNav({
 
             {sheetView === 'settings' && (
               <div style={{ paddingTop: '0.25rem' }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.25rem' }}>
+                <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.25rem' }}>
                   Scanner &amp; Grading
                 </div>
 
@@ -721,7 +721,7 @@ export function HeaderNav({
                       type="checkbox"
                       checked={scannerPrefs.shutterSound}
                       onChange={() => togglePref('shutterSound')}
-                      style={{ width: 20, height: 20, accentColor: '#15803d', cursor: 'pointer' }}
+                      style={{ width: 20, height: 20, accentColor: 'var(--accent)', cursor: 'pointer' }}
                     />
                   </div>
                 </div>
@@ -735,7 +735,7 @@ export function HeaderNav({
                     type="checkbox"
                     checked={scannerPrefs.onePaperPerStudent}
                     onChange={() => togglePref('onePaperPerStudent')}
-                    style={{ width: 20, height: 20, accentColor: '#15803d', cursor: 'pointer' }}
+                    style={{ width: 20, height: 20, accentColor: 'var(--accent)', cursor: 'pointer' }}
                   />
                 </div>
 
@@ -748,13 +748,13 @@ export function HeaderNav({
                     type="checkbox"
                     checked={scannerPrefs.showCorrectedAnswers}
                     onChange={() => togglePref('showCorrectedAnswers')}
-                    style={{ width: 20, height: 20, accentColor: '#15803d', cursor: 'pointer' }}
+                    style={{ width: 20, height: 20, accentColor: 'var(--accent)', cursor: 'pointer' }}
                   />
                 </div>
 
                 {onOpenInstallGuide && (
                   <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.4rem' }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.4rem' }}>
                       App Installation
                     </div>
                     <button
@@ -770,13 +770,13 @@ export function HeaderNav({
                         <strong>Install App Guide (Phone Walkthrough)</strong>
                         <span>View step-by-step Android &amp; iOS Home Screen tutorial</span>
                       </div>
-                      <Smartphone size={20} style={{ color: '#15803d' }} />
+                      <Smartphone size={20} style={{ color: 'var(--text-secondary)' }} />
                     </button>
                   </div>
                 )}
 
                 <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.45rem' }}>
                     Appearance (Dark / Light Mode)
                   </div>
                   <div className="kp-settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.45rem' }}>
@@ -804,7 +804,7 @@ export function HeaderNav({
                 </div>
 
                 <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.45rem' }}>
                     December Holiday Effect
                   </div>
                   <div className="kp-settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.45rem' }}>

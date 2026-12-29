@@ -16,8 +16,8 @@ interface KeyPopLogoProps {
  */
 export function KeyPopLogo({ size = 24, variant = 'solid' }: KeyPopLogoProps) {
   const isLight = variant === 'light';
-  const frameColor = isLight ? '#E50914' : '#FFFFFF';
-  const checkColor = isLight ? '#B20710' : '#E50914';
+  const frameColor = isLight ? '#C81E2B' : '#FFFFFF';
+  const checkColor = isLight ? '#991B1B' : '#F4F4F5';
   const [festive, setFestive] = useState<boolean>(() =>
     isDecemberThemeActive(getDecemberThemeMode()),
   );

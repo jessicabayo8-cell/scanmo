@@ -1623,7 +1623,7 @@ export function MyAccount({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <HardDrive size={20} style={{ color: '#15803d' }} />
+            <HardDrive size={20} style={{ color: 'var(--text-secondary)' }} />
             <h2 className="card-title" style={{ margin: 0 }}>
               Device Local Storage &amp; Backup
             </h2>
