@@ -254,7 +254,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
             >
               <div style={{ background: '#ffffff', padding: 5, borderRadius: 8 }}>
                 <img
-                  src="/keypop-android-qr.png?v=2"
+                  src="/keypop-android-qr.png?v=3"
                   alt="Scan QR to Download KeyPop Android App"
                   style={{ width: 76, height: 76, display: 'block', imageRendering: 'crisp-edges' }}
                 />
