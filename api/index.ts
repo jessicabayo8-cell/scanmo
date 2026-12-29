@@ -493,6 +493,92 @@ interface KvStore {
 
 let tursoTableInit: Promise<void> | null = null;
 let neonTableInit: Promise<void> | null = null;
+let autoBulkMigrateAttempted = false;
+
+function getDbEnvConfig() {
+  const pgUrl =
+    process.env.KEYPOP_DATABASE_URL ??
+    process.env.DATABASE_URL ??
+    process.env.POSTGRES_URL ??
+    process.env.POSTGRES_URL_NON_POOLING;
+  const tursoUrl =
+    process.env.TURSO_DATABASE_URL ??
+    process.env.KEYPOP_TURSO_DATABASE_URL ??
+    process.env.STORAGE_TURSO_DATABASE_URL;
+  const tursoToken =
+    process.env.TURSO_AUTH_TOKEN ??
+    process.env.KEYPOP_TURSO_AUTH_TOKEN ??
+    process.env.STORAGE_TURSO_AUTH_TOKEN;
+  return { pgUrl, tursoUrl, tursoToken };
+}
+
+async function runBulkNeonToTursoMigration(
+  tursoUrl: string,
+  tursoToken: string | undefined,
+  pgUrl: string,
+  overwrite = false,
+): Promise<{
+  migratedCount: number;
+  skippedCount: number;
+  totalNeonKeys: number;
+  totalTursoKeys: number;
+}> {
+  const client = createClient({ url: tursoUrl, authToken: tursoToken || undefined });
+  await client.execute(
+    `CREATE TABLE IF NOT EXISTS keypop_kv (
+      k TEXT PRIMARY KEY,
+      v TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+  );
+
+  const sql = neon(pgUrl);
+  const neonRows = (await sql`SELECT k, v, updated_at FROM keypop_kv`) as Array<{
+    k: string;
+    v: unknown;
+    updated_at?: string | Date;
+  }>;
+
+  const existingKeys = new Set<string>();
+  if (!overwrite) {
+    const existingRes = await client.execute('SELECT k FROM keypop_kv');
+    for (const row of existingRes.rows) {
+      if (typeof row.k === 'string') existingKeys.add(row.k);
+    }
+  }
+
+  let migratedCount = 0;
+  let skippedCount = 0;
+  for (const row of neonRows) {
+    const key = String(row.k ?? '');
+    if (!key) continue;
+    if (!overwrite && existingKeys.has(key)) {
+      skippedCount += 1;
+      continue;
+    }
+    const jsonStr = typeof row.v === 'string' ? row.v : JSON.stringify(row.v ?? {});
+    const updatedAt = row.updated_at
+      ? new Date(row.updated_at as string | Date).toISOString()
+      : new Date().toISOString();
+    await client.execute({
+      sql: `INSERT INTO keypop_kv (k, v, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at`,
+      args: [key, jsonStr, updatedAt],
+    });
+    migratedCount += 1;
+  }
+
+  const countRes = await client.execute('SELECT COUNT(*) AS cnt FROM keypop_kv');
+  const totalTursoKeys = Number(countRes.rows[0]?.cnt ?? 0);
+
+  return {
+    migratedCount,
+    skippedCount,
+    totalNeonKeys: neonRows.length,
+    totalTursoKeys,
+  };
+}
 
 function createNeonStore(pgUrl: string): KvStore {
   const sql = neon(pgUrl);
@@ -573,6 +659,15 @@ function createKvStore(): KvStore | null {
           .then(() => undefined);
       }
       await tursoTableInit;
+      // Trigger one-time automatic bulk migration from Neon -> Turso when both are configured
+      if (neonFallback && pgUrl && !autoBulkMigrateAttempted) {
+        autoBulkMigrateAttempted = true;
+        try {
+          await runBulkNeonToTursoMigration(tursoUrl, tursoToken, pgUrl, false);
+        } catch {
+          // If Neon is suspended (e.g. HTTP 402 quota exceeded), continue smoothly on Turso
+        }
+      }
     };
 
     return {
@@ -1211,6 +1306,72 @@ export default async function handler(
         totalLicensesGenerated: meta.licenses.length,
         redeemedLicenses: meta.licenses.filter((l) => Boolean(l.redeemedByUserId)).length,
       });
+      return;
+    }
+
+    // GET /api/admin/db-status?developerId=... (check active database driver & migration status)
+    if (url === '/api/admin/db-status' && req.method === 'GET') {
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const developerId = (parsed.searchParams.get('developerId') ?? '').trim();
+      const meta = await readMeta();
+      const devAcct = meta.accounts.find((a) => a.id === developerId);
+      if (!devAcct || devAcct.role !== 'developer') {
+        sendJson(res, 403, { error: 'Developer Admin access required.' });
+        return;
+      }
+      const { pgUrl, tursoUrl, tursoToken } = getDbEnvConfig();
+      let tursoKeyCount: number | null = null;
+      if (tursoUrl) {
+        try {
+          const client = createClient({ url: tursoUrl, authToken: tursoToken || undefined });
+          const c = await client.execute('SELECT COUNT(*) AS cnt FROM keypop_kv');
+          tursoKeyCount = Number(c.rows[0]?.cnt ?? 0);
+        } catch {
+          tursoKeyCount = -1;
+        }
+      }
+      sendJson(res, 200, {
+        activeDriver: tursoUrl ? 'turso' : pgUrl ? 'neon' : 'redis',
+        tursoConfigured: Boolean(tursoUrl),
+        neonConfigured: Boolean(pgUrl),
+        tursoKeyCount,
+      });
+      return;
+    }
+
+    // POST /api/admin/migrate-neon-to-turso (one-shot bulk copy of all keypop_kv rows from Neon -> Turso)
+    if (url === '/api/admin/migrate-neon-to-turso' && req.method === 'POST') {
+      const body = await readJsonBody<{ developerId?: string; overwrite?: boolean }>(req);
+      const meta = await readMeta();
+      const devAcct = meta.accounts.find((a) => a.id === (body.developerId ?? '').trim());
+      if (!devAcct || devAcct.role !== 'developer') {
+        sendJson(res, 403, { error: 'Developer Admin access required.' });
+        return;
+      }
+      const { pgUrl, tursoUrl, tursoToken } = getDbEnvConfig();
+      if (!tursoUrl) {
+        sendJson(res, 400, { error: 'Turso is not configured (missing TURSO_DATABASE_URL).' });
+        return;
+      }
+      if (!pgUrl) {
+        sendJson(res, 400, { error: 'Neon Postgres is not configured (missing DATABASE_URL).' });
+        return;
+      }
+      try {
+        const result = await runBulkNeonToTursoMigration(
+          tursoUrl,
+          tursoToken,
+          pgUrl,
+          Boolean(body.overwrite),
+        );
+        sendJson(res, 200, { ok: true, ...result });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        sendJson(res, 502, {
+          ok: false,
+          error: `Could not read from Neon Postgres: ${msg}`,
+        });
+      }
       return;
     }
 
