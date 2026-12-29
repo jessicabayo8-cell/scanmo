@@ -6645,13 +6645,21 @@ body {
 }
 
 .kp-online-links-head h2,
-html.kp-light-mode .kp-online-links-head h2 {
+html.kp-light-mode .kp-online-links-head h2,
+.kp-modal-hero-head h2,
+html.kp-light-mode .kp-modal-hero-head h2 {
   color: #FFFFFF !important;
 }
 
 .kp-online-links-head p,
-html.kp-light-mode .kp-online-links-head p {
+html.kp-light-mode .kp-online-links-head p,
+.kp-modal-hero-head p,
+html.kp-light-mode .kp-modal-hero-head p {
   color: #F4F4F5 !important;
+}
+
+html.kp-light-mode .kp-exams-empty strong {
+  color: #B91C1C !important;
 }
 
 .kp-sheet-close {

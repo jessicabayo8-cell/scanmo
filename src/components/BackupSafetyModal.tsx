@@ -153,14 +153,15 @@ export function BackupSafetyModal({
           width: '100%',
           padding: 0,
           overflow: 'hidden',
-          border: '1px solid #bbf7d0',
-          boxShadow: '0 20px 55px rgba(15, 23, 42, 0.38)',
+          border: '1px solid var(--border-strong)',
+          boxShadow: '0 20px 55px rgba(0, 0, 0, 0.45)',
         }}
       >
         {/* Header */}
         <div
+          className="kp-modal-hero-head"
           style={{
-            background: 'linear-gradient(135deg, #14532d 0%, #15803d 100%)',
+            background: 'linear-gradient(135deg, #18181B 0%, #2B1218 55%, #991B1B 100%)',
             color: '#ffffff',
             padding: '1rem 1.15rem 0.9rem',
             position: 'relative',
@@ -212,12 +213,12 @@ export function BackupSafetyModal({
             <span>{thankYouSummary ? 'Setup Complete' : 'Save Scanned Papers Locally'}</span>
           </div>
 
-          <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, paddingRight: '1.5rem' }}>
+          <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, paddingRight: '1.5rem', color: '#ffffff' }}>
             {thankYouSummary
               ? 'Thank You! Local Auto-Save Is Active'
               : 'Save Scanned Answer Sheets on Your Device'}
           </h2>
-          <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: '#dcfce7', lineHeight: 1.45 }}>
+          <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: '#f4f4f5', lineHeight: 1.45 }}>
             {thankYouSummary
               ? 'Your scanned answer sheets will now be saved directly on your phone or device.'
               : 'All scanned answer sheets will be saved directly on your phone or computer so you never lose any student papers.'}
@@ -229,17 +230,17 @@ export function BackupSafetyModal({
           <div style={{ padding: '1.1rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
             <div
               style={{
-                background: '#f0fdf4',
-                border: '1.5px solid #86efac',
+                background: 'var(--accent-soft)',
+                border: '1.5px solid var(--accent-border)',
                 borderRadius: 12,
                 padding: '0.9rem 1rem',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.5rem', color: '#14532d' }}>
-                <CheckCircle2 size={18} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>
+                <CheckCircle2 size={18} style={{ color: 'var(--accent)' }} />
                 <strong style={{ fontSize: '0.95rem' }}>Thank you for securing your scanned sheets!</strong>
               </div>
-              <ul style={{ margin: 0, paddingLeft: '1.15rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.82rem', color: '#166534' }}>
+              <ul style={{ margin: 0, paddingLeft: '1.15rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                 {thankYouSummary.map((item) => (
                   <li key={item}>{item}</li>
                 ))}
@@ -283,8 +284,8 @@ export function BackupSafetyModal({
                 gap: '0.6rem',
                 padding: '0.75rem 0.85rem',
                 borderRadius: 12,
-                border: saveLocallyChecked ? '1.5px solid #22c55e' : '1px solid #e2e8f0',
-                background: saveLocallyChecked ? '#f0fdf4' : '#f8fafc',
+                border: saveLocallyChecked ? '1.5px solid var(--accent-border)' : '1px solid var(--border)',
+                background: saveLocallyChecked ? 'var(--accent-soft)' : 'var(--bg-subtle)',
                 cursor: 'pointer',
               }}
             >
@@ -292,14 +293,14 @@ export function BackupSafetyModal({
                 type="checkbox"
                 checked={saveLocallyChecked}
                 onChange={(e) => setSaveLocallyChecked(e.target.checked)}
-                style={{ width: 19, height: 19, marginTop: 2, accentColor: '#15803d', cursor: 'pointer', flexShrink: 0 }}
+                style={{ width: 19, height: 19, marginTop: 2, accentColor: 'var(--accent)', cursor: 'pointer', flexShrink: 0 }}
               />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <strong style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.88rem', color: '#0f172a' }}>
-                  <FolderDown size={15} style={{ color: '#15803d', flexShrink: 0 }} />
+                <strong style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                  <FolderDown size={15} style={{ color: 'var(--accent)', flexShrink: 0 }} />
                   <span>Save Scanned Answer Sheets Locally on My Phone / Device</span>
                 </strong>
-                <span style={{ display: 'block', fontSize: '0.78rem', color: '#475569', marginTop: '0.2rem', lineHeight: 1.45 }}>
+                <span style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.2rem', lineHeight: 1.45 }}>
                   {folderConnected
                     ? `Connected folder: "${folderName}" (${scannedImageCount} sheet(s) on device). Every scan will be saved automatically.`
                     : `Automatically saves every scanned answer sheet photo directly on your phone or device (${scannedImageCount} sheet(s) currently stored).`}
@@ -312,13 +313,18 @@ export function BackupSafetyModal({
               className="btn btn-primary"
               style={{ width: '100%' }}
               disabled={busy || !saveLocallyChecked}
-              onClick={() => void handleAllowLocalSave()}
+              onClick={() => {
+                if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+                  void Notification.requestPermission().catch(() => undefined);
+                }
+                void handleAllowLocalSave();
+              }}
             >
               <FolderCheck size={16} />
               <span>{busy ? 'Enabling Local Save…' : 'ALLOW & Save Scanned Sheets Locally'}</span>
             </button>
 
-            <p style={{ margin: 0, fontSize: '0.74rem', color: '#64748b', textAlign: 'center' }}>
+            <p style={{ margin: 0, fontSize: '0.74rem', color: 'var(--text-muted)', textAlign: 'center' }}>
               You can also export or back up your files anytime under <strong>Downloads</strong>.
             </p>
           </div>

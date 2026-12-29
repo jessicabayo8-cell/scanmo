@@ -3,6 +3,13 @@ export type AppThemeMode = 'dark' | 'light';
 const STORAGE_KEY = 'keypop.themeMode';
 const EVENT_NAME = 'keypop:theme-changed';
 
+export function getSystemThemeMode(): AppThemeMode {
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+  return 'dark';
+}
+
 export function getThemeMode(): AppThemeMode {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -10,7 +17,7 @@ export function getThemeMode(): AppThemeMode {
   } catch {
     // ignore
   }
-  return 'dark';
+  return getSystemThemeMode();
 }
 
 export function applyThemeMode(mode: AppThemeMode): void {
@@ -39,6 +46,24 @@ export function setThemeMode(mode: AppThemeMode): void {
 export function initThemeMode(): AppThemeMode {
   const mode = getThemeMode();
   applyThemeMode(mode);
+  // Automatically follow OS/phone dark or light mode changes when user has not manually overridden it
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSystemChange = (e: MediaQueryListEvent) => {
+      try {
+        const manual = localStorage.getItem(STORAGE_KEY);
+        if (manual === 'light' || manual === 'dark') return;
+      } catch {
+        // ignore
+      }
+      const next: AppThemeMode = e.matches ? 'dark' : 'light';
+      applyThemeMode(next);
+      window.dispatchEvent(new CustomEvent<AppThemeMode>(EVENT_NAME, { detail: next }));
+    };
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onSystemChange);
+    }
+  }
   return mode;
 }
 

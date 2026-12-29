@@ -759,16 +759,16 @@ export function SubjectGradeSummaryCard({
           .sort((a, b) => b.mps - a.mps);
 
         return (
-          <div style={{ marginBottom: '1.15rem', padding: '1rem 1.15rem', borderRadius: 14, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+          <div style={{ marginBottom: '1.15rem', padding: '1rem 1.15rem', borderRadius: 14, background: 'var(--bg-subtle)', border: '1px solid var(--border)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.75rem' }}>
               <div>
-                <div style={{ fontSize: '0.96rem', fontWeight: 800, color: '#0f172a' }}>
+                <div style={{ fontSize: '0.96rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                   Section Performance Comparison (Bar Graph)
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', fontSize: '0.78rem', fontWeight: 700, marginTop: 4 }}>
-                  <span style={{ color: '#15803d' }}>● Top Performing (MPS ≥ 75%)</span>
-                  <span style={{ color: '#d97706' }}>● Average (50% – 74.9%)</span>
-                  <span style={{ color: '#dc2626' }}>● Low Performing (&lt; 50%)</span>
+                  <span style={{ color: 'var(--green-text)' }}>● Top Performing (MPS ≥ 75%)</span>
+                  <span style={{ color: 'var(--amber-text)' }}>● Average (50% – 74.9%)</span>
+                  <span style={{ color: 'var(--red-text)' }}>● Low Performing (&lt; 50%)</span>
                 </div>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
@@ -880,13 +880,13 @@ export function SubjectGradeSummaryCard({
                   </td>
                 </tr>
               ))}
-              <tr style={{ background: '#f0fdf4', fontWeight: 700, borderTop: '2px solid #86efac' }}>
-                <td><strong style={{ color: '#14532d' }}>Overall</strong></td>
+              <tr style={{ background: 'var(--accent-soft)', fontWeight: 700, borderTop: '2px solid var(--accent-border)' }}>
+                <td><strong style={{ color: 'var(--text-primary)' }}>Overall</strong></td>
                 <td className="mono-num"><strong>{overall.examinees}</strong></td>
                 <td className="mono-num">{overall.examinees > 0 ? overall.meanScore.toFixed(2) : '—'}</td>
                 <td className="mono-num">{overall.examinees > 0 ? overall.medianScore.toFixed(2) : '—'}</td>
                 <td className="mono-num">{overall.modeLabel}</td>
-                <td className="mono-num" style={{ color: '#14532d' }}>
+                <td className="mono-num" style={{ color: 'var(--text-primary)' }}>
                   <strong>{overall.examinees > 0 ? overall.mps.toFixed(2) : '—'}</strong>
                 </td>
                 <td className="mono-num">{overall.examinees > 0 ? overall.stdDevScore.toFixed(2) : '—'}</td>
@@ -951,18 +951,18 @@ export function SubjectGradeSummaryCard({
             <div
               key={row.gradeLevel}
               style={{
-                border: isOverall ? '1.5px solid #22c55e' : '1px solid #e2e8f0',
-                background: isOverall ? '#f0fdf4' : '#ffffff',
+                border: isOverall ? '1.5px solid var(--accent-border)' : '1px solid var(--border)',
+                background: isOverall ? 'var(--accent-soft)' : 'var(--bg-subtle)',
                 borderRadius: 10,
                 padding: '0.6rem 0.7rem',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', gap: '0.4rem' }}>
                 <div>
-                  <strong style={{ fontSize: '0.88rem', color: isOverall ? '#14532d' : '#0f172a' }}>
+                  <strong style={{ fontSize: '0.88rem', color: 'var(--text-primary)' }}>
                     {row.gradeLevel}
                   </strong>
-                  <span style={{ fontSize: '0.72rem', color: '#64748b', marginLeft: '0.4rem' }}>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginLeft: '0.4rem' }}>
                     N = {row.examinees}
                   </span>
                 </div>
@@ -975,22 +975,22 @@ export function SubjectGradeSummaryCard({
                       borderRadius: 999,
                       background:
                         row.mps >= 75
-                          ? '#dcfce7'
+                          ? 'var(--green-bg)'
                           : row.mps >= 50
-                            ? '#fef3c7'
-                            : '#fee2e2',
+                            ? 'var(--amber-bg)'
+                            : 'var(--red-bg)',
                       color:
                         row.mps >= 75
-                          ? '#15803d'
+                          ? 'var(--green-text)'
                           : row.mps >= 50
-                            ? '#92400e'
-                            : '#b91c1c',
+                            ? 'var(--amber-text)'
+                            : 'var(--red-text)',
                     }}
                   >
                     MPS {row.mps.toFixed(1)}% · {describeMps(row.mps)}
                   </span>
                 ) : (
-                  <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>No scans yet</span>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>No scans yet</span>
                 )}
               </div>
 
@@ -1002,19 +1002,19 @@ export function SubjectGradeSummaryCard({
                   fontSize: '0.74rem',
                 }}
               >
-                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
-                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>Mean</span>
-                  <strong>{row.examinees > 0 ? row.meanScore.toFixed(2) : '—'}</strong>
+                <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
+                  <span style={{ color: 'var(--text-secondary)', display: 'block', fontSize: '0.66rem' }}>Mean</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{row.examinees > 0 ? row.meanScore.toFixed(2) : '—'}</strong>
                 </div>
-                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
-                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>SD</span>
-                  <strong>{row.examinees > 0 ? row.stdDevScore.toFixed(2) : '—'}</strong>
+                <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
+                  <span style={{ color: 'var(--text-secondary)', display: 'block', fontSize: '0.66rem' }}>SD</span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{row.examinees > 0 ? row.stdDevScore.toFixed(2) : '—'}</strong>
                 </div>
-                <div style={{ background: '#f8fafc', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
-                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.66rem' }}>
+                <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 6, padding: '0.28rem 0.4rem' }}>
+                  <span style={{ color: 'var(--text-secondary)', display: 'block', fontSize: '0.66rem' }}>
                     {isOverall ? 'Mode' : 'Rank / Dev'}
                   </span>
-                  <strong>
+                  <strong style={{ color: 'var(--text-primary)' }}>
                     {isOverall
                       ? row.modeLabel
                       : row.examinees > 0

@@ -115,14 +115,15 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
           maxHeight: '92dvh',
           overflowY: 'auto',
           padding: 0,
-          border: '1px solid #bbf7d0',
-          boxShadow: '0 20px 50px rgba(15, 23, 42, 0.32)',
+          border: '1px solid var(--border-strong)',
+          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.42)',
         }}
       >
         {/* Header */}
         <div
+          className="kp-modal-hero-head"
           style={{
-            background: 'linear-gradient(135deg, #14532d 0%, #15803d 100%)',
+            background: 'linear-gradient(135deg, #18181B 0%, #2B1218 55%, #991B1B 100%)',
             color: '#ffffff',
             padding: '1rem 1.15rem 0.9rem',
             position: 'relative',
@@ -169,10 +170,10 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
             <Smartphone size={12} />
             <span>First-Time Mobile Setup Guide</span>
           </div>
-          <h2 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800, paddingRight: '2rem' }}>
+          <h2 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800, paddingRight: '2rem', color: '#ffffff' }}>
             Install KeyPop on Your Phone
           </h2>
-          <p style={{ margin: '0.25rem 0 0', fontSize: '0.88rem', color: '#dcfce7', lineHeight: 1.45 }}>
+          <p style={{ margin: '0.25rem 0 0', fontSize: '0.88rem', color: '#f4f4f5', lineHeight: 1.45 }}>
             Quick step-by-step guide so KeyPop works like a real app on your Home Screen.
           </p>
         </div>
@@ -186,9 +187,10 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
               gridTemplateColumns: '1fr 1fr',
               gap: '0.45rem',
               marginBottom: '0.85rem',
-              background: '#f1f5f9',
+              background: 'var(--bg-subtle)',
               padding: '0.25rem',
               borderRadius: 10,
+              border: '1px solid var(--border)',
             }}
           >
             <button
@@ -201,9 +203,9 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
                 fontSize: '0.82rem',
                 fontWeight: 700,
                 cursor: 'pointer',
-                background: platform === 'android' ? '#ffffff' : 'transparent',
-                color: platform === 'android' ? '#14532d' : '#64748b',
-                boxShadow: platform === 'android' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                background: platform === 'android' ? 'var(--accent)' : 'transparent',
+                color: platform === 'android' ? '#ffffff' : 'var(--text-secondary)',
+                boxShadow: platform === 'android' ? '0 1px 4px rgba(0,0,0,0.18)' : 'none',
               }}
             >
               Android (Chrome)
@@ -218,9 +220,9 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
                 fontSize: '0.82rem',
                 fontWeight: 700,
                 cursor: 'pointer',
-                background: platform === 'ios' ? '#ffffff' : 'transparent',
-                color: platform === 'ios' ? '#14532d' : '#64748b',
-                boxShadow: platform === 'ios' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none',
+                background: platform === 'ios' ? 'var(--accent)' : 'transparent',
+                color: platform === 'ios' ? '#ffffff' : 'var(--text-secondary)',
+                boxShadow: platform === 'ios' ? '0 1px 4px rgba(0,0,0,0.18)' : 'none',
               }}
             >
               iPhone / iPad (Safari)
@@ -229,7 +231,7 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
 
           {/* Step Dots */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
-            <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#15803d' }}>
+            <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--accent)' }}>
               STEP {stepIdx + 1} OF {steps.length}
             </span>
             <div style={{ display: 'flex', gap: '0.3rem' }}>
@@ -245,7 +247,7 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
                     borderRadius: 999,
                     border: 'none',
                     cursor: 'pointer',
-                    background: i === stepIdx ? '#15803d' : '#cbd5e1',
+                    background: i === stepIdx ? 'var(--accent)' : 'var(--border-strong)',
                     transition: 'all 0.2s',
                   }}
                 />
@@ -256,8 +258,8 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
           {/* Active Step Card */}
           <div
             style={{
-              border: '1.5px solid #bbf7d0',
-              background: '#f0fdf4',
+              border: '1.5px solid var(--accent-border)',
+              background: 'var(--accent-soft)',
               borderRadius: 12,
               padding: '0.9rem 1rem',
               marginBottom: '0.9rem',
@@ -269,7 +271,7 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
                   width: 30,
                   height: 30,
                   borderRadius: 8,
-                  background: '#15803d',
+                  background: 'var(--accent)',
                   color: '#ffffff',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -293,24 +295,24 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
                   <Smartphone size={16} />
                 )}
               </div>
-              <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: '#0f172a' }}>
+              <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                 {current.title}
               </h3>
             </div>
 
-            <p style={{ margin: '0 0 0.7rem', fontSize: '0.96rem', lineHeight: 1.55, color: '#1e293b' }}>
+            <p style={{ margin: '0 0 0.7rem', fontSize: '0.96rem', lineHeight: 1.55, color: 'var(--text-primary)' }}>
               {current.description}
             </p>
 
             <div
               style={{
-                background: '#ffffff',
-                border: '1.5px dashed #86efac',
+                background: 'var(--bg-card)',
+                border: '1.5px dashed var(--accent-border)',
                 borderRadius: 8,
                 padding: '0.55rem 0.75rem',
                 fontSize: '0.85rem',
                 fontWeight: 700,
-                color: '#14532d',
+                color: 'var(--text-primary)',
                 textAlign: 'center',
               }}
             >
@@ -319,8 +321,8 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
           </div>
 
           {/* Compact All-Steps Summary Checklist */}
-          <div style={{ fontSize: '0.84rem', color: '#475569', marginBottom: '0.95rem' }}>
-            <div style={{ fontWeight: 700, marginBottom: '0.3rem', color: '#334155' }}>
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '0.95rem' }}>
+            <div style={{ fontWeight: 700, marginBottom: '0.3rem', color: 'var(--text-primary)' }}>
               Quick Checklist ({platform === 'android' ? 'Android Chrome' : 'iOS Safari'}):
             </div>
             {steps.map((s, idx) => (
@@ -340,10 +342,10 @@ export function InstallWalkthroughModal({ onDone }: InstallWalkthroughModalProps
                   cursor: 'pointer',
                   fontSize: '0.83rem',
                   fontWeight: idx === stepIdx ? 700 : 400,
-                  color: idx === stepIdx ? '#15803d' : '#64748b',
+                  color: idx === stepIdx ? 'var(--text-primary)' : 'var(--text-secondary)',
                 }}
               >
-                <CheckCircle2 size={14} style={{ color: idx <= stepIdx ? '#16a34a' : '#cbd5e1', flexShrink: 0 }} />
+                <CheckCircle2 size={14} style={{ color: idx <= stepIdx ? 'var(--accent)' : 'var(--border-strong)', flexShrink: 0 }} />
                 <span>{s.title}</span>
               </button>
             ))}
