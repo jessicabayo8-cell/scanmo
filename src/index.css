@@ -6855,3 +6855,353 @@ textarea.input {
   background-color: #FFFFFF;
   color-scheme: light;
 }
+
+/* ── Dark Mode Fixes for Quiz Menu Details & Account Info Sheet ── */
+.quiz-detail-tabs {
+  background: #1F1F1F !important;
+  border-color: #2D2D2D !important;
+}
+
+.quiz-detail-tab {
+  color: #B3B3B3 !important;
+  background: transparent !important;
+}
+
+.quiz-detail-tab.active {
+  color: #FFFFFF !important;
+  border-bottom-color: #E50914 !important;
+}
+
+.quiz-menu-info-card {
+  background: #1F1F1F !important;
+  border-color: #2D2D2D !important;
+  color: #FFFFFF !important;
+}
+
+.quiz-detail-row {
+  background: #1F1F1F !important;
+  border-bottom-color: #2D2D2D !important;
+}
+
+.quiz-detail-label {
+  color: #B3B3B3 !important;
+}
+
+.quiz-detail-value,
+.quiz-detail-name {
+  color: #FFFFFF !important;
+}
+
+.kp-account-card h4,
+.kp-account-meta-row strong {
+  color: #FFFFFF !important;
+}
+
+.kp-account-meta-row span {
+  color: #B3B3B3 !important;
+}
+
+.kp-account-meta-row {
+  border-bottom-color: #2D2D2D !important;
+}
+
+.kp-settings-header {
+  border-bottom-color: #2D2D2D !important;
+}
+
+.kp-settings-header h3 {
+  color: #FFFFFF !important;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   CLEAN LIGHT MODE OVERRIDES (html.kp-light-mode)
+   Ground: #f5f5f5 | Cards: #FFFFFF | Borders: #e5e5e5 | Accent: #E50914
+   Text: #141414 (primary) | #525252 (secondary) | #737373 (muted)
+══════════════════════════════════════════════════════════════════════ */
+html.kp-light-mode {
+  --bg-app: #f5f5f5;
+  --bg-card: #ffffff;
+  --bg-subtle: #f3f4f6;
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+  --text-primary: #141414;
+  --text-secondary: #525252;
+  --text-muted: #737373;
+  --accent: #E50914;
+  --accent-hover: #C11119;
+  --accent-dark: #B20710;
+  --accent-soft: #fef2f2;
+  --accent-border: #fecaca;
+  --green-bg: #dcfce7;
+  --green-text: #15803d;
+  --green-border: #86efac;
+  --amber-bg: #fef3c7;
+  --amber-text: #b45309;
+  --amber-border: #fcd34d;
+  --red-bg: #fee2e2;
+  --red-text: #b91c1c;
+  --red-border: #fca5a5;
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+  color-scheme: light;
+}
+
+html.kp-light-mode,
+html.kp-light-mode body,
+html.kp-light-mode .login-page-shell {
+  background-color: #f5f5f5 !important;
+  color: #141414 !important;
+  color-scheme: light;
+}
+
+html.kp-light-mode .web-header,
+html.kp-light-mode .web-header-top,
+html.kp-light-mode .login-topbar,
+html.kp-light-mode .kp-mobile-header {
+  background: #ffffff !important;
+  border-color: #e5e7eb !important;
+  color: #141414 !important;
+}
+
+html.kp-light-mode .web-navbar {
+  background: #141414 !important;
+  border-bottom: 1px solid #2D2D2D !important;
+}
+
+html.kp-light-mode .web-nav-link {
+  color: #d4d4d4 !important;
+}
+
+html.kp-light-mode .web-nav-link.active {
+  color: #ffffff !important;
+  border-bottom-color: #E50914 !important;
+}
+
+html.kp-light-mode .web-profile-trigger,
+html.kp-light-mode .web-profile-dropdown,
+html.kp-light-mode .kp-mobile-settings-btn {
+  background: #ffffff !important;
+  border-color: #e5e7eb !important;
+  color: #141414 !important;
+}
+
+html.kp-light-mode .web-profile-name,
+html.kp-light-mode .brand-sub {
+  color: #525252 !important;
+}
+
+html.kp-light-mode .web-profile-dd-head {
+  border-color: #e5e7eb !important;
+}
+
+html.kp-light-mode .web-profile-dd-head span,
+html.kp-light-mode .web-profile-dd-item {
+  color: #141414 !important;
+}
+
+html.kp-light-mode .web-profile-dd-item:hover {
+  background: #f3f4f6 !important;
+}
+
+html.kp-light-mode .kp-mobile-bottom-nav,
+html.kp-light-mode .mobile-bottom-nav {
+  background: #ffffff !important;
+  border-top: 1px solid #e5e7eb !important;
+  box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08) !important;
+}
+
+html.kp-light-mode .kp-nav-tab,
+html.kp-light-mode .kp-mobile-nav-btn,
+html.kp-light-mode .mobile-nav-item {
+  color: #6b7280 !important;
+}
+
+html.kp-light-mode .kp-nav-tab.active,
+html.kp-light-mode .kp-mobile-nav-btn.active,
+html.kp-light-mode .mobile-nav-item.active {
+  color: #E50914 !important;
+}
+
+html.kp-light-mode .kp-camera-fab,
+html.kp-light-mode .kp-fab-cam {
+  border-color: #f5f5f5 !important;
+}
+
+html.kp-light-mode .card,
+html.kp-light-mode .modal-card,
+html.kp-light-mode .login-card,
+html.kp-light-mode .quiz-list-card,
+html.kp-light-mode .quiz-action-btn,
+html.kp-light-mode .about-profile-card,
+html.kp-light-mode .stat-tile,
+html.kp-light-mode .empty-state,
+html.kp-light-mode .help-tip-item,
+html.kp-light-mode .kp-exams-card,
+html.kp-light-mode .kp-action-sheet,
+html.kp-light-mode .kp-settings-sheet,
+html.kp-light-mode .kp-account-card,
+html.kp-light-mode .kp-quick-btn,
+html.kp-light-mode .kp-settings-row,
+html.kp-light-mode .kp-report-card,
+html.kp-light-mode .kp-toggle-row,
+html.kp-light-mode .quiz-detail-tabs,
+html.kp-light-mode .quiz-menu-info-card,
+html.kp-light-mode .quiz-detail-row {
+  background: #ffffff !important;
+  border-color: #e5e7eb !important;
+  color: #141414 !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
+}
+
+html.kp-light-mode .kp-exam-row,
+html.kp-light-mode .kp-action-item,
+html.kp-light-mode .kp-report-row,
+html.kp-light-mode .kp-report-row-btn,
+html.kp-light-mode .kp-sheet-close,
+html.kp-light-mode .kp-contact-link,
+html.kp-light-mode .kp-exams-empty {
+  background: #f9fafb !important;
+  border-color: #e5e7eb !important;
+  color: #141414 !important;
+}
+
+html.kp-light-mode .kp-exam-meta strong,
+html.kp-light-mode .kp-exams-header h2,
+html.kp-light-mode .kp-action-sheet-head h3,
+html.kp-light-mode .kp-settings-header h3,
+html.kp-light-mode .kp-account-card h4,
+html.kp-light-mode .kp-account-meta-row strong,
+html.kp-light-mode .quiz-detail-value,
+html.kp-light-mode .quiz-detail-name,
+html.kp-light-mode .login-heading,
+html.kp-light-mode .section-title,
+html.kp-light-mode .modal-title,
+html.kp-light-mode .card-title,
+html.kp-light-mode .quiz-card-name,
+html.kp-light-mode h1,
+html.kp-light-mode h2,
+html.kp-light-mode h3,
+html.kp-light-mode h4,
+html.kp-light-mode h5 {
+  color: #141414 !important;
+}
+
+html.kp-light-mode .kp-summary-card,
+html.kp-light-mode .kp-summary-card h1,
+html.kp-light-mode .kp-summary-card h2,
+html.kp-light-mode .kp-summary-card strong,
+html.kp-light-mode .kp-summary-card span,
+html.kp-light-mode .kp-summary-card p {
+  color: #ffffff !important;
+}
+
+html.kp-light-mode .kp-exam-meta span,
+html.kp-light-mode .kp-exam-items,
+html.kp-light-mode .kp-account-meta-row span,
+html.kp-light-mode .kp-settings-row span,
+html.kp-light-mode .kp-settings-footer,
+html.kp-light-mode .kp-version-tag,
+html.kp-light-mode .quiz-detail-label,
+html.kp-light-mode .quiz-detail-tab,
+html.kp-light-mode .section-desc,
+html.kp-light-mode .login-sub,
+html.kp-light-mode .quiz-card-meta,
+html.kp-light-mode .quiz-card-date,
+html.kp-light-mode .quiz-sort-label,
+html.kp-light-mode .field label {
+  color: #525252 !important;
+}
+
+html.kp-light-mode .quiz-detail-tab.active {
+  color: #E50914 !important;
+  border-bottom-color: #E50914 !important;
+}
+
+html.kp-light-mode .btn-secondary,
+html.kp-light-mode .btn-outline,
+html.kp-light-mode .login-mode-pill {
+  background: #f3f4f6 !important;
+  border-color: #d1d5db !important;
+  color: #141414 !important;
+}
+
+html.kp-light-mode .btn-secondary:hover:not(:disabled),
+html.kp-light-mode .btn-outline:hover:not(:disabled) {
+  background: #e5e7eb !important;
+}
+
+html.kp-light-mode .btn-soft {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+  color: #B20710 !important;
+}
+
+html.kp-light-mode .input,
+html.kp-light-mode select.input,
+html.kp-light-mode textarea.input,
+html.kp-light-mode .seg-control,
+html.kp-light-mode .key-row,
+html.kp-light-mode .key-opt-btn {
+  background: #ffffff !important;
+  border-color: #d1d5db !important;
+  color: #141414 !important;
+}
+
+html.kp-light-mode .seg-btn {
+  color: #525252 !important;
+}
+
+html.kp-light-mode .seg-btn.active,
+html.kp-light-mode .key-opt-btn.selected {
+  background: #E50914 !important;
+  border-color: #E50914 !important;
+  color: #ffffff !important;
+}
+
+html.kp-light-mode .web-data-table th,
+html.kp-light-mode .results-table th,
+html.kp-light-mode .stats-table th {
+  background: #141414 !important;
+  color: #ffffff !important;
+}
+
+html.kp-light-mode .web-data-table td,
+html.kp-light-mode .results-table td,
+html.kp-light-mode .stats-table td {
+  background: #ffffff !important;
+  color: #141414 !important;
+  border-bottom-color: #e5e7eb !important;
+}
+
+html.kp-light-mode .badge-neutral {
+  background: #f3f4f6 !important;
+  color: #374151 !important;
+  border-color: #d1d5db !important;
+}
+
+html.kp-light-mode .badge-green {
+  background: #dcfce7 !important;
+  color: #15803d !important;
+  border-color: #86efac !important;
+}
+
+html.kp-light-mode .badge-blue {
+  background: #dbeafe !important;
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
+}
+
+html.kp-light-mode .badge-amber {
+  background: #fef3c7 !important;
+  color: #b45309 !important;
+  border-color: #fcd34d !important;
+}
+
+html.kp-light-mode .web-table-link-btn {
+  color: #B20710 !important;
+}
+
+html.kp-light-mode .kp-account-meta-row,
+html.kp-light-mode .kp-settings-header {
+  border-bottom-color: #e5e7eb !important;
+}

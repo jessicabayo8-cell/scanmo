@@ -6,6 +6,7 @@ import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { BackupSafetyModal } from './components/BackupSafetyModal';
 import { ClassesView } from './components/ClassesView';
 import { DecemberSnowTheme } from './components/DecemberSnowTheme';
+import { initThemeMode } from './utils/theme';
 import { DocxReportModal } from './components/DocxReportModal';
 import { EcrSyncModal } from './components/EcrSyncModal';
 import { EndOfYearBackupModal } from './components/EndOfYearBackupModal';
@@ -157,6 +158,7 @@ export function App() {
   // Load latest active Admin Announcement every time user opens/focuses the App or Website
   const lastAnnVersionRef = useRef<string | null>(null);
   useEffect(() => {
+    initThemeMode();
     initBackgroundTurnstile();
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);

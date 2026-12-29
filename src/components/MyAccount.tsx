@@ -1638,7 +1638,7 @@ export function MyAccount({
         {/* Local Storage Stats + Save to Folder */}
         <div
           style={{
-            background: '#f8fafc',
+            background: 'var(--bg-subtle)',
             border: '1px solid var(--border)',
             borderRadius: 12,
             padding: '0.85rem 1rem',
@@ -1651,12 +1651,12 @@ export function MyAccount({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <FolderOpen size={19} style={{ color: '#15803d', flexShrink: 0 }} />
+            <FolderOpen size={19} style={{ color: 'var(--accent)', flexShrink: 0 }} />
             <div>
-              <strong style={{ display: 'block', fontSize: '0.9rem' }}>
+              <strong style={{ display: 'block', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
                 Saved on This Device ({localStats.count} sheet{localStats.count === 1 ? '' : 's'} &bull; {localStats.approxMb} MB)
               </strong>
-              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                 {connectedFolder.connected
                   ? `Auto-saving to "${connectedFolder.folderName}/KeyPop/" (Students, Scanned Sheets, Backups)`
                   : 'Works offline & stays on your phone/PC (IndexedDB)'}
@@ -1703,8 +1703,8 @@ export function MyAccount({
         {/* 1-Click Full Backup Export / Restore */}
         <div
           style={{
-            background: '#f0fdf4',
-            border: '1px solid #bbf7d0',
+            background: 'var(--accent-soft)',
+            border: '1px solid var(--accent-border)',
             borderRadius: 12,
             padding: '0.9rem 1rem',
             display: 'flex',
@@ -1712,7 +1712,7 @@ export function MyAccount({
             gap: '0.65rem',
           }}
         >
-          <div style={{ fontSize: '0.84rem', color: '#166534', fontWeight: 700 }}>
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-primary)', fontWeight: 700 }}>
             Full Workspace Backup (Students, Quizzes, Keys, Scores &amp; Sheets)
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>

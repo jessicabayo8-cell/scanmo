@@ -34,6 +34,7 @@ import {
   getDecemberThemeMode,
   setDecemberThemeMode,
 } from './DecemberSnowTheme';
+import { AppThemeMode, getThemeMode, onThemeModeChange, setThemeMode } from '../utils/theme';
 import { KeyPopLogo } from './KeyPopLogo';
 import { getUserReferralCode, getUserReferralLink } from '../utils/referral';
 
@@ -80,6 +81,9 @@ export function HeaderNav({
   const [sheetView, setSheetView] = useState<'main' | 'settings'>('main');
   const [scannerPrefs, setScannerPrefs] = useState<ScannerPrefs>(() => getScannerPrefs());
   const [decemberMode, setDecemberMode] = useState<DecemberThemeMode>(() => getDecemberThemeMode());
+  const [themeMode, setThemeModeState] = useState<AppThemeMode>(() => getThemeMode());
+
+  useEffect(() => onThemeModeChange((m) => setThemeModeState(m)), []);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [refCopied, setRefCopied] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -231,6 +235,18 @@ export function HeaderNav({
                         <span>Backup &amp; Local Save</span>
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      className="web-profile-dd-item"
+                      role="menuitem"
+                      onClick={() => {
+                        setThemeMode(themeMode === 'dark' ? 'light' : 'dark');
+                      }}
+                    >
+                      <span style={{ fontSize: 15 }}>{themeMode === 'dark' ? '☀️' : '🌙'}</span>
+                      <span>Switch to {themeMode === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+                    </button>
 
                     <button
                       type="button"
@@ -522,7 +538,7 @@ export function HeaderNav({
                   </div>
                 </div>
 
-                <div className="kp-account-card" style={{ borderColor: '#bbf7d0', background: '#f0fdf4' }}>
+                <div className="kp-account-card" style={{ borderColor: 'var(--accent-border)', background: 'var(--accent-soft)' }}>
                   <h4 style={{ color: '#14532d', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                     <Gift size={15} /> My Referral Link ({referralCode})
                   </h4>
@@ -737,7 +753,7 @@ export function HeaderNav({
                 </div>
 
                 {onOpenInstallGuide && (
-                  <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
+                  <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
                     <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.4rem' }}>
                       App Installation
                     </div>
@@ -759,7 +775,35 @@ export function HeaderNav({
                   </div>
                 )}
 
-                <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
+                <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
+                    Appearance (Dark / Light Mode)
+                  </div>
+                  <div className="kp-settings-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '0.45rem' }}>
+                    <div>
+                      <strong>App Theme Mode</strong>
+                      <span>Choose comfortable Dark Mode or bright Light Mode</span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.45rem' }}>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${themeMode === 'dark' ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => setThemeMode('dark')}
+                      >
+                        🌙 Dark Mode
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${themeMode === 'light' ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => setThemeMode('light')}
+                      >
+                        ☀️ Light Mode
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border)' }}>
                   <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.45rem' }}>
                     December Holiday Effect
                   </div>
