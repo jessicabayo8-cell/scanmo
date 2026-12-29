@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.scanmo_beige.twa",
+      "sha256_cert_fingerprints": [
+        "59:1E:D4:84:81:9E:40:AC:D6:82:B7:41:75:C9:A8:88:1B:B5:E4:8B:21:84:EE:5C:52:C1:44:B6:CE:30:5E:9B"
+      ]
+    }
+  }
+]
