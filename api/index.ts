@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createClient } from '@libsql/client';
 import { neon } from '@neondatabase/serverless';
 import { Redis } from '@upstash/redis';
 
@@ -490,7 +491,49 @@ interface KvStore {
   del: (key: string) => Promise<void>;
 }
 
+let tursoTableInit: Promise<void> | null = null;
 let neonTableInit: Promise<void> | null = null;
+
+function createNeonStore(pgUrl: string): KvStore {
+  const sql = neon(pgUrl);
+  const ensureTable = async () => {
+    if (!neonTableInit) {
+      neonTableInit = sql`
+        CREATE TABLE IF NOT EXISTS keypop_kv (
+          k TEXT PRIMARY KEY,
+          v JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `.then(() => undefined);
+    }
+    await neonTableInit;
+  };
+
+  return {
+    async get<T>(key: string): Promise<T | null> {
+      await ensureTable();
+      const rows = (await sql`SELECT v FROM keypop_kv WHERE k = ${key} LIMIT 1`) as Array<{
+        v: T;
+      }>;
+      return rows.length > 0 ? rows[0].v : null;
+    },
+    async set(key: string, value: unknown): Promise<void> {
+      await ensureTable();
+      const jsonStr = JSON.stringify(value ?? {});
+      await sql`
+        INSERT INTO keypop_kv (k, v, updated_at)
+        VALUES (${key}, ${jsonStr}::jsonb, NOW())
+        ON CONFLICT (k) DO UPDATE
+          SET v = EXCLUDED.v,
+              updated_at = NOW()
+      `;
+    },
+    async del(key: string): Promise<void> {
+      await ensureTable();
+      await sql`DELETE FROM keypop_kv WHERE k = ${key}`;
+    },
+  };
+}
 
 function createKvStore(): KvStore | null {
   const pgUrl =
@@ -499,45 +542,102 @@ function createKvStore(): KvStore | null {
     process.env.POSTGRES_URL ??
     process.env.POSTGRES_URL_NON_POOLING;
 
-  if (pgUrl) {
-    const sql = neon(pgUrl);
-    const ensureTable = async () => {
-      if (!neonTableInit) {
-        neonTableInit = sql`
-          CREATE TABLE IF NOT EXISTS keypop_kv (
-            k TEXT PRIMARY KEY,
-            v JSONB NOT NULL,
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  const tursoUrl =
+    process.env.TURSO_DATABASE_URL ??
+    process.env.KEYPOP_TURSO_DATABASE_URL ??
+    process.env.STORAGE_TURSO_DATABASE_URL;
+  const tursoToken =
+    process.env.TURSO_AUTH_TOKEN ??
+    process.env.KEYPOP_TURSO_AUTH_TOKEN ??
+    process.env.STORAGE_TURSO_AUTH_TOKEN;
+
+  // Prefer Turso (libSQL) when connected in Vercel Storage.
+  // If Neon is also still configured, lazily migrate existing keys from Neon -> Turso on first read.
+  if (tursoUrl) {
+    const client = createClient({
+      url: tursoUrl,
+      authToken: tursoToken || undefined,
+    });
+    const neonFallback = pgUrl ? createNeonStore(pgUrl) : null;
+
+    const ensureTursoTable = async () => {
+      if (!tursoTableInit) {
+        tursoTableInit = client
+          .execute(
+            `CREATE TABLE IF NOT EXISTS keypop_kv (
+              k TEXT PRIMARY KEY,
+              v TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )`,
           )
-        `.then(() => undefined);
+          .then(() => undefined);
       }
-      await neonTableInit;
+      await tursoTableInit;
     };
 
     return {
       async get<T>(key: string): Promise<T | null> {
-        await ensureTable();
-        const rows = (await sql`SELECT v FROM keypop_kv WHERE k = ${key} LIMIT 1`) as Array<{
-          v: T;
-        }>;
-        return rows.length > 0 ? rows[0].v : null;
+        await ensureTursoTable();
+        const res = await client.execute({
+          sql: 'SELECT v FROM keypop_kv WHERE k = ? LIMIT 1',
+          args: [key],
+        });
+        if (res.rows.length > 0 && res.rows[0].v != null) {
+          const raw = res.rows[0].v;
+          if (typeof raw === 'string') {
+            return JSON.parse(raw) as T;
+          }
+          return raw as T;
+        }
+        // Seamless one-time read-through migration from Neon -> Turso
+        if (neonFallback) {
+          try {
+            const legacyVal = await neonFallback.get<T>(key);
+            if (legacyVal !== null) {
+              const jsonStr = JSON.stringify(legacyVal);
+              await client.execute({
+                sql: `INSERT INTO keypop_kv (k, v, updated_at)
+                      VALUES (?, ?, ?)
+                      ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at`,
+                args: [key, jsonStr, new Date().toISOString()],
+              });
+              return legacyVal;
+            }
+          } catch {
+            // ignore fallback read errors
+          }
+        }
+        return null;
       },
       async set(key: string, value: unknown): Promise<void> {
-        await ensureTable();
+        await ensureTursoTable();
         const jsonStr = JSON.stringify(value ?? {});
-        await sql`
-          INSERT INTO keypop_kv (k, v, updated_at)
-          VALUES (${key}, ${jsonStr}::jsonb, NOW())
-          ON CONFLICT (k) DO UPDATE
-            SET v = EXCLUDED.v,
-                updated_at = NOW()
-        `;
+        await client.execute({
+          sql: `INSERT INTO keypop_kv (k, v, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at`,
+          args: [key, jsonStr, new Date().toISOString()],
+        });
       },
       async del(key: string): Promise<void> {
-        await ensureTable();
-        await sql`DELETE FROM keypop_kv WHERE k = ${key}`;
+        await ensureTursoTable();
+        await client.execute({
+          sql: 'DELETE FROM keypop_kv WHERE k = ?',
+          args: [key],
+        });
+        if (neonFallback) {
+          try {
+            await neonFallback.del(key);
+          } catch {
+            // ignore fallback delete errors
+          }
+        }
       },
     };
+  }
+
+  if (pgUrl) {
+    return createNeonStore(pgUrl);
   }
 
   const url =
@@ -596,7 +696,7 @@ export default async function handler(
     if (!redis) {
       sendJson(res, 500, {
         error:
-          'Database not configured. Connect Neon Postgres (DATABASE_URL / POSTGRES_URL) or Upstash Redis in Vercel Storage, then Redeploy.',
+          'Database not configured. Connect Turso (TURSO_DATABASE_URL / TURSO_AUTH_TOKEN), Neon Postgres (DATABASE_URL / POSTGRES_URL), or Upstash Redis in Vercel Storage, then Redeploy.',
       });
       return;
     }

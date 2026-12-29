@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "@neondatabase/serverless": "^1.2.2",
     "@upstash/redis": "^1.41.1",
     "lucide-react": "^0.475.0",
