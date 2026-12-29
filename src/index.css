@@ -1,28 +1,28 @@
 :root {
-  --bg-app: #0f172a;
-  --bg-card: #1e293b;
-  --bg-subtle: #273449;
-  --border: #334155;
-  --border-strong: #475569;
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --accent: #10b981;
-  --accent-hover: #059669;
-  --accent-dark: #15803d;
-  --accent-soft: rgba(16, 185, 129, 0.14);
-  --accent-border: rgba(16, 185, 129, 0.38);
-  --green-bg: rgba(16, 185, 129, 0.16);
-  --green-text: #6ee7b7;
-  --green-border: rgba(16, 185, 129, 0.4);
+  --bg-app: #141414;
+  --bg-card: #1F1F1F;
+  --bg-subtle: #2A2A2A;
+  --border: #2D2D2D;
+  --border-strong: #3A3A3A;
+  --text-primary: #FFFFFF;
+  --text-secondary: #B3B3B3;
+  --text-muted: #8C8C8C;
+  --accent: #E50914;
+  --accent-hover: #C11119;
+  --accent-dark: #B20710;
+  --accent-soft: rgba(229, 9, 20, 0.14);
+  --accent-border: rgba(229, 9, 20, 0.45);
+  --green-bg: rgba(34, 197, 94, 0.16);
+  --green-text: #4ade80;
+  --green-border: rgba(34, 197, 94, 0.4);
   --amber-bg: rgba(245, 158, 11, 0.16);
-  --amber-text: #fcd34d;
+  --amber-text: #fbbf24;
   --amber-border: rgba(245, 158, 11, 0.4);
-  --red-bg: rgba(239, 68, 68, 0.16);
-  --red-text: #fca5a5;
-  --red-border: rgba(239, 68, 68, 0.4);
-  --shadow-sm: 0 2px 6px rgba(2, 6, 23, 0.4);
-  --shadow-md: 0 10px 28px rgba(2, 6, 23, 0.52);
+  --red-bg: rgba(229, 9, 20, 0.18);
+  --red-text: #ff7a80;
+  --red-border: rgba(229, 9, 20, 0.45);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.65);
   --radius-md: 10px;
   --radius-lg: 14px;
 }
@@ -6349,15 +6349,14 @@ html.kp-mobile-device .web-quiz-table-wrap {
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   KEYPOP DARK SLATE + EMERALD GREEN THEME (DESKTOP + MOBILE)
-   Ground: #0f172a | Deep Chrome: #090e1a | Surfaces: #1e293b / #273449
-   Border: #334155 | Accent: #10b981 / #059669 / #15803d
-   Text: #f8fafc / #cbd5e1 / #94a3b8
+   NETFLIX-INSPIRED HIGH-CONTRAST DARK THEME (DESKTOP + MOBILE)
+   Unified Palette: #000000 | #141414 | #1F1F1F | #2A2A2A | #E50914
+   Text: #FFFFFF (primary) | #B3B3B3 (secondary) | #8C8C8C (muted)
 ══════════════════════════════════════════════════════════════════════ */
 html,
 body {
-  background-color: #0f172a !important;
-  color: #f8fafc !important;
+  background-color: #141414 !important;
+  color: #FFFFFF !important;
   color-scheme: dark;
 }
 
@@ -6366,130 +6365,273 @@ body {
 .web-header-top,
 .login-topbar,
 .kp-mobile-header {
-  background: #090e1a !important;
-  border-color: #1e293b !important;
-  color: #f8fafc !important;
+  background: #000000 !important;
+  border-color: #2D2D2D !important;
+  color: #FFFFFF !important;
 }
 
 .web-navbar {
-  background: #0f172a !important;
-  border-bottom: 1px solid #334155 !important;
+  background: #141414 !important;
+  border-bottom: 1px solid #2D2D2D !important;
 }
 
 .web-brand-wordmark,
 .kp-mobile-title,
 .brand-title {
-  color: #f8fafc !important;
-  letter-spacing: 0.01em;
+  color: #E50914 !important;
+  letter-spacing: 0.02em;
 }
 
 .brand-sub,
 .web-profile-name {
-  color: #cbd5e1 !important;
+  color: #B3B3B3 !important;
 }
 
 .web-nav-link {
-  color: #cbd5e1 !important;
+  color: #B3B3B3 !important;
 }
 
 .web-nav-link:hover {
-  color: #f8fafc !important;
-  background: rgba(16, 185, 129, 0.08) !important;
+  color: #FFFFFF !important;
+  background: rgba(255, 255, 255, 0.06) !important;
 }
 
 .web-nav-link.active {
-  color: #6ee7b7 !important;
-  border-bottom-color: #10b981 !important;
+  color: #FFFFFF !important;
+  border-bottom-color: #E50914 !important;
 }
 
 .web-nav-pill {
-  background: #10b981 !important;
-  color: #064e3b !important;
+  background: #E50914 !important;
+  color: #FFFFFF !important;
   font-weight: 800;
 }
 
 .web-profile-trigger,
 .web-profile-dropdown {
-  background: #1e293b !important;
-  border-color: #334155 !important;
-  color: #f8fafc !important;
+  background: #1F1F1F !important;
+  border-color: #333333 !important;
+  color: #FFFFFF !important;
 }
 
 .web-profile-avatar,
 .kp-mobile-logo {
-  background: linear-gradient(135deg, #10b981 0%, #15803d 100%) !important;
-  color: #ffffff !important;
+  background: linear-gradient(135deg, #E50914 0%, #B20710 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(229, 9, 20, 0.35) !important;
 }
 
 .web-profile-dd-head {
-  border-color: #334155 !important;
+  border-color: #2D2D2D !important;
 }
 
 .web-profile-dd-head span {
-  color: #94a3b8 !important;
+  color: #B3B3B3 !important;
 }
 
 .web-profile-dd-item {
-  color: #f8fafc !important;
+  color: #FFFFFF !important;
 }
 
 .web-profile-dd-item:hover {
-  background: #273449 !important;
+  background: #2D2D2D !important;
 }
 
 .web-profile-dd-item.danger {
-  color: #fca5a5 !important;
+  color: #ff7a80 !important;
 }
 
 .web-profile-dd-divider {
-  background: #334155 !important;
+  background: #2D2D2D !important;
 }
 
-/* Mobile bottom nav & settings sheet */
-.kp-mobile-bottom-nav {
-  background: #090e1a !important;
-  border-top: 1px solid #1e293b !important;
-}
-
-.kp-mobile-nav-btn {
-  color: #94a3b8 !important;
-}
-
-.kp-mobile-nav-btn.active {
-  color: #10b981 !important;
-}
-
-.kp-fab-cam {
-  background: linear-gradient(135deg, #10b981 0%, #15803d 100%) !important;
-  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.38) !important;
-  color: #ffffff !important;
-}
-
+/* ── Mobile Home Portal (Netflix Cinema Theme — ZERO invisible text) ── */
 .kp-mobile-settings-btn {
-  background: #1e293b !important;
-  border-color: #334155 !important;
-  color: #cbd5e1 !important;
+  background: #1F1F1F !important;
+  border-color: #333333 !important;
+  color: #FFFFFF !important;
 }
 
 .kp-summary-card {
-  background: linear-gradient(135deg, #064e3b 0%, #0f766e 55%, #15803d 100%) !important;
-  border: 1px solid rgba(110, 231, 183, 0.25) !important;
-  box-shadow: 0 12px 28px rgba(2, 6, 23, 0.5) !important;
+  background: linear-gradient(135deg, #1F1F1F 0%, #210E17 55%, #B20710 100%) !important;
+  border: 1px solid #333333 !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55) !important;
+  color: #FFFFFF !important;
 }
 
+.kp-summary-greeting,
+.kp-stat-col strong {
+  color: #FFFFFF !important;
+}
+
+.kp-summary-sub,
+.kp-stat-col span {
+  color: rgba(255, 255, 255, 0.82) !important;
+}
+
+.kp-exams-card {
+  background: #1F1F1F !important;
+  border: 1px solid #2D2D2D !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5) !important;
+  color: #FFFFFF !important;
+}
+
+.kp-exams-header h2 {
+  color: #FFFFFF !important;
+}
+
+.kp-create-btn {
+  background: #E50914 !important;
+  border: 1px solid #E50914 !important;
+  color: #FFFFFF !important;
+  font-weight: 800 !important;
+}
+
+.kp-create-btn:hover {
+  background: #C11119 !important;
+}
+
+.kp-exams-empty {
+  background: #141414 !important;
+  border-color: #333333 !important;
+  color: #B3B3B3 !important;
+}
+
+.kp-exams-empty strong {
+  color: #FFFFFF !important;
+}
+
+.kp-exam-row {
+  background: #2A2A2A !important;
+  border: 1px solid #3A3A3A !important;
+  color: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+.kp-exam-row:hover,
+.kp-exam-row:active {
+  background: #333333 !important;
+}
+
+.kp-exam-icon {
+  background: rgba(229, 9, 20, 0.16) !important;
+  border: 1px solid rgba(229, 9, 20, 0.35) !important;
+  color: #ff7a80 !important;
+}
+
+.kp-exam-meta strong {
+  color: #FFFFFF !important;
+}
+
+.kp-exam-meta span,
+.kp-exam-items {
+  color: #B3B3B3 !important;
+}
+
+.kp-scan-pill-btn {
+  background: #E50914 !important;
+  border: 1px solid #E50914 !important;
+  color: #FFFFFF !important;
+  font-weight: 800 !important;
+}
+
+.kp-scan-pill-btn:hover {
+  background: #C11119 !important;
+}
+
+/* Mobile Bottom Nav & Center Camera FAB */
+.kp-mobile-bottom-nav,
+.mobile-bottom-nav {
+  background: #000000 !important;
+  border-top: 1px solid #2D2D2D !important;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.65) !important;
+}
+
+.kp-nav-tab,
+.kp-mobile-nav-btn,
+.mobile-nav-item {
+  color: #8C8C8C !important;
+}
+
+.kp-nav-tab.active,
+.kp-mobile-nav-btn.active,
+.mobile-nav-item.active {
+  color: #E50914 !important;
+}
+
+.kp-camera-fab,
+.kp-fab-cam {
+  background: linear-gradient(135deg, #E50914 0%, #B20710 100%) !important;
+  border: 4px solid #141414 !important;
+  box-shadow: 0 8px 22px rgba(229, 9, 20, 0.5) !important;
+  color: #FFFFFF !important;
+}
+
+.kp-camera-label {
+  color: #FFFFFF !important;
+}
+
+/* Mobile Action Sheet, Settings Sheet & Reports */
+.kp-action-sheet,
 .kp-settings-sheet,
 .kp-account-card,
 .kp-quick-btn,
-.kp-settings-row {
-  background: #1e293b !important;
-  border-color: #334155 !important;
-  color: #f8fafc !important;
+.kp-settings-row,
+.kp-report-card,
+.kp-toggle-row {
+  background: #1F1F1F !important;
+  border-color: #333333 !important;
+  color: #FFFFFF !important;
 }
 
+.kp-action-sheet-head {
+  border-color: #2D2D2D !important;
+}
+
+.kp-action-sheet-head h3,
+.kp-report-card-title,
+.kp-settings-header h3 {
+  color: #FFFFFF !important;
+}
+
+.kp-action-sheet-head p,
 .kp-settings-row span,
 .kp-settings-footer,
-.kp-version-tag {
-  color: #94a3b8 !important;
+.kp-version-tag,
+.kp-report-empty,
+.kp-report-avg {
+  color: #B3B3B3 !important;
+}
+
+.kp-action-item,
+.kp-report-row,
+.kp-report-row-btn {
+  background: #2A2A2A !important;
+  border-color: #3A3A3A !important;
+  color: #FFFFFF !important;
+}
+
+.kp-action-item:hover,
+.kp-report-row-btn:hover {
+  background: #333333 !important;
+}
+
+.kp-report-score-pill {
+  background: rgba(229, 9, 20, 0.18) !important;
+  border-color: rgba(229, 9, 20, 0.45) !important;
+  color: #ff7a80 !important;
+}
+
+.kp-sheet-close {
+  background: #2A2A2A !important;
+  border-color: #3A3A3A !important;
+  color: #FFFFFF !important;
+}
+
+.kp-contact-link {
+  background: #2A2A2A !important;
+  border-color: #3A3A3A !important;
+  color: #FFFFFF !important;
 }
 
 /* Cards, Modals & Containers */
@@ -6499,24 +6641,23 @@ body {
 .quiz-list-card,
 .quiz-action-btn,
 .about-profile-card,
-.kp-exam-row,
 .stat-tile,
 .empty-state,
 .help-tip-item {
-  background: #1e293b !important;
-  border-color: #334155 !important;
-  color: #f8fafc !important;
-  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.4) !important;
+  background: #1F1F1F !important;
+  border-color: #2D2D2D !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48) !important;
 }
 
 .login-page-shell {
-  background: #0f172a !important;
-  color: #f8fafc !important;
+  background: #141414 !important;
+  color: #FFFFFF !important;
 }
 
 .login-hero-panel {
-  background: linear-gradient(145deg, #064e3b 0%, #0f172a 65%, #090e1a 100%) !important;
-  border: 1px solid #334155 !important;
+  background: linear-gradient(145deg, #192247 0%, #210E17 55%, #000000 100%) !important;
+  border: 1px solid #2D2D2D !important;
 }
 
 .login-heading,
@@ -6525,7 +6666,7 @@ body {
 .card-title,
 .quiz-card-name,
 h1, h2, h3, h4, h5 {
-  color: #f8fafc !important;
+  color: #FFFFFF !important;
 }
 
 .section-desc,
@@ -6533,111 +6674,110 @@ h1, h2, h3, h4, h5 {
 .quiz-card-meta,
 .quiz-card-date,
 .quiz-sort-label {
-  color: #cbd5e1 !important;
+  color: #B3B3B3 !important;
 }
 
 /* Buttons */
 .btn-primary {
-  background: #10b981 !important;
-  border-color: #10b981 !important;
-  color: #052e16 !important;
+  background: #E50914 !important;
+  border-color: #E50914 !important;
+  color: #FFFFFF !important;
   font-weight: 700;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #059669 !important;
-  border-color: #059669 !important;
-  color: #ffffff !important;
+  background: #C11119 !important;
+  border-color: #C11119 !important;
 }
 
 .btn-secondary,
 .btn-outline {
-  background: #273449 !important;
-  border-color: #334155 !important;
-  color: #f8fafc !important;
+  background: #2A2A2A !important;
+  border-color: #3A3A3A !important;
+  color: #FFFFFF !important;
 }
 
 .btn-secondary:hover:not(:disabled),
 .btn-outline:hover:not(:disabled) {
-  background: #334155 !important;
-  border-color: #475569 !important;
+  background: #3A3A3A !important;
+  border-color: #555555 !important;
 }
 
 .btn-soft {
-  background: rgba(16, 185, 129, 0.14) !important;
-  border-color: rgba(16, 185, 129, 0.38) !important;
-  color: #6ee7b7 !important;
+  background: rgba(229, 9, 20, 0.14) !important;
+  border-color: rgba(229, 9, 20, 0.42) !important;
+  color: #ff7a80 !important;
 }
 
 .login-mode-pill {
-  background: #1e293b !important;
-  border-color: #334155 !important;
-  color: #cbd5e1 !important;
+  background: #232323 !important;
+  border-color: #333333 !important;
+  color: #B3B3B3 !important;
 }
 
 .login-mode-pill.active {
-  background: #10b981 !important;
-  border-color: #10b981 !important;
-  color: #052e16 !important;
+  background: #E50914 !important;
+  border-color: #E50914 !important;
+  color: #FFFFFF !important;
 }
 
 /* Inputs & Selects */
 .input,
 select.input,
 textarea.input {
-  background: #0f172a !important;
-  border-color: #334155 !important;
-  color: #f8fafc !important;
+  background: #141414 !important;
+  border-color: #3A3A3A !important;
+  color: #FFFFFF !important;
 }
 
 .input::placeholder {
-  color: #64748b !important;
+  color: #808080 !important;
 }
 
 .input:focus {
-  border-color: #10b981 !important;
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25) !important;
+  border-color: #E50914 !important;
+  box-shadow: 0 0 0 2px rgba(229, 9, 20, 0.25) !important;
 }
 
 .field label {
-  color: #cbd5e1 !important;
+  color: #B3B3B3 !important;
 }
 
 /* Segmented controls & Answer Key editor */
 .seg-control {
-  background: #0f172a !important;
-  border-color: #334155 !important;
+  background: #141414 !important;
+  border-color: #333333 !important;
 }
 
 .seg-btn {
-  color: #cbd5e1 !important;
+  color: #B3B3B3 !important;
 }
 
 .seg-btn.active {
-  background: #10b981 !important;
-  color: #052e16 !important;
+  background: #E50914 !important;
+  color: #FFFFFF !important;
   font-weight: 700;
 }
 
 .key-row {
-  background: #273449 !important;
-  border-color: #334155 !important;
+  background: #2A2A2A !important;
+  border-color: #3A3A3A !important;
 }
 
 .key-q-num {
-  color: #cbd5e1 !important;
+  color: #B3B3B3 !important;
 }
 
 .key-opt-btn {
-  background: #0f172a !important;
-  border-color: #334155 !important;
-  color: #f8fafc !important;
+  background: #141414 !important;
+  border-color: #3A3A3A !important;
+  color: #FFFFFF !important;
 }
 
 .key-opt-btn.selected {
-  background: #10b981 !important;
-  border-color: #10b981 !important;
-  color: #052e16 !important;
+  background: #E50914 !important;
+  border-color: #E50914 !important;
+  color: #FFFFFF !important;
   font-weight: 800;
 }
 
@@ -6645,33 +6785,33 @@ textarea.input {
 .web-data-table th,
 .results-table th,
 .stats-table th {
-  background: #090e1a !important;
-  color: #f8fafc !important;
-  border-bottom: 1px solid #334155 !important;
+  background: #000000 !important;
+  color: #FFFFFF !important;
+  border-bottom: 1px solid #333333 !important;
 }
 
 .web-data-table td,
 .results-table td,
 .stats-table td {
-  background: #1e293b !important;
-  color: #f8fafc !important;
-  border-bottom: 1px solid #334155 !important;
+  background: #1F1F1F !important;
+  color: #FFFFFF !important;
+  border-bottom: 1px solid #2D2D2D !important;
 }
 
 .web-data-table tr:hover td,
 .results-table tr:hover td {
-  background: #273449 !important;
+  background: #2A2A2A !important;
 }
 
 .web-table-link-btn {
-  color: #6ee7b7 !important;
+  color: #ff7a80 !important;
 }
 
 /* Badges */
 .badge-neutral {
-  background: #273449 !important;
-  color: #e2e8f0 !important;
-  border-color: #334155 !important;
+  background: #2D2D2D !important;
+  color: #E5E5E5 !important;
+  border-color: #3A3A3A !important;
 }
 
 .badge-blue {
@@ -6681,30 +6821,30 @@ textarea.input {
 }
 
 .badge-green {
-  background: rgba(16, 185, 129, 0.18) !important;
-  color: #6ee7b7 !important;
-  border-color: rgba(16, 185, 129, 0.4) !important;
+  background: rgba(34, 197, 94, 0.16) !important;
+  color: #4ade80 !important;
+  border-color: rgba(34, 197, 94, 0.4) !important;
 }
 
 .badge-amber {
-  background: rgba(245, 158, 11, 0.18) !important;
-  color: #fcd34d !important;
+  background: rgba(245, 158, 11, 0.16) !important;
+  color: #fbbf24 !important;
   border-color: rgba(245, 158, 11, 0.4) !important;
 }
 
 /* Footer */
 .web-footer {
-  background: #090e1a !important;
-  border-top: 1px solid #1e293b !important;
-  color: #94a3b8 !important;
+  background: #000000 !important;
+  border-top: 1px solid #2D2D2D !important;
+  color: #B3B3B3 !important;
 }
 
 .web-footer button {
-  color: #cbd5e1 !important;
+  color: #B3B3B3 !important;
 }
 
 .web-footer button:hover {
-  color: #6ee7b7 !important;
+  color: #FFFFFF !important;
 }
 
 /* Keep Printable Answer Sheets STRICTLY white paper + black ink for OMR printing */

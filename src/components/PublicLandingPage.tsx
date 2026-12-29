@@ -20,16 +20,16 @@ interface PublicLandingPageProps {
 
 export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPageProps) {
   return (
-    <div style={{ minHeight: '100vh', background: '#0f172a', color: '#f8fafc', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ minHeight: '100vh', background: '#141414', color: '#FFFFFF', display: 'flex', flexDirection: 'column' }}>
       {/* Top Minimal Header */}
       <header
         style={{
           position: 'sticky',
           top: 0,
           zIndex: 40,
-          background: 'rgba(9, 14, 26, 0.94)',
+          background: 'rgba(0, 0, 0, 0.94)',
           backdropFilter: 'blur(10px)',
-          borderBottom: '1px solid #1e293b',
+          borderBottom: '1px solid #2D2D2D',
         }}
       >
         <div
@@ -49,7 +49,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
                 width: 40,
                 height: 40,
                 borderRadius: 11,
-                background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
+                background: 'linear-gradient(135deg, #E50914 0%, #B20710 100%)',
                 color: '#ffffff',
                 display: 'grid',
                 placeItems: 'center',
@@ -98,9 +98,9 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.45rem',
-              background: 'rgba(16, 185, 129, 0.14)',
-              color: '#6ee7b7',
-              border: '1px solid rgba(16, 185, 129, 0.35)',
+              background: 'rgba(229, 9, 20, 0.14)',
+              color: '#ff7a80',
+              border: '1px solid rgba(229, 9, 20, 0.4)',
               borderRadius: 999,
               padding: '0.28rem 0.85rem',
               fontSize: '0.82rem',
@@ -141,7 +141,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
           >
             <div
               style={{
-                background: 'linear-gradient(135deg, #064e3b 0%, #15803d 100%)',
+                background: 'linear-gradient(135deg, #210E17 0%, #B20710 100%)',
                 color: '#ffffff',
                 padding: '1.85rem 2rem',
                 display: 'flex',
@@ -164,7 +164,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
 
             <div
               style={{
-                background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                background: 'linear-gradient(135deg, #1F1F1F 0%, #000000 100%)',
                 color: '#ffffff',
                 padding: '1.85rem 2rem',
                 display: 'flex',
@@ -220,7 +220,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
         </section>
 
         {/* 2. Full-Width Slate Banner Strip with Android QR & iOS Safari */}
-        <section style={{ background: '#1e293b', borderTop: '1px solid #334155', borderBottom: '1px solid #334155', color: '#f8fafc', padding: '1.35rem 1.5rem' }}>
+        <section style={{ background: '#000000', borderTop: '1px solid #2D2D2D', borderBottom: '1px solid #2D2D2D', color: '#FFFFFF', padding: '1.35rem 1.5rem' }}>
           <div
             style={{
               maxWidth: 1040,
@@ -372,19 +372,19 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
         {/* 4. Vision & Mission Strip */}
         <section style={{ maxWidth: 980, margin: '0 auto', padding: '0.5rem 1.5rem 3rem' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.15rem' }}>
-            <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.32)', borderRadius: 16, padding: '1.35rem 1.5rem' }}>
-              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#6ee7b7', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
+            <div style={{ background: 'rgba(229, 9, 20, 0.12)', border: '1px solid rgba(229, 9, 20, 0.35)', borderRadius: 16, padding: '1.35rem 1.5rem' }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#ff7a80', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
                 Our Vision
               </div>
-              <p style={{ margin: 0, fontSize: '1rem', color: '#e2e8f0', lineHeight: 1.6 }}>
+              <p style={{ margin: 0, fontSize: '1rem', color: '#E5E5E5', lineHeight: 1.6 }}>
                 Every Filipino classroom empowered by instant, data-driven assessment insights so no learner is left behind.
               </p>
             </div>
-            <div style={{ background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.32)', borderRadius: 16, padding: '1.35rem 1.5rem' }}>
-              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#93c5fd', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
+            <div style={{ background: '#1F1F1F', border: '1px solid #333333', borderRadius: 16, padding: '1.35rem 1.5rem' }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
                 Our Mission
               </div>
-              <p style={{ margin: 0, fontSize: '1rem', color: '#e2e8f0', lineHeight: 1.6 }}>
+              <p style={{ margin: 0, fontSize: '1rem', color: '#B3B3B3', lineHeight: 1.6 }}>
                 To automate paper checking, uncover Least Mastered Skills and distractor misconceptions, and equip teachers with actionable remediation strategies.
               </p>
             </div>
@@ -393,7 +393,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
       </main>
 
       {/* 5. Clean Dark Footer */}
-      <footer style={{ background: '#090e1a', borderTop: '1px solid #1e293b', color: '#cbd5e1', padding: '2rem 1.5rem' }}>
+      <footer style={{ background: '#000000', borderTop: '1px solid #2D2D2D', color: '#B3B3B3', padding: '2rem 1.5rem' }}>
         <div
           style={{
             maxWidth: 1040,
@@ -425,7 +425,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
             <button
               type="button"
               onClick={onOpenSignup}
-              style={{ background: '#16a34a', border: 'none', color: '#ffffff', borderRadius: 8, padding: '0.45rem 0.95rem', cursor: 'pointer', fontWeight: 700 }}
+              style={{ background: '#E50914', border: 'none', color: '#ffffff', borderRadius: 8, padding: '0.45rem 0.95rem', cursor: 'pointer', fontWeight: 700 }}
             >
               Get Started
             </button>
