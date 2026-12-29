@@ -429,17 +429,40 @@ export async function exportLocalSheetsToFolder(
       dirs = await getAuthorizedFolders(userId, true);
     }
     if (dirs) {
+      const sectionDirCache = new Map<string, FileSystemDirectoryHandle>();
+      const getSectionDir = async (secName: string) => {
+        let dir = sectionDirCache.get(secName);
+        if (!dir) {
+          dir = await dirs.sheetsDir.getDirectoryHandle(secName, { create: true });
+          sectionDirCache.set(secName, dir);
+        }
+        return dir;
+      };
+
+      // Pre-open unique section folders once
+      const uniqueSections = Array.from(
+        new Set(all.map((item) => sanitizeFilePart(item.quizClass || 'Unassigned') || 'Unassigned')),
+      );
+      await Promise.all(uniqueSections.map((sec) => getSectionDir(sec)));
+
+      // Write sheets in parallel batches for much faster saving
+      const BATCH_SIZE = 8;
       let savedCount = 0;
-      for (const item of all) {
-        const secName = sanitizeFilePart(item.quizClass || 'Unassigned') || 'Unassigned';
-        const sectionDir = await dirs.sheetsDir.getDirectoryHandle(secName, { create: true });
-        const ext = item.imageDataUrl.startsWith('data:image/png') ? 'png' : 'jpg';
-        const fileName = `${sanitizeFilePart(item.testTitle)}_${sanitizeFilePart(item.studentName)}_${sanitizeFilePart(item.scanmoId)}.${ext}`;
-        const fileHandle = await sectionDir.getFileHandle(fileName, { create: true });
-        const writable = await fileHandle.createWritable();
-        await writable.write(dataUrlToBlob(item.imageDataUrl));
-        await writable.close();
-        savedCount += 1;
+      for (let i = 0; i < all.length; i += BATCH_SIZE) {
+        const batch = all.slice(i, i + BATCH_SIZE);
+        await Promise.all(
+          batch.map(async (item) => {
+            const secName = sanitizeFilePart(item.quizClass || 'Unassigned') || 'Unassigned';
+            const sectionDir = await getSectionDir(secName);
+            const ext = item.imageDataUrl.startsWith('data:image/png') ? 'png' : 'jpg';
+            const fileName = `${sanitizeFilePart(item.testTitle)}_${sanitizeFilePart(item.studentName)}_${sanitizeFilePart(item.scanmoId)}.${ext}`;
+            const fileHandle = await sectionDir.getFileHandle(fileName, { create: true });
+            const writable = await fileHandle.createWritable();
+            await writable.write(dataUrlToBlob(item.imageDataUrl));
+            await writable.close();
+          }),
+        );
+        savedCount += batch.length;
       }
       return { savedCount, mode: 'folder' };
     }

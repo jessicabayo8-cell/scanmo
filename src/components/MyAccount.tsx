@@ -291,20 +291,26 @@ export function MyAccount({
         workspaceData?.results ?? [],
       );
       if (res.savedCount === 0) {
+        const msg = 'No captured answer sheet images found yet. Scan a paper first!';
         setLocalStatusMsg({
           type: 'err',
-          text: 'No captured answer sheet images found yet. Scan a paper first!',
+          text: msg,
         });
+        window.alert(msg);
       } else if (res.mode === 'folder') {
+        const msg = `Saved successfully! ${res.savedCount} scanned answer sheet(s) saved into your device folder.`;
         setLocalStatusMsg({
           type: 'ok',
-          text: `Saved ${res.savedCount} scanned answer sheet(s) into "KeyPop Scanned Sheets" folder on your device!`,
+          text: msg,
         });
+        window.alert(msg);
       } else {
+        const msg = `Saved successfully! Downloaded backup file with ${res.savedCount} scanned answer sheet(s).`;
         setLocalStatusMsg({
           type: 'ok',
-          text: `Downloaded backup file with ${res.savedCount} scanned answer sheet(s).`,
+          text: msg,
         });
+        window.alert(msg);
       }
     } catch (err) {
       if ((err as { name?: string })?.name !== 'AbortError') {
