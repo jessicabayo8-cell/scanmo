@@ -6638,9 +6638,20 @@ body {
 }
 
 .kp-report-score-pill {
-  background: rgba(229, 9, 20, 0.18) !important;
-  border-color: rgba(229, 9, 20, 0.45) !important;
-  color: #ff7a80 !important;
+  background: rgba(200, 30, 43, 0.22) !important;
+  border-color: rgba(248, 113, 113, 0.42) !important;
+  color: #fecaca !important;
+  font-weight: 800 !important;
+}
+
+.kp-online-links-head h2,
+html.kp-light-mode .kp-online-links-head h2 {
+  color: #FFFFFF !important;
+}
+
+.kp-online-links-head p,
+html.kp-light-mode .kp-online-links-head p {
+  color: #F4F4F5 !important;
 }
 
 .kp-sheet-close {
@@ -7172,6 +7183,37 @@ html.kp-light-mode .kp-nav-tab.active,
 html.kp-light-mode .kp-mobile-nav-btn.active,
 html.kp-light-mode .mobile-nav-item.active {
   color: #E50914 !important;
+}
+
+html.kp-light-mode .kp-camera-label {
+  color: #18181B !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+}
+
+html:not(.kp-light-mode) .kp-camera-label {
+  color: #FFFFFF !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.04em !important;
+}
+
+html.kp-light-mode .kp-report-score-pill {
+  background: #FEE2E2 !important;
+  border-color: #FCA5A5 !important;
+  color: #991B1B !important;
+  font-weight: 800 !important;
+}
+
+html.kp-light-mode .badge-red {
+  background: #FEE2E2 !important;
+  border-color: #FCA5A5 !important;
+  color: #991B1B !important;
+}
+
+html:not(.kp-light-mode) .badge-red {
+  background: rgba(200, 30, 43, 0.22) !important;
+  border-color: rgba(248, 113, 113, 0.42) !important;
+  color: #FECACA !important;
 }
 
 html.kp-light-mode .kp-camera-fab,

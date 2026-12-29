@@ -101,15 +101,16 @@ export function StudentOnlineLinksModal({
           flexDirection: 'column',
           padding: 0,
           overflow: 'hidden',
-          border: '1px solid #bbf7d0',
-          boxShadow: '0 20px 55px rgba(15, 23, 42, 0.35)',
+          border: '1px solid var(--border-strong)',
+          boxShadow: '0 20px 55px rgba(0, 0, 0, 0.45)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
+          className="kp-online-links-head"
           style={{
-            background: 'linear-gradient(135deg, #14532d 0%, #15803d 100%)',
+            background: 'linear-gradient(135deg, #18181B 0%, #2B1218 55%, #991B1B 100%)',
             color: '#ffffff',
             padding: '1rem 1.2rem 0.9rem',
             position: 'relative',
@@ -139,15 +140,15 @@ export function StudentOnlineLinksModal({
           </button>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.25rem' }}>
-            <Link2 size={17} color="#fef08a" />
-            <span style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#fef08a' }}>
+            <Link2 size={17} color="#fde047" />
+            <span style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#fde047' }}>
               Personalized Online Answer Sheet Links
             </span>
           </div>
-          <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, paddingRight: '2rem' }}>
+          <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, paddingRight: '2rem', color: '#ffffff' }}>
             {quiz.name} ({quiz.questionCount} Items)
           </h2>
-          <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#dcfce7' }}>
+          <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#f4f4f5' }}>
             Pick a student below to copy their personal link. When they open it, their info is pre-filled automatically, and you&apos;ll be notified when they submit!
           </p>
         </div>
@@ -156,8 +157,8 @@ export function StudentOnlineLinksModal({
         <div
           style={{
             padding: '0.8rem 1.1rem',
-            borderBottom: '1px solid #e2e8f0',
-            background: '#f8fafc',
+            borderBottom: '1px solid var(--border)',
+            background: 'var(--bg-subtle)',
             display: 'flex',
             flexDirection: 'column',
             gap: '0.55rem',
@@ -172,7 +173,7 @@ export function StudentOnlineLinksModal({
                   left: '0.65rem',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  color: '#64748b',
+                  color: 'var(--text-muted)',
                 }}
               />
               <input
@@ -217,7 +218,7 @@ export function StudentOnlineLinksModal({
         {/* Student List */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '0.85rem 1.1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           {filteredStudents.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '2rem 1rem', color: '#64748b' }}>
+            <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-secondary)' }}>
               <Users size={28} style={{ marginBottom: '0.4rem', opacity: 0.6 }} />
               <p style={{ margin: 0, fontSize: '0.88rem' }}>
                 {students.length === 0
@@ -239,18 +240,18 @@ export function StudentOnlineLinksModal({
                     justifyContent: 'space-between',
                     gap: '0.6rem',
                     padding: '0.6rem 0.75rem',
-                    border: isCopied ? '1.5px solid #22c55e' : '1px solid #e2e8f0',
-                    background: isCopied ? '#f0fdf4' : '#ffffff',
+                    border: isCopied ? '1.5px solid var(--green-border)' : '1px solid var(--border)',
+                    background: isCopied ? 'var(--green-bg)' : 'var(--bg-subtle)',
                     borderRadius: 10,
                     flexWrap: 'wrap',
                   }}
                 >
                   <div style={{ minWidth: 160, flex: 1 }}>
-                    <strong style={{ display: 'block', fontSize: '0.9rem', color: '#0f172a' }}>
+                    <strong style={{ display: 'block', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
                       {stu.fullName}
                     </strong>
-                    <span style={{ display: 'block', fontSize: '0.76rem', color: '#64748b' }}>
-                      ID: <strong>{stu.scanmoId || '—'}</strong> •{' '}
+                    <span style={{ display: 'block', fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                      ID: <strong style={{ color: 'var(--text-primary)' }}>{stu.scanmoId || '—'}</strong> •{' '}
                       {stu.quizClass || `${stu.gradeLevel} ${stu.section}`.trim() || 'No Section'}
                     </span>
                   </div>

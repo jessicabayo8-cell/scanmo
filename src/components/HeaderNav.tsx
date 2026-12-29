@@ -430,7 +430,7 @@ export function HeaderNav({
           >
             <Camera size={32} strokeWidth={2.2} />
           </button>
-          <span className="kp-camera-label">Check</span>
+          <span className="kp-camera-label">CHECK</span>
         </div>
 
         <button
