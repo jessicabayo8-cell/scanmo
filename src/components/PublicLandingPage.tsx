@@ -20,16 +20,16 @@ interface PublicLandingPageProps {
 
 export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPageProps) {
   return (
-    <div style={{ minHeight: '100vh', background: '#ffffff', color: '#0f172a', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ minHeight: '100vh', background: '#0f172a', color: '#f8fafc', display: 'flex', flexDirection: 'column' }}>
       {/* Top Minimal Header */}
       <header
         style={{
           position: 'sticky',
           top: 0,
           zIndex: 40,
-          background: 'rgba(255, 255, 255, 0.96)',
+          background: 'rgba(9, 14, 26, 0.94)',
           backdropFilter: 'blur(10px)',
-          borderBottom: '1px solid #e2e8f0',
+          borderBottom: '1px solid #1e293b',
         }}
       >
         <div
@@ -59,10 +59,10 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
               <KeyPopLogo size={22} variant="solid" />
             </div>
             <div>
-              <div style={{ fontSize: '1.22rem', fontWeight: 900, letterSpacing: '-0.02em', color: '#0f172a', lineHeight: 1.1 }}>
+              <div style={{ fontSize: '1.22rem', fontWeight: 900, letterSpacing: '-0.02em', color: '#f8fafc', lineHeight: 1.1 }}>
                 KEYPOP
               </div>
-              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#64748b' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#94a3b8' }}>
                 Project KEYPOP &bull; Classroom OMR &amp; Yield Profiling
               </div>
             </div>
@@ -98,9 +98,9 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.45rem',
-              background: '#ecfdf5',
-              color: '#15803d',
-              border: '1px solid #bbf7d0',
+              background: 'rgba(16, 185, 129, 0.14)',
+              color: '#6ee7b7',
+              border: '1px solid rgba(16, 185, 129, 0.35)',
               borderRadius: 999,
               padding: '0.28rem 0.85rem',
               fontSize: '0.82rem',
@@ -117,7 +117,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
               margin: '0 auto 1.35rem',
               fontSize: '2rem',
               fontWeight: 700,
-              color: '#0f172a',
+              color: '#f8fafc',
               letterSpacing: '-0.02em',
               lineHeight: 1.2,
               maxWidth: 740,
@@ -133,8 +133,8 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
               gridTemplateColumns: '1fr 1fr',
               borderRadius: 14,
               overflow: 'hidden',
-              border: '1px solid #cbd5e1',
-              boxShadow: '0 14px 34px rgba(15, 23, 42, 0.08)',
+              border: '1px solid #334155',
+              boxShadow: '0 14px 34px rgba(2, 6, 23, 0.45)',
               textAlign: 'left',
               marginBottom: '1.35rem',
             }}
@@ -191,7 +191,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
               margin: '0 auto 1.2rem',
               fontSize: '1.65rem',
               fontWeight: 600,
-              color: '#1e293b',
+              color: '#cbd5e1',
               letterSpacing: '-0.015em',
             }}
           >
@@ -220,7 +220,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
         </section>
 
         {/* 2. Full-Width Slate Banner Strip with Android QR & iOS Safari */}
-        <section style={{ background: '#334155', color: '#ffffff', padding: '1.35rem 1.5rem' }}>
+        <section style={{ background: '#1e293b', borderTop: '1px solid #334155', borderBottom: '1px solid #334155', color: '#f8fafc', padding: '1.35rem 1.5rem' }}>
           <div
             style={{
               maxWidth: 1040,
@@ -276,7 +276,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
                 <Smartphone size={28} style={{ color: '#15803d' }} />
                 <h3 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800 }}>Bring Your Own Device</h3>
               </div>
-              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#475569', fontSize: '0.98rem', lineHeight: 1.65 }}>
+              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#cbd5e1', fontSize: '0.98rem', lineHeight: 1.65 }}>
                 <li>Use the Android app or iPhone Safari camera you already carry</li>
                 <li>Works offline in class — scanned sheets stay saved locally</li>
                 <li>Instant feedback and score checking in seconds</li>
@@ -288,7 +288,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
                 <MonitorSmartphone size={28} style={{ color: '#1d4ed8' }} />
                 <h3 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800 }}>Companion Website</h3>
               </div>
-              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#475569', fontSize: '0.98rem', lineHeight: 1.65 }}>
+              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#cbd5e1', fontSize: '0.98rem', lineHeight: 1.65 }}>
                 <li>Create Pre-Tests, Post-Tests, Long Quizzes, Summative &amp; Term Exams</li>
                 <li>Bulk import school rosters with unique LRNs &amp; KeyPop IDs</li>
                 <li>Export A4 DOCX reports, CSV spreadsheets &amp; sync to eCR</li>
@@ -300,7 +300,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
                 <Printer size={28} style={{ color: '#7e22ce' }} />
                 <h3 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800 }}>Flexible Answer Sheets</h3>
               </div>
-              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#475569', fontSize: '0.98rem', lineHeight: 1.65 }}>
+              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#cbd5e1', fontSize: '0.98rem', lineHeight: 1.65 }}>
                 <li>Standard 20-, 25-, 50-, and 60-item sheets (A–D or A–E)</li>
                 <li>4-up A4 DOCX, PDF, or HD PNG ready for ordinary bond paper</li>
                 <li>Pre-filled student names, sections &amp; 5-digit KeyPop IDs</li>
@@ -312,7 +312,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
                 <Globe size={28} style={{ color: '#0284c7' }} />
                 <h3 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800 }}>Online Student Quiz Portal</h3>
               </div>
-              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#475569', fontSize: '0.98rem', lineHeight: 1.65 }}>
+              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#cbd5e1', fontSize: '0.98rem', lineHeight: 1.65 }}>
                 <li>Share a single link for remote or asynchronous learners</li>
                 <li>Built-in one-submission-per-student guard</li>
                 <li>Automatic score sync &amp; live teacher notifications</li>
@@ -324,7 +324,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
                 <BarChart3 size={28} style={{ color: '#16a34a' }} />
                 <h3 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800 }}>Yield Profiling &amp; Bar Graphs</h3>
               </div>
-              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#475569', fontSize: '0.98rem', lineHeight: 1.65 }}>
+              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#cbd5e1', fontSize: '0.98rem', lineHeight: 1.65 }}>
                 <li>Instant Mean, Median, Mode, MPS, SD &amp; Grade/Section Rankings</li>
                 <li>Color-coded Grade 7–10 bar graphs (Top, Average, Low Performing)</li>
                 <li>DepEd Item Analysis (Difficulty &amp; Discrimination Index)</li>
@@ -336,7 +336,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
                 <Target size={28} style={{ color: '#dc2626' }} />
                 <h3 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800 }}>Optimized Pedagogy</h3>
               </div>
-              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#475569', fontSize: '0.98rem', lineHeight: 1.65 }}>
+              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#cbd5e1', fontSize: '0.98rem', lineHeight: 1.65 }}>
                 <li>Item-level distractor pattern &amp; misconception detection</li>
                 <li>Tier 1–3 failing-learner watchlist with tailored remediation plans</li>
                 <li>1-click Actionable Remediation Plan A4 DOCX export</li>
@@ -348,7 +348,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
                 <Award size={28} style={{ color: '#b45309' }} />
                 <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700 }}>Statistical Yield Analytics</h3>
               </div>
-              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#475569', fontSize: '0.98rem', lineHeight: 1.65 }}>
+              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#cbd5e1', fontSize: '0.98rem', lineHeight: 1.65 }}>
                 <li>KR-20 test reliability coefficient &amp; DepEd proficiency levels</li>
                 <li>Pre-Test vs. Post-Test Paired t-test, Cohen&apos;s d &amp; Hake&apos;s Gain</li>
                 <li>1-click Chapter IV Statistical Report DOCX with APA narrative</li>
@@ -360,7 +360,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
                 <ShieldCheck size={28} style={{ color: '#0f766e' }} />
                 <h3 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 800 }}>School-Isolated &amp; Protected</h3>
               </div>
-              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#475569', fontSize: '0.98rem', lineHeight: 1.65 }}>
+              <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#cbd5e1', fontSize: '0.98rem', lineHeight: 1.65 }}>
                 <li>Multi-school data isolation with Super Admin, Dept Admin &amp; Teacher roles</li>
                 <li>Shared centralized school roster across all faculty members</li>
                 <li>Protected by rate limiting and Cloudflare Turnstile verification</li>
@@ -372,19 +372,19 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
         {/* 4. Vision & Mission Strip */}
         <section style={{ maxWidth: 980, margin: '0 auto', padding: '0.5rem 1.5rem 3rem' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.15rem' }}>
-            <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 16, padding: '1.35rem 1.5rem' }}>
-              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#15803d', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
+            <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.32)', borderRadius: 16, padding: '1.35rem 1.5rem' }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#6ee7b7', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
                 Our Vision
               </div>
-              <p style={{ margin: 0, fontSize: '1rem', color: '#14532d', lineHeight: 1.6 }}>
+              <p style={{ margin: 0, fontSize: '1rem', color: '#e2e8f0', lineHeight: 1.6 }}>
                 Every Filipino classroom empowered by instant, data-driven assessment insights so no learner is left behind.
               </p>
             </div>
-            <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 16, padding: '1.35rem 1.5rem' }}>
-              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
+            <div style={{ background: 'rgba(59, 130, 246, 0.1)', border: '1px solid rgba(59, 130, 246, 0.32)', borderRadius: 16, padding: '1.35rem 1.5rem' }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#93c5fd', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 6 }}>
                 Our Mission
               </div>
-              <p style={{ margin: 0, fontSize: '1rem', color: '#1e3a8a', lineHeight: 1.6 }}>
+              <p style={{ margin: 0, fontSize: '1rem', color: '#e2e8f0', lineHeight: 1.6 }}>
                 To automate paper checking, uncover Least Mastered Skills and distractor misconceptions, and equip teachers with actionable remediation strategies.
               </p>
             </div>
@@ -393,7 +393,7 @@ export function PublicLandingPage({ onOpenLogin, onOpenSignup }: PublicLandingPa
       </main>
 
       {/* 5. Clean Dark Footer */}
-      <footer style={{ background: '#1e293b', color: '#cbd5e1', padding: '2rem 1.5rem' }}>
+      <footer style={{ background: '#090e1a', borderTop: '1px solid #1e293b', color: '#cbd5e1', padding: '2rem 1.5rem' }}>
         <div
           style={{
             maxWidth: 1040,
