@@ -540,13 +540,6 @@ export function App() {
         // Only overwrite local state if queue is empty (all offline work safely synced)
         if (loadPendingQueue(currentUser.id).length === 0) {
           const cached = loadCachedWorkspace(currentUser.id);
-          const alreadySyncedOnce = (() => {
-            try {
-              return localStorage.getItem(`keypop.cloudSyncedOnce.${currentUser.id}`) === '1';
-            } catch {
-              return false;
-            }
-          })();
           const cloudIsEmpty =
             data.students.length === 0 &&
             data.results.length === 0 &&
@@ -557,24 +550,29 @@ export function App() {
               cached!.results.length > 0 ||
               (cached!.quizzes?.length ?? 0) > 0);
 
-          if (!alreadySyncedOnce && cloudIsEmpty && localHasData && cached) {
-            try {
-              localStorage.setItem(`keypop.cloudSyncedOnce.${currentUser.id}`, '1');
-            } catch {
-              // ignore
-            }
-            // One-time auto-recover of teacher's cached students/quizzes/results into a brand-new cloud DB
+          if (cloudIsEmpty && localHasData && cached) {
+            // Auto-recover teacher's cached students/quizzes/results into a fresh/empty cloud DB (e.g. after DB switch or redeploy)
+            const safeCachedQuizzes = (cached.quizzes ?? []).filter(
+              (q) => !deletedQuizIdsRef.current.has(q.id),
+            );
+            const safeCachedStudents = (cached.students ?? []).filter(
+              (s) => !deletedStudentIdsRef.current.has(s.id),
+            );
+            const safeCachedResults = (cached.results ?? []).filter(
+              (r) => !deletedResultIdsRef.current.has(r.id),
+            );
             void fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
-                students: cached.students,
-                results: cached.results,
+                students: safeCachedStudents,
+                results: safeCachedResults,
                 sheetMeta: cached.sheetMeta,
                 answerKey: cached.answerKey,
-                quizzes: cached.quizzes ?? [],
+                quizzes: safeCachedQuizzes,
               }),
             }).catch(() => {});
+            hydratedRef.current = true;
             return;
           }
 
@@ -584,6 +582,26 @@ export function App() {
           const cleanStudents = data.students.filter((s) => !deletedStudentIdsRef.current.has(s.id));
           const cleanResults = data.results.filter((r) => !deletedResultIdsRef.current.has(r.id));
           const cleanQuizzes = (data.quizzes ?? []).filter((q) => !deletedQuizIdsRef.current.has(q.id));
+
+          // Merge local cached quizzes with cloud quizzes so ongoing work / newly created quizzes are NEVER wiped
+          const localQuizzes = (cached?.quizzes ?? []).filter((q) => !deletedQuizIdsRef.current.has(q.id));
+          const mergedQuizMap = new Map<string, Quiz>();
+          for (const q of cleanQuizzes) mergedQuizMap.set(q.id, q);
+          let hasMissingLocalQuiz = false;
+          for (const q of localQuizzes) {
+            if (!mergedQuizMap.has(q.id)) {
+              mergedQuizMap.set(q.id, q);
+              hasMissingLocalQuiz = true;
+            }
+          }
+          const mergedQuizzes = Array.from(mergedQuizMap.values());
+          if (hasMissingLocalQuiz) {
+            void fetch(`/api/sync?userId=${encodeURIComponent(currentUser.id)}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ quizzes: mergedQuizzes }),
+            }).catch(() => {});
+          }
 
           setStudents((prev) =>
             currentUser.schoolName || currentUser.schoolId
@@ -634,7 +652,16 @@ export function App() {
           });
           setSheetMeta(data.sheetMeta);
           setAnswerKey(data.answerKey);
-          setQuizzes(cleanQuizzes);
+          setQuizzes((prev) => {
+            const byId = new Map<string, Quiz>();
+            for (const q of mergedQuizzes) byId.set(q.id, q);
+            for (const q of prev) {
+              if (!deletedQuizIdsRef.current.has(q.id) && !byId.has(q.id)) {
+                byId.set(q.id, q);
+              }
+            }
+            return Array.from(byId.values());
+          });
           setEcrSheetUrl(nextSheetUrl);
           setEcrScriptUrl(nextScriptUrl);
           setEcrSectionLinks(nextSectionLinks);
@@ -655,11 +682,11 @@ export function App() {
             // ignore
           }
           saveCachedWorkspace(currentUser.id, {
-            students: data.students,
-            results: data.results,
+            students: cleanStudents,
+            results: cleanResults,
             sheetMeta: data.sheetMeta,
             answerKey: data.answerKey,
-            quizzes: data.quizzes ?? [],
+            quizzes: mergedQuizzes,
             ecrSheetUrl: nextSheetUrl,
             ecrScriptUrl: nextScriptUrl,
             ecrSectionLinks: nextSectionLinks,
