@@ -426,21 +426,21 @@ export function HomeDashboard({
           style={{
             padding: '2rem 2.25rem',
             borderRadius: 20,
-            background: '#1F1F1F',
-            border: '1px solid #2D2D2D',
-            boxShadow: '0 10px 30px rgba(0, 0, 0, 0.5)',
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border)',
+            boxShadow: 'var(--shadow-sm)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1.5rem' }}>
             <div style={{ flex: '1 1 540px' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', background: 'rgba(229, 9, 20, 0.16)', color: '#ff7a80', border: '1px solid rgba(229, 9, 20, 0.4)', borderRadius: 999, padding: '0.32rem 0.9rem', fontSize: '0.88rem', fontWeight: 800, marginBottom: '0.85rem' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', background: 'var(--accent-soft)', color: 'var(--accent)', border: '1px solid var(--accent-border)', borderRadius: 999, padding: '0.32rem 0.9rem', fontSize: '0.88rem', fontWeight: 800, marginBottom: '0.85rem' }}>
                 <ScanLine size={16} />
                 <span>Project KEYPOP &bull; {getGreeting()}, {currentUserName}</span>
               </div>
-              <h1 style={{ margin: '0 0 0.65rem', fontSize: '2.2rem', fontWeight: 900, color: '#FFFFFF', lineHeight: 1.18, letterSpacing: '-0.025em' }}>
+              <h1 style={{ margin: '0 0 0.65rem', fontSize: '2.2rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.18, letterSpacing: '-0.025em' }}>
                 Knowledge Evaluation &amp; Yield Profiling for Optimized Pedagogy
               </h1>
-              <p style={{ margin: '0 0 1.35rem', fontSize: '1.06rem', color: '#B3B3B3', lineHeight: 1.6, maxWidth: 680 }}>
+              <p style={{ margin: '0 0 1.35rem', fontSize: '1.06rem', color: 'var(--text-secondary)', lineHeight: 1.6, maxWidth: 680 }}>
                 Create quizzes and answer keys, print OMR sheets, import student rosters, and download DepEd MPS, Item Analysis, Remediation Plans, and Research reports directly from this workspace.
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.7rem' }}>
@@ -464,19 +464,19 @@ export function HomeDashboard({
             </div>
 
             <div style={{ flex: '1 1 380px', display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
-              <div style={{ background: 'rgba(229, 9, 20, 0.12)', border: '1px solid rgba(229, 9, 20, 0.35)', borderRadius: 16, padding: '1.15rem 1.35rem' }}>
-                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#ff7a80', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>
+              <div style={{ background: 'var(--accent-soft)', border: '1px solid var(--accent-border)', borderRadius: 16, padding: '1.15rem 1.35rem' }}>
+                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--accent)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>
                   Our Vision
                 </div>
-                <p style={{ margin: 0, fontSize: '0.98rem', color: '#E5E5E5', lineHeight: 1.55 }}>
+                <p style={{ margin: 0, fontSize: '0.98rem', color: 'var(--text-primary)', lineHeight: 1.55 }}>
                   Every Filipino classroom empowered by instant, data-driven assessment insights so no learner is left behind.
                 </p>
               </div>
-              <div style={{ background: '#141414', border: '1px solid #333333', borderRadius: 16, padding: '1.15rem 1.35rem' }}>
-                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>
+              <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 16, padding: '1.15rem 1.35rem' }}>
+                <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>
                   Our Mission
                 </div>
-                <p style={{ margin: 0, fontSize: '0.98rem', color: '#B3B3B3', lineHeight: 1.55 }}>
+                <p style={{ margin: 0, fontSize: '0.98rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
                   To automate paper checking, uncover Least Mastered Skills and distractor misconceptions, and equip teachers with actionable remediation strategies.
                 </p>
               </div>
@@ -488,11 +488,11 @@ export function HomeDashboard({
         <section className="card" style={{ padding: '1.65rem 1.85rem', borderRadius: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.1rem' }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: '#FFFFFF', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Download size={20} style={{ color: '#E50914' }} />
+              <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Download size={20} style={{ color: 'var(--accent)' }} />
                 <span>Reports &amp; Printable Downloads</span>
               </h2>
-              <p style={{ margin: '0.25rem 0 0', fontSize: '0.98rem', color: '#B3B3B3' }}>
+              <p style={{ margin: '0.25rem 0 0', fontSize: '0.98rem', color: 'var(--text-secondary)' }}>
                 Select an assessment and section below to download any DOCX report, CSV spreadsheet, or Answer Sheet.
               </p>
             </div>
@@ -527,15 +527,15 @@ export function HomeDashboard({
           </div>
 
           {exportNotice && (
-            <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 10, background: 'rgba(229, 9, 20, 0.14)', border: '1px solid rgba(229, 9, 20, 0.4)', color: '#ff7a80', fontSize: '0.96rem', fontWeight: 700 }}>
+            <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 10, background: 'var(--accent-soft)', border: '1px solid var(--accent-border)', color: 'var(--accent)', fontSize: '0.96rem', fontWeight: 700 }}>
               {exportNotice}
             </div>
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1rem' }}>
-            <div style={{ background: '#141414', border: '1px solid #2D2D2D', borderRadius: 14, padding: '1.15rem 1.25rem' }}>
-              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#FFFFFF', marginBottom: '0.7rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <FileText size={18} style={{ color: '#E50914' }} />
+            <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 14, padding: '1.15rem 1.25rem' }}>
+              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.7rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <FileText size={18} style={{ color: 'var(--accent)' }} />
                 <span>A4 Word Reports (.DOCX)</span>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
@@ -567,9 +567,9 @@ export function HomeDashboard({
               </div>
             </div>
 
-            <div style={{ background: '#141414', border: '1px solid #2D2D2D', borderRadius: 14, padding: '1.15rem 1.25rem' }}>
-              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#FFFFFF', marginBottom: '0.7rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-                <FileSpreadsheet size={18} style={{ color: '#E50914' }} />
+            <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 14, padding: '1.15rem 1.25rem' }}>
+              <div style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '0.7rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <FileSpreadsheet size={18} style={{ color: 'var(--accent)' }} />
                 <span>Spreadsheets (.CSV) &amp; Answer Sheets</span>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
@@ -598,13 +598,13 @@ export function HomeDashboard({
           </div>
 
           {/* Local-Only School Header & Footer Banners */}
-          <div style={{ marginTop: '1rem', padding: '1rem 1.2rem', borderRadius: 14, background: '#141414', border: '1px solid #333333', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
+          <div style={{ marginTop: '1rem', padding: '1rem 1.2rem', borderRadius: 14, background: 'var(--bg-subtle)', border: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '1rem' }}>
             <div>
-              <strong style={{ fontSize: '1rem', color: '#FFFFFF', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <ImageIcon size={17} style={{ color: '#E50914' }} />
+              <strong style={{ fontSize: '1rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <ImageIcon size={17} style={{ color: 'var(--accent)' }} />
                 <span>School Header &amp; Footer Banners (Saved Locally on This PC Only)</span>
               </strong>
-              <span style={{ fontSize: '0.92rem', color: '#B3B3B3' }}>
+              <span style={{ fontSize: '0.92rem', color: 'var(--text-secondary)' }}>
                 Used in A4 DOCX reports — stored on your computer only so your cloud database stays fast.
               </span>
             </div>
@@ -637,10 +637,10 @@ export function HomeDashboard({
         <section className="card" style={{ padding: '1.65rem 1.85rem', borderRadius: 18 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.75rem' }}>
             <div>
-              <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: '#FFFFFF' }}>
+              <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: 'var(--text-primary)' }}>
                 Recent Assessments
               </h2>
-              <p style={{ margin: '0.2rem 0 0', fontSize: '0.96rem', color: '#B3B3B3' }}>
+              <p style={{ margin: '0.2rem 0 0', fontSize: '0.96rem', color: 'var(--text-secondary)' }}>
                 Open any test to edit the answer key, inspect DepEd Item Analysis, or copy student quiz links.
               </p>
             </div>
@@ -651,8 +651,8 @@ export function HomeDashboard({
           </div>
 
           {quizzes.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '1.75rem 1rem', background: '#141414', borderRadius: 12, border: '1px dashed #333333' }}>
-              <p style={{ margin: '0 0 0.85rem', fontSize: '1rem', color: '#B3B3B3' }}>
+            <div style={{ textAlign: 'center', padding: '1.75rem 1rem', background: 'var(--bg-subtle)', borderRadius: 12, border: '1px dashed var(--border-strong)' }}>
+              <p style={{ margin: '0 0 0.85rem', fontSize: '1rem', color: 'var(--text-secondary)' }}>
                 No assessments created yet. Click below to create your first Pre-Test, Post-Test, Summative Test, or Term Exam.
               </p>
               <button type="button" className="btn btn-primary" onClick={onCreateQuiz}>
@@ -663,13 +663,13 @@ export function HomeDashboard({
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '0.95rem' }}>
               {quizzes.slice(0, 6).map((q) => (
-                <div key={q.id} style={{ border: '1px solid #333333', borderRadius: 14, padding: '1.1rem 1.2rem', background: '#141414', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '0.8rem' }}>
+                <div key={q.id} style={{ border: '1px solid var(--border)', borderRadius: 14, padding: '1.1rem 1.2rem', background: 'var(--bg-subtle)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '0.8rem' }}>
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <strong style={{ fontSize: '1.08rem', color: '#FFFFFF', wordBreak: 'break-word' }}>{q.name}</strong>
+                      <strong style={{ fontSize: '1.08rem', color: 'var(--text-primary)', wordBreak: 'break-word' }}>{q.name}</strong>
                       <span className="badge badge-neutral" style={{ flexShrink: 0, fontSize: '0.84rem' }}>{q.questionCount}Q</span>
                     </div>
-                    <div style={{ fontSize: '0.92rem', color: '#B3B3B3', marginTop: 4 }}>
+                    <div style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', marginTop: 4 }}>
                       {[q.department, q.gradeLevel].filter(Boolean).join(' • ') || 'General'}
                     </div>
                   </div>
@@ -705,8 +705,8 @@ export function HomeDashboard({
         <section
           className="card"
           style={{
-            background: '#1F1F1F',
-            border: '1px solid #2D2D2D',
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border)',
             borderRadius: 18,
             padding: '1.5rem 1.85rem',
             display: 'flex',
@@ -717,28 +717,28 @@ export function HomeDashboard({
           }}
         >
           <div style={{ flex: '1 1 340px', minWidth: 0 }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', background: '#E50914', color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 800, padding: '0.26rem 0.75rem', borderRadius: 999, marginBottom: '0.6rem', textTransform: 'uppercase' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', background: 'var(--accent)', color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 800, padding: '0.26rem 0.75rem', borderRadius: 999, marginBottom: '0.6rem', textTransform: 'uppercase' }}>
               <Smartphone size={14} />
               <span>Android Devices Only</span>
             </div>
-            <h3 style={{ margin: '0 0 0.4rem', fontSize: '1.3rem', fontWeight: 900, color: '#FFFFFF' }}>
+            <h3 style={{ margin: '0 0 0.4rem', fontSize: '1.3rem', fontWeight: 900, color: 'var(--text-primary)' }}>
               Scan Answer Sheets with KeyPop Mobile App
             </h3>
-            <p style={{ margin: '0 0 0.75rem', fontSize: '1rem', color: '#B3B3B3', lineHeight: 1.55 }}>
+            <p style={{ margin: '0 0 0.75rem', fontSize: '1rem', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
               Scan this HD QR code with your <strong>Android phone camera</strong> to download the KeyPop Android APK.
             </p>
-            <div style={{ background: '#141414', border: '1px solid #333333', borderRadius: 12, padding: '0.75rem 1rem', fontSize: '0.94rem', color: '#E5E5E5', lineHeight: 1.5 }}>
+            <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 12, padding: '0.75rem 1rem', fontSize: '0.94rem', color: 'var(--text-primary)', lineHeight: 1.5 }}>
               <strong>Using iPhone / iOS?</strong> The QR download is for <strong>Android only</strong>. On iOS, simply open this website link in <strong>Safari</strong>!
             </div>
           </div>
 
-          <div style={{ background: '#ffffff', border: '2px solid #E50914', borderRadius: 16, padding: '0.7rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.35rem', boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)', flexShrink: 0 }}>
+          <div style={{ background: '#ffffff', border: '2px solid var(--accent)', borderRadius: 16, padding: '0.7rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.35rem', boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)', flexShrink: 0 }}>
             <img
-              src="/keypop-android-qr.png"
+              src="/keypop-android-qr.png?v=3"
               alt="Scan QR Code to Download KeyPop Android App"
               style={{ width: 160, height: 160, display: 'block', imageRendering: 'crisp-edges', borderRadius: 8 }}
             />
-            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#E50914' }}>
+            <span style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--accent)' }}>
               Scan with Android Camera
             </span>
           </div>
