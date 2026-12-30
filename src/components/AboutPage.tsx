@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 
-const DEVELOPER_PHOTO_URL =
+export const DEVELOPER_PHOTO_URL =
   'https://www.dropbox.com/scl/fi/8px6k8hhjnwi3zq5f26nv/783036050_4529877643949118_611670004913715474_n.jpg?rlkey=omdmkyy5v37jy015gqn90yyb3&st=18l4mzz2&raw=1';
 
 export function AboutPage() {
@@ -18,7 +18,7 @@ export function AboutPage() {
   return (
     <section className="about-shell">
       {/* ── Hero Banner ── */}
-      <div className="about-hero">
+      <div className="about-hero kp-modal-hero-head">
         <div className="about-hero-glow" aria-hidden="true" />
         <div className="about-hero-content">
           <span className="about-hero-badge">
@@ -26,17 +26,28 @@ export function AboutPage() {
             Project KEYPOP
           </span>
           <h1 className="about-hero-title">
-            Project KEYPOP —{' '}
-            <span className="about-hero-highlight">
-              Knowledge Evaluation and Yield Profiling for Optimized Pedagogy.
-            </span>
+            Knowledge Evaluation and Yield Profiling{' '}
+            <span className="about-hero-highlight">for Optimized Pedagogy</span>
           </h1>
           <p className="about-hero-subtitle">
-            <strong>Knowledge Evaluation:</strong> Fast OMR answer sheet scanning, online quizzing, and automated checking.{' '}
-            <strong>Yield Profiling:</strong> Instant MPS, Least Mastered Skills (LMS), Pre/Post-Test gain, and item-level distractor patterns.{' '}
-            <strong>Optimized Pedagogy:</strong> Root-cause error diagnosis paired with actionable remediation strategies —{' '}
-            <em>Para sa Bata, Para sa Paaralan.</em>
+            Built for Filipino educators to check papers faster, understand learner mastery, and
+            deliver targeted remediation — <em>Para sa Bata, Para sa Paaralan.</em>
           </p>
+
+          <div className="about-hero-pillars">
+            <div className="about-hero-mini">
+              <strong>Knowledge Evaluation</strong>
+              <span>Fast OMR answer sheet scanning, online quizzing, and automated checking.</span>
+            </div>
+            <div className="about-hero-mini">
+              <strong>Yield Profiling</strong>
+              <span>Instant MPS, Least Mastered Skills (LMS), Pre/Post-Test gain, and item analysis.</span>
+            </div>
+            <div className="about-hero-mini">
+              <strong>Optimized Pedagogy</strong>
+              <span>Root-cause error diagnosis paired with practical remediation strategies.</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -66,9 +77,15 @@ export function AboutPage() {
         <div className="about-bio-col">
           <div className="about-dev-eyebrow">Meet the Developer</div>
           <h2 className="about-dev-name">Randy A. de Guzman</h2>
-          <div className="about-dev-title">
-            <BookOpen size={16} />
-            <span>Teacher II &bull; English Teacher</span>
+          <div className="about-dev-meta">
+            <span className="about-dev-title">
+              <BookOpen size={15} />
+              <span>Teacher II &bull; English Teacher</span>
+            </span>
+            <span className="about-dev-title">
+              <School size={15} />
+              <span>Las Piñas CAA National High School (LPCAANHS)</span>
+            </span>
           </div>
 
           <div className="about-bio-paragraphs">

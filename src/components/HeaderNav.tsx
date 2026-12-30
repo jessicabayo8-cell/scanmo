@@ -29,6 +29,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavTab, QuestionCount } from '../types';
 import { getScannerPrefs, playShutterSound, saveScannerPrefs, ScannerPrefs } from '../utils/scannerAudio';
 import { HelpModal } from './HelpModal';
+import { DEVELOPER_PHOTO_URL } from './AboutPage';
 import {
   DecemberThemeMode,
   getDecemberThemeMode,
@@ -79,6 +80,8 @@ export function HeaderNav({
 }: HeaderNavProps) {
   const isKeyReady = keyReadyCount === questionCount;
   const [helpOpen, setHelpOpen] = useState(false);
+  const [devCardOpen, setDevCardOpen] = useState(false);
+  const [devImgErr, setDevImgErr] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sheetView, setSheetView] = useState<'main' | 'settings'>('main');
   const [scannerPrefs, setScannerPrefs] = useState<ScannerPrefs>(() => getScannerPrefs());
@@ -878,9 +881,28 @@ export function HeaderNav({
             )}
 
             <div className="kp-settings-footer">
-              <p className="kp-made-with">
-                Made with <span aria-label="love">❤️</span> by <strong>Sir Randy</strong>
-              </p>
+              <button
+                type="button"
+                className="kp-made-with"
+                onClick={() => setDevCardOpen(true)}
+                title="Tap to view Developer info"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: '0.2rem 0.45rem',
+                  borderRadius: 8,
+                  font: 'inherit',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                }}
+              >
+                Made with <span aria-label="love">❤️</span> by{' '}
+                <strong style={{ textDecoration: 'underline', textUnderlineOffset: 3 }}>
+                  Sir Randy
+                </strong>
+              </button>
               <div className="kp-contact-links">
                 <a
                   href="mailto:teachertechsolution@gmail.com"
@@ -906,6 +928,160 @@ export function HeaderNav({
       )}
 
       <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      {devCardOpen && (
+        <div
+          className="modal-backdrop no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="KeyPop Developer"
+          style={{ zIndex: 280 }}
+          onClick={() => setDevCardOpen(false)}
+        >
+          <div
+            className="modal-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: 340,
+              width: '92vw',
+              padding: 0,
+              overflow: 'hidden',
+              textAlign: 'center',
+              border: '1px solid var(--border-strong)',
+              boxShadow: '0 22px 54px rgba(0, 0, 0, 0.48)',
+            }}
+          >
+            <div
+              className="kp-modal-hero-head"
+              style={{
+                background: 'linear-gradient(135deg, #18181B 0%, #2B1218 55%, #991B1B 100%)',
+                padding: '1.25rem 1rem 2.75rem',
+                position: 'relative',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setDevCardOpen(false)}
+                aria-label="Close developer card"
+                style={{
+                  position: 'absolute',
+                  top: '0.7rem',
+                  right: '0.7rem',
+                  width: 30,
+                  height: 30,
+                  borderRadius: '50%',
+                  border: '1px solid rgba(255,255,255,0.28)',
+                  background: 'rgba(255,255,255,0.14)',
+                  color: '#ffffff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={15} />
+              </button>
+              <span
+                style={{
+                  display: 'inline-block',
+                  fontSize: '0.7rem',
+                  fontWeight: 800,
+                  letterSpacing: '0.07em',
+                  textTransform: 'uppercase',
+                  color: '#fecaca',
+                }}
+              >
+                KeyPop Developer
+              </span>
+            </div>
+
+            <div style={{ padding: '0 1.25rem 1.35rem', marginTop: '-2.6rem' }}>
+              <div
+                style={{
+                  width: 112,
+                  height: 112,
+                  borderRadius: '999px',
+                  margin: '0 auto 0.85rem',
+                  padding: 3,
+                  background: 'linear-gradient(135deg, #C81E2B 0%, #52525B 100%)',
+                  boxShadow: '0 10px 24px rgba(0, 0, 0, 0.3)',
+                }}
+              >
+                {!devImgErr ? (
+                  <img
+                    src={DEVELOPER_PHOTO_URL}
+                    alt="Randy A. de Guzman"
+                    onError={() => setDevImgErr(true)}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      borderRadius: '999px',
+                      objectFit: 'cover',
+                      objectPosition: 'center 18%',
+                      border: '3px solid var(--bg-card)',
+                      display: 'block',
+                      background: 'var(--bg-subtle)',
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      borderRadius: '999px',
+                      background: '#18181B',
+                      color: '#ffffff',
+                      fontSize: '2rem',
+                      fontWeight: 900,
+                      display: 'grid',
+                      placeItems: 'center',
+                      border: '3px solid var(--bg-card)',
+                    }}
+                  >
+                    RG
+                  </div>
+                )}
+              </div>
+
+              <h3 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 900, color: 'var(--text-primary)' }}>
+                Randy A. de Guzman
+              </h3>
+              <p style={{ margin: '0.25rem 0 0.7rem', fontSize: '0.86rem', fontWeight: 700, color: 'var(--accent)' }}>
+                Teacher II &bull; English Teacher
+              </p>
+
+              <div
+                style={{
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: '0.65rem 0.8rem',
+                  marginBottom: '1rem',
+                }}
+              >
+                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  School
+                </div>
+                <strong style={{ display: 'block', fontSize: '0.88rem', color: 'var(--text-primary)', marginTop: 2 }}>
+                  Las Piñas CAA National High School
+                </strong>
+                <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
+                  (LPCAANHS)
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ width: '100%' }}
+                onClick={() => setDevCardOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
