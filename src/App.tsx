@@ -21,7 +21,6 @@ import { NewQuizModal, QuizList } from './components/QuizList';
 import { NotificationPermissionModal } from './components/NotificationPermissionModal';
 import { QuizMenu } from './components/QuizMenu';
 import { SplashScreen } from './components/SplashScreen';
-import { initBackgroundTurnstile } from './utils/turnstile';
 import { isSuperAdminRole } from './config/accounts';
 import { StudentOnlineLinksModal } from './components/StudentOnlineLinksModal';
 import { StudentOnlineSheet } from './components/StudentOnlineSheet';
@@ -159,7 +158,6 @@ export function App() {
   const lastAnnVersionRef = useRef<string | null>(null);
   useEffect(() => {
     initThemeMode();
-    initBackgroundTurnstile();
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get('studentQuiz') === '1') return;

@@ -15,6 +15,7 @@ interface TurnstileApi {
       sitekey: string;
       execution?: 'render' | 'execute';
       appearance?: 'always' | 'execute' | 'interaction-only';
+      theme?: 'auto' | 'light' | 'dark';
       callback?: (token: string) => void;
       'error-callback'?: (errorCode?: unknown) => void;
       'expired-callback'?: () => void;
@@ -22,6 +23,7 @@ interface TurnstileApi {
   ) => string;
   execute: (containerOrWidgetId?: HTMLElement | string, options?: Record<string, unknown>) => void;
   reset: (widgetId?: string) => void;
+  remove?: (widgetId?: string) => void;
 }
 
 declare global {
@@ -31,9 +33,9 @@ declare global {
 }
 
 let cachedWidgetId: string | null = null;
+let cachedContainer: HTMLElement | null = null;
 let latestToken: string | null = null;
 let pendingResolve: ((token: string | undefined) => void) | null = null;
-let initStarted = false;
 
 const DEFAULT_TURNSTILE_SITE_KEY = '0x4AAAAAAGr8P0s83I7bnkY_';
 
@@ -44,32 +46,39 @@ function getSiteKey(): string {
   );
 }
 
-function ensureContainer(): HTMLElement {
-  let el = document.getElementById('kp-turnstile-bg');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'kp-turnstile-bg';
-    el.style.position = 'fixed';
-    el.style.bottom = '4px';
-    el.style.right = '4px';
-    el.style.zIndex = '9999';
-    el.style.transform = 'scale(0.8)';
-    el.style.transformOrigin = 'bottom right';
-    document.body.appendChild(el);
+function removeLegacyFloatingContainer(): void {
+  if (typeof document === 'undefined') return;
+  const legacy = document.getElementById('kp-turnstile-bg');
+  if (legacy && legacy.parentNode) {
+    legacy.parentNode.removeChild(legacy);
   }
-  return el;
 }
 
-function renderWidget(): string | null {
+function renderIntoContainer(container: HTMLElement): string | null {
   const siteKey = getSiteKey();
   if (!siteKey || typeof window === 'undefined' || !window.turnstile) return null;
-  if (cachedWidgetId) return cachedWidgetId;
 
-  const container = ensureContainer();
+  if (cachedWidgetId && cachedContainer === container) {
+    return cachedWidgetId;
+  }
+
+  // Clean up any previous widget instance before rendering into the new inline container
+  if (cachedWidgetId) {
+    try {
+      window.turnstile.remove?.(cachedWidgetId);
+    } catch {
+      // ignore
+    }
+    cachedWidgetId = null;
+  }
+
+  container.innerHTML = '';
+  cachedContainer = container;
   cachedWidgetId = window.turnstile.render(container, {
     sitekey: siteKey,
     execution: 'render',
-    appearance: 'interaction-only',
+    appearance: 'always',
+    theme: 'auto',
     callback: (token: string) => {
       latestToken = token;
       const resolve = pendingResolve;
@@ -108,21 +117,59 @@ async function waitForTurnstileScript(maxWaitMs = 3000): Promise<boolean> {
 }
 
 /**
- * Pre-warms the background Turnstile widget on page visit so verification
- * happens silently before the user even clicks Sign In or Register.
+ * Mounts the Cloudflare Turnstile widget inline inside the LoginPage container.
+ * Never floats over app tabs or appears outside the login screen.
  */
-export function initBackgroundTurnstile(): void {
-  if (!getSiteKey() || typeof window === 'undefined' || initStarted) return;
-  initStarted = true;
+export function mountInlineTurnstile(container: HTMLElement): () => void {
+  removeLegacyFloatingContainer();
+  if (!getSiteKey() || typeof window === 'undefined') return () => {};
+  let cancelled = false;
   void waitForTurnstileScript(6000).then((ready) => {
-    if (ready) renderWidget();
+    if (!cancelled && ready) {
+      renderIntoContainer(container);
+    }
   });
+  return () => {
+    cancelled = true;
+    unmountTurnstile();
+  };
 }
 
 /**
- * Returns a fresh Turnstile token from the background widget.
- * Uses the pre-solved token if available, or waits briefly / resets for a new one.
- * Resolves to `undefined` if Turnstile is not configured or unavailable.
+ * Unmounts and clears the Turnstile widget so nothing stays visible after login.
+ */
+export function unmountTurnstile(): void {
+  removeLegacyFloatingContainer();
+  if (typeof window !== 'undefined' && cachedWidgetId && window.turnstile) {
+    try {
+      window.turnstile.remove?.(cachedWidgetId);
+    } catch {
+      // ignore
+    }
+  }
+  if (cachedContainer) {
+    cachedContainer.innerHTML = '';
+  }
+  cachedWidgetId = null;
+  cachedContainer = null;
+  latestToken = null;
+  if (pendingResolve) {
+    const r = pendingResolve;
+    pendingResolve = null;
+    r(undefined);
+  }
+}
+
+/**
+ * Kept as a safe cleanup helper so legacy callers never create a floating widget.
+ */
+export function initBackgroundTurnstile(): void {
+  removeLegacyFloatingContainer();
+}
+
+/**
+ * Returns a fresh Turnstile token from the inline LoginPage widget.
+ * Never creates a floating global widget outside the login page.
  */
 export async function getBackgroundTurnstileToken(): Promise<string | undefined> {
   if (!getSiteKey() || typeof window === 'undefined') return undefined;
@@ -130,7 +177,6 @@ export async function getBackgroundTurnstileToken(): Promise<string | undefined>
   if (latestToken) {
     const tok = latestToken;
     latestToken = null;
-    // Pre-solve next token in background for subsequent requests
     if (cachedWidgetId && window.turnstile) {
       try {
         window.turnstile.reset(cachedWidgetId);
@@ -141,12 +187,11 @@ export async function getBackgroundTurnstileToken(): Promise<string | undefined>
     return tok;
   }
 
-  const ready = await waitForTurnstileScript(3000);
-  if (!ready) return undefined;
+  if (!cachedWidgetId || !window.turnstile) {
+    return undefined;
+  }
 
-  const widgetId = renderWidget();
-  if (!widgetId) return undefined;
-
+  const widgetId = cachedWidgetId;
   return new Promise<string | undefined>((resolve) => {
     const timeout = window.setTimeout(() => {
       if (pendingResolve === done) pendingResolve = null;

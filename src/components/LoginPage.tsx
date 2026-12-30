@@ -12,7 +12,7 @@ import {
   User,
   UserPlus,
 } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   DEPARTMENT_OPTIONS,
   GRADE_LEVEL_OPTIONS,
@@ -22,7 +22,7 @@ import {
 } from '../config/accounts';
 import { KeyPopLogo } from './KeyPopLogo';
 import { PublicLandingPage } from './PublicLandingPage';
-import { getBackgroundTurnstileToken, initBackgroundTurnstile } from '../utils/turnstile';
+import { getBackgroundTurnstileToken, mountInlineTurnstile } from '../utils/turnstile';
 
 export type PublicUser = Omit<TeacherAccount, 'password'>;
 
@@ -85,9 +85,14 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     if (sp.get('ref')) return false;
     return true;
   });
+  const turnstileSlotRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    initBackgroundTurnstile();
+    if (showLanding || !turnstileSlotRef.current) return;
+    return mountInlineTurnstile(turnstileSlotRef.current);
+  }, [showLanding, mode]);
+
+  useEffect(() => {
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
       if (sp.get('ref')) {
@@ -769,6 +774,17 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   </div>
                 </div>
               )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  margin: '0.35rem 0 0.25rem',
+                  minHeight: 65,
+                }}
+              >
+                <div ref={turnstileSlotRef} />
+              </div>
 
               <button
                 type="submit"
