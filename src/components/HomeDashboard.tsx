@@ -734,7 +734,7 @@ export function HomeDashboard({
 
           <div style={{ background: '#ffffff', border: '2px solid var(--accent)', borderRadius: 16, padding: '0.7rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.35rem', boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)', flexShrink: 0 }}>
             <img
-              src="/keypop-android-qr.png?v=3"
+              src="/keypop-android-qr.png?v=4"
               alt="Scan QR Code to Download KeyPop Android App"
               style={{ width: 160, height: 160, display: 'block', imageRendering: 'crisp-edges', borderRadius: 8 }}
             />
