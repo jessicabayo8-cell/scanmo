@@ -893,23 +893,25 @@ export function HomeDashboard({
             onClick={() => setActionQuiz(null)}
           >
             <div className="kp-action-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="kp-sheet-handle" aria-hidden="true" />
               <div className="kp-action-sheet-head">
+                <span className="kp-action-eyebrow">Quick Actions</span>
                 <h3>{actionQuiz.name}</h3>
-                <p>Select an action</p>
+                <p>Choose what you want to do with this exam</p>
               </div>
 
               <div className="kp-action-sheet-list">
                 <button
                   type="button"
-                  className="kp-action-item"
+                  className="kp-action-item kp-action-primary"
                   onClick={() => {
                     const id = actionQuiz.id;
                     setActionQuiz(null);
                     onScanQuiz(id);
                   }}
                 >
-                  <CheckCircle2 size={20} />
-                  <span>Scan paper</span>
+                  <span className="kp-action-icon-box"><CheckCircle2 size={18} /></span>
+                  <span>Scan Paper</span>
                 </button>
 
                 <button
@@ -921,8 +923,8 @@ export function HomeDashboard({
                     onDownloadQuizSheet(id);
                   }}
                 >
-                  <FileText size={20} />
-                  <span>Download answer sheet</span>
+                  <span className="kp-action-icon-box"><FileText size={18} /></span>
+                  <span>Download Answer Sheet</span>
                 </button>
 
                 {onSyncQuizToEcr && (
@@ -935,7 +937,7 @@ export function HomeDashboard({
                       onSyncQuizToEcr(id);
                     }}
                   >
-                    <FileSpreadsheet size={20} style={{ color: '#15803d' }} />
+                    <span className="kp-action-icon-box"><FileSpreadsheet size={18} /></span>
                     <span>Sync to eCR (Google Sheets)</span>
                   </button>
                 )}
@@ -950,7 +952,7 @@ export function HomeDashboard({
                       onOpenQuizDocx(id);
                     }}
                   >
-                    <FileText size={20} style={{ color: '#15803d' }} />
+                    <span className="kp-action-icon-box"><FileText size={18} /></span>
                     <span>MPS / LMS Report (A4 DOCX)</span>
                   </button>
                 )}
@@ -965,8 +967,8 @@ export function HomeDashboard({
                       onCopyStudentLink(id);
                     }}
                   >
-                    <Link2 size={20} />
-                    <span>Share online link (Students)</span>
+                    <span className="kp-action-icon-box"><Link2 size={18} /></span>
+                    <span>Share Online Link (Students)</span>
                   </button>
                 )}
 
@@ -979,8 +981,8 @@ export function HomeDashboard({
                     onEditQuizKey(id);
                   }}
                 >
-                  <Pencil size={20} />
-                  <span>Edit answer key</span>
+                  <span className="kp-action-icon-box"><Pencil size={18} /></span>
+                  <span>Edit Answer Key</span>
                 </button>
 
                 <button
@@ -994,16 +996,16 @@ export function HomeDashboard({
                     }
                   }}
                 >
-                  <Trash2 size={20} />
-                  <span>Remove exam</span>
+                  <span className="kp-action-icon-box"><Trash2 size={18} /></span>
+                  <span>Remove Exam</span>
                 </button>
 
                 <button
                   type="button"
-                  className="kp-action-item"
+                  className="kp-action-cancel"
                   onClick={() => setActionQuiz(null)}
                 >
-                  <X size={20} />
+                  <X size={16} />
                   <span>Cancel</span>
                 </button>
               </div>

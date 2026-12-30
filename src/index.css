@@ -7471,6 +7471,257 @@ html.kp-light-mode .kp-settings-header {
   border-bottom-color: #e5e7eb !important;
 }
 
+/* ══════════════════════════════════════════════════════════════════════
+   NETFLIX-INSPIRED MOBILE QUIZ MENU & ACTION SHEET
+══════════════════════════════════════════════════════════════════════ */
+.kp-sheet-handle {
+  width: 42px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  margin: 0.15rem auto 0.75rem;
+}
+
+html.kp-light-mode .kp-sheet-handle {
+  background: #d4d4d8;
+}
+
+.kp-action-eyebrow {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #f87171;
+  margin-bottom: 0.22rem;
+}
+
+html.kp-light-mode .kp-action-eyebrow {
+  color: #c81e2b;
+}
+
+.kp-action-sheet {
+  border-radius: 24px 24px 0 0 !important;
+  padding: 0.75rem 1rem 1.25rem !important;
+  background: linear-gradient(180deg, #1b1b20 0%, #111114 100%) !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 -16px 46px rgba(0, 0, 0, 0.65) !important;
+}
+
+html.kp-light-mode .kp-action-sheet {
+  background: linear-gradient(180deg, #ffffff 0%, #f4f4f6 100%) !important;
+  border-top: 1px solid #e4e4e7 !important;
+  box-shadow: 0 -14px 36px rgba(15, 23, 42, 0.14) !important;
+}
+
+.kp-action-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem !important;
+}
+
+.kp-action-item {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.8rem !important;
+  width: 100%;
+  padding: 0.72rem 0.9rem !important;
+  border-radius: 14px !important;
+  background: #232329 !important;
+  border: 1px solid #32323a !important;
+  color: #f4f4f5 !important;
+  font-size: 0.93rem !important;
+  font-weight: 700 !important;
+  text-align: left;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.kp-action-item:active {
+  transform: scale(0.985);
+}
+
+html.kp-light-mode .kp-action-item {
+  background: #ffffff !important;
+  border-color: #e4e4e7 !important;
+  color: #18181b !important;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+
+.kp-action-icon-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(229, 9, 20, 0.16);
+  border: 1px solid rgba(229, 9, 20, 0.32);
+  color: #fca5a5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+html.kp-light-mode .kp-action-icon-box {
+  background: #fee2e2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.kp-action-item.kp-action-primary {
+  background: linear-gradient(135deg, #e50914 0%, #991b1b 100%) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 24px rgba(229, 9, 20, 0.38) !important;
+  padding: 0.85rem 1rem !important;
+  font-size: 0.98rem !important;
+}
+
+.kp-action-item.kp-action-primary .kp-action-icon-box {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+}
+
+.kp-action-item.kp-action-danger {
+  background: rgba(200, 30, 43, 0.14) !important;
+  border-color: rgba(248, 113, 113, 0.32) !important;
+  color: #fca5a5 !important;
+  margin-top: 0.2rem;
+}
+
+html.kp-light-mode .kp-action-item.kp-action-danger {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+  color: #b91c1c !important;
+}
+
+.kp-action-cancel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  margin-top: 0.35rem;
+  padding: 0.78rem 1rem;
+  border-radius: 14px;
+  border: 1px solid #3f3f46;
+  background: #141417;
+  color: #d4d4d8;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html.kp-light-mode .kp-action-cancel {
+  background: #e4e4e7;
+  border-color: #d4d4d8;
+  color: #18181b;
+}
+
+/* Mobile Quiz Menu Action Cards (Netflix Cinematic Grid) */
+@media (max-width: 768px) {
+  .quiz-menu-actions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.65rem !important;
+    margin-top: 0.85rem !important;
+  }
+
+  .quiz-action-btn {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    gap: 0.55rem !important;
+    min-height: 86px !important;
+    padding: 0.85rem 0.9rem !important;
+    border-radius: 16px !important;
+    background: linear-gradient(155deg, #202026 0%, #151519 100%) !important;
+    border: 1px solid #32323a !important;
+    color: #f4f4f5 !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36) !important;
+    text-align: left !important;
+    font-size: 0.8rem !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.04em !important;
+    transition: transform 0.12s ease, border-color 0.15s ease;
+  }
+
+  .quiz-action-btn:active {
+    transform: scale(0.97);
+  }
+
+  html.kp-light-mode .quiz-action-btn {
+    background: linear-gradient(155deg, #ffffff 0%, #f8f8fa 100%) !important;
+    border-color: #e4e4e7 !important;
+    color: #18181b !important;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.07) !important;
+  }
+
+  .quiz-action-btn .quiz-action-icon {
+    position: relative;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: rgba(229, 9, 20, 0.16);
+    border: 1px solid rgba(229, 9, 20, 0.34);
+    color: #fca5a5 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  html.kp-light-mode .quiz-action-btn .quiz-action-icon {
+    background: #fee2e2;
+    border-color: #fecaca;
+    color: #b91c1c !important;
+  }
+
+  .quiz-action-btn.quiz-action-primary {
+    grid-column: 1 / -1 !important;
+    order: -1 !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-height: 62px !important;
+    padding: 0.95rem 1.2rem !important;
+    background: linear-gradient(135deg, #e50914 0%, #b20710 60%, #7f1d1d 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+    font-size: 0.96rem !important;
+    letter-spacing: 0.06em !important;
+    box-shadow: 0 12px 28px rgba(229, 9, 20, 0.42) !important;
+  }
+
+  .quiz-action-btn.quiz-action-primary .quiz-action-icon {
+    width: 36px;
+    height: 36px;
+    background: rgba(255, 255, 255, 0.2);
+    border-color: rgba(255, 255, 255, 0.34);
+    color: #ffffff !important;
+  }
+
+  .quiz-danger-zone {
+    margin-top: 1.15rem !important;
+    display: flex;
+    justify-content: center;
+  }
+
+  .quiz-danger-zone .btn-danger-ghost {
+    padding: 0.6rem 1.25rem !important;
+    border-radius: 999px !important;
+    border: 1px solid rgba(248, 113, 113, 0.36) !important;
+    background: rgba(200, 30, 43, 0.1) !important;
+    color: #fca5a5 !important;
+    font-weight: 700 !important;
+  }
+
+  html.kp-light-mode .quiz-danger-zone .btn-danger-ghost {
+    background: #fef2f2 !important;
+    border-color: #fecaca !important;
+    color: #b91c1c !important;
+  }
+}
+
 html.kp-light-mode .kp-toggle-row {
   background: transparent !important;
   box-shadow: none !important;
