@@ -1309,18 +1309,21 @@ export function QuizMenu({
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'space-between',
-                              padding: '0.55rem 0.75rem',
+                              padding: '0.6rem 0.8rem',
                               borderRadius: 10,
                               border: '1px solid',
-                              borderColor: active ? '#15803d' : 'var(--border)',
-                              background: active ? '#f0fdf4' : '#ffffff',
+                              borderColor: active ? 'var(--accent)' : 'var(--border)',
+                              background: active ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                              color: 'var(--text-primary)',
                               cursor: 'pointer',
                               fontSize: '0.88rem',
                             }}
                           >
-                            <div>
-                              <strong>{sec}</strong>
-                              <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                            <div style={{ minWidth: 0 }}>
+                              <strong style={{ color: 'var(--text-primary)', display: 'block', wordBreak: 'break-word' }}>
+                                {sec}
+                              </strong>
+                              <span style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                                 {stuCount} student{stuCount === 1 ? '' : 's'}
                               </span>
                             </div>
@@ -1328,7 +1331,7 @@ export function QuizMenu({
                               type="checkbox"
                               checked={active}
                               onChange={() => handleToggleAssignedSection(sec)}
-                              style={{ width: 18, height: 18, accentColor: '#15803d' }}
+                              style={{ width: 18, height: 18, accentColor: 'var(--accent)', flexShrink: 0 }}
                             />
                           </label>
                         );

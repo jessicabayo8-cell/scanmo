@@ -782,11 +782,21 @@ export function HomeDashboard({
           MOBILE / PHONE APP VIEW (<= 768px) — QUIZNAP-STYLE SIMPLE EXAMS
       ══════════════════════════════════════════════════════════════════ */}
       <section className="mobile-home-portal">
-        {/* Green Summary Banner Card */}
+        {/* Summary Banner Card */}
         <div className="kp-summary-card">
           <div className="kp-summary-greeting">
             <span aria-hidden="true">👋</span>
-            <span>{getGreeting()}!</span>
+            <span>
+              {getGreeting()}
+              {(() => {
+                const raw = (currentUserName || '').trim();
+                if (!raw) return '';
+                const part = raw.includes(',') ? (raw.split(',')[1] ?? '').trim() : raw;
+                const first = part.split(/\s+/)[0] ?? '';
+                return first ? `, ${first}` : '';
+              })()}
+              !
+            </span>
           </div>
           <p className="kp-summary-sub">Here&apos;s your app summary for today</p>
 

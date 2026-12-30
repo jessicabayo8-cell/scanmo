@@ -351,9 +351,9 @@ export function QuizList({
                         </span>
                       )}
                     </div>
-                    <div className="quiz-card-meta">
+                    <div className="quiz-card-meta" style={{ flexWrap: 'wrap', maxWidth: '100%', minWidth: 0, gap: '0.35rem' }}>
                       {(quiz.department || quiz.gradeLevel) && (
-                        <span className="badge badge-neutral" style={{ marginRight: 6 }}>
+                        <span className="badge badge-neutral">
                           {[quiz.department, quiz.gradeLevel].filter(Boolean).join(' • ')}
                         </span>
                       )}
@@ -361,10 +361,15 @@ export function QuizList({
                         <span
                           className="badge"
                           style={{
-                            background: '#dcfce7',
-                            color: '#14532d',
-                            border: '1px solid #86efac',
-                            fontWeight: 700,
+                            background: 'var(--bg-subtle)',
+                            color: 'var(--text-primary)',
+                            border: '1px solid var(--border-strong)',
+                            fontWeight: 600,
+                            whiteSpace: 'normal',
+                            wordBreak: 'break-word',
+                            textAlign: 'left',
+                            lineHeight: 1.35,
+                            maxWidth: '100%',
                           }}
                         >
                           Assigned: {quiz.assignedClasses.join(', ')}
@@ -384,11 +389,10 @@ export function QuizList({
                             tabIndex={0}
                             className="badge"
                             style={{
-                              marginLeft: 6,
                               cursor: 'pointer',
-                              background: hasAssigned ? '#f1f5f9' : '#15803d',
-                              color: hasAssigned ? '#334155' : '#ffffff',
-                              border: hasAssigned ? '1px solid #cbd5e1' : 'none',
+                              background: hasAssigned ? 'var(--bg-subtle)' : 'var(--accent)',
+                              color: hasAssigned ? 'var(--text-primary)' : '#ffffff',
+                              border: hasAssigned ? '1px solid var(--border-strong)' : 'none',
                               fontWeight: 700,
                               padding: '0.25rem 0.55rem',
                             }}
@@ -494,22 +498,23 @@ export function QuizList({
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            padding: '0.55rem 0.75rem',
+                            padding: '0.6rem 0.8rem',
                             borderRadius: 10,
                             border: '1px solid',
-                            borderColor: active ? '#15803d' : 'var(--border)',
-                            background: active ? '#f0fdf4' : '#ffffff',
+                            borderColor: active ? 'var(--accent)' : 'var(--border)',
+                            background: active ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                            color: 'var(--text-primary)',
                             cursor: 'pointer',
                             fontWeight: 600,
                             fontSize: '0.88rem',
                           }}
                         >
-                          <span>{sec}</span>
+                          <span style={{ color: 'var(--text-primary)', wordBreak: 'break-word' }}>{sec}</span>
                           <input
                             type="checkbox"
                             checked={active}
                             onChange={() => toggleDraftSection(sec)}
-                            style={{ width: 18, height: 18, accentColor: '#15803d' }}
+                            style={{ width: 18, height: 18, accentColor: 'var(--accent)', flexShrink: 0 }}
                           />
                         </label>
                       );
