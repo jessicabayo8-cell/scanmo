@@ -2543,17 +2543,90 @@ export function MyAccount({
             </form>
 
             {showAccountsList && (
-              <>
-                <div style={{ marginTop: '1rem', maxWidth: 320 }}>
-                  <input
-                    className="input"
-                    type="search"
-                    placeholder="Search registered accounts…"
-                    value={accountSearch}
-                    onChange={(e) => setAccountSearch(e.target.value)}
-                  />
-                </div>
-                <div className="table-wrap" style={{ marginTop: '0.75rem' }}>
+              <div
+                className="modal-backdrop no-print"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Registered Accounts"
+                style={{ zIndex: 240, padding: '0.75rem' }}
+                onClick={() => setShowAccountsList(false)}
+              >
+                <div
+                  className="modal-card"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    width: '100%',
+                    maxWidth: 'min(980px, 96vw)',
+                    maxHeight: '90dvh',
+                    padding: 0,
+                    overflow: 'hidden',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    border: '1px solid var(--border-strong)',
+                    boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
+                  }}
+                >
+                  <div
+                    className="kp-modal-hero-head"
+                    style={{
+                      background: 'linear-gradient(135deg, #18181B 0%, #2B1218 55%, #991B1B 100%)',
+                      padding: '0.95rem 1.15rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.75rem',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <div>
+                      <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 800, color: '#ffffff' }}>
+                        Registered Accounts ({accounts.length})
+                      </h2>
+                      <p style={{ margin: '0.15rem 0 0', fontSize: '0.78rem', color: '#f4f4f5' }}>
+                        Swipe left/right to view all columns, edit roles, reset passwords, or delete accounts.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAccountsList(false)}
+                      aria-label="Close Registered Accounts"
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: '50%',
+                        border: '1px solid rgba(255,255,255,0.3)',
+                        background: 'rgba(255,255,255,0.16)',
+                        color: '#ffffff',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: '0.75rem 1rem',
+                      borderBottom: '1px solid var(--border)',
+                      background: 'var(--bg-subtle)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <input
+                      className="input"
+                      type="search"
+                      placeholder="Search name, email, school, department, or grade…"
+                      value={accountSearch}
+                      onChange={(e) => setAccountSearch(e.target.value)}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
+
+                  <div className="table-wrap" style={{ flex: 1, overflow: 'auto', margin: 0, borderRadius: 0, border: 'none' }}>
                   <table className="results-table">
                     <thead>
                       <tr>
@@ -2749,9 +2822,29 @@ export function MyAccount({
                     )
                   )}
                 </tbody>
-              </table>
-            </div>
-              </>
+                  </table>
+                </div>
+
+                <div
+                  style={{
+                    padding: '0.7rem 1rem',
+                    borderTop: '1px solid var(--border)',
+                    background: 'var(--bg-subtle)',
+                    display: 'flex',
+                    justifyContent: 'flex-end',
+                    flexShrink: 0,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setShowAccountsList(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+                </div>
+              </div>
             )}
               </>
             )}

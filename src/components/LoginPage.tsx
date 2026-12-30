@@ -307,7 +307,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       <header className="login-topbar">
         <div className="login-topbar-inner">
           <div className="brand">
-            <div className="brand-icon" aria-hidden="true" style={{ background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)', color: '#ffffff' }}>
+            <div className="brand-icon" aria-hidden="true" style={{ background: 'linear-gradient(135deg, #C81E2B 0%, #991B1B 100%)', color: '#ffffff' }}>
               <KeyPopLogo size={22} variant="solid" />
             </div>
             <div>
