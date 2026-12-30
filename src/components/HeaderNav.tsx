@@ -942,21 +942,24 @@ export function HeaderNav({
             className="modal-card"
             onClick={(e) => e.stopPropagation()}
             style={{
-              maxWidth: 340,
+              maxWidth: 350,
               width: '92vw',
               padding: 0,
               overflow: 'hidden',
               textAlign: 'center',
+              borderRadius: 22,
               border: '1px solid var(--border-strong)',
-              boxShadow: '0 22px 54px rgba(0, 0, 0, 0.48)',
+              boxShadow: '0 26px 64px rgba(0, 0, 0, 0.5)',
             }}
           >
             <div
               className="kp-modal-hero-head"
               style={{
-                background: 'linear-gradient(135deg, #18181B 0%, #2B1218 55%, #991B1B 100%)',
-                padding: '1.25rem 1rem 2.75rem',
+                background:
+                  'radial-gradient(circle at 82% 18%, rgba(248, 113, 113, 0.28) 0%, transparent 46%), linear-gradient(135deg, #18181B 0%, #2B1218 55%, #991B1B 100%)',
+                padding: '1.15rem 1rem 4.25rem',
                 position: 'relative',
+                zIndex: 1,
               }}
             >
               <button
@@ -965,10 +968,10 @@ export function HeaderNav({
                 aria-label="Close developer card"
                 style={{
                   position: 'absolute',
-                  top: '0.7rem',
-                  right: '0.7rem',
-                  width: 30,
-                  height: 30,
+                  top: '0.75rem',
+                  right: '0.75rem',
+                  width: 32,
+                  height: 32,
                   borderRadius: '50%',
                   border: '1px solid rgba(255,255,255,0.28)',
                   background: 'rgba(255,255,255,0.14)',
@@ -979,32 +982,46 @@ export function HeaderNav({
                   cursor: 'pointer',
                 }}
               >
-                <X size={15} />
+                <X size={16} />
               </button>
               <span
                 style={{
-                  display: 'inline-block',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
                   fontSize: '0.7rem',
                   fontWeight: 800,
-                  letterSpacing: '0.07em',
+                  letterSpacing: '0.08em',
                   textTransform: 'uppercase',
                   color: '#fecaca',
+                  background: 'rgba(255, 255, 255, 0.1)',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  borderRadius: 999,
+                  padding: '0.26rem 0.72rem',
                 }}
               >
+                <Award size={12} />
                 KeyPop Developer
               </span>
             </div>
 
-            <div style={{ padding: '0 1.25rem 1.35rem', marginTop: '-2.6rem' }}>
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 2,
+                padding: '0 1.35rem 1.4rem',
+                marginTop: '-3.9rem',
+              }}
+            >
               <div
                 style={{
-                  width: 112,
-                  height: 112,
+                  width: 132,
+                  height: 132,
                   borderRadius: '999px',
-                  margin: '0 auto 0.85rem',
-                  padding: 3,
-                  background: 'linear-gradient(135deg, #C81E2B 0%, #52525B 100%)',
-                  boxShadow: '0 10px 24px rgba(0, 0, 0, 0.3)',
+                  margin: '0 auto 0.9rem',
+                  padding: 4,
+                  background: 'linear-gradient(135deg, #E50914 0%, #991B1B 55%, #3F3F46 100%)',
+                  boxShadow: '0 14px 32px rgba(0, 0, 0, 0.35)',
                 }}
               >
                 {!devImgErr ? (
@@ -1017,10 +1034,10 @@ export function HeaderNav({
                       height: '100%',
                       borderRadius: '999px',
                       objectFit: 'cover',
-                      objectPosition: 'center 18%',
-                      border: '3px solid var(--bg-card)',
+                      objectPosition: 'center 15%',
+                      border: '4px solid var(--bg-card)',
                       display: 'block',
-                      background: 'var(--bg-subtle)',
+                      background: '#ffffff',
                     }}
                   />
                 ) : (
@@ -1031,11 +1048,11 @@ export function HeaderNav({
                       borderRadius: '999px',
                       background: '#18181B',
                       color: '#ffffff',
-                      fontSize: '2rem',
+                      fontSize: '2.2rem',
                       fontWeight: 900,
                       display: 'grid',
                       placeItems: 'center',
-                      border: '3px solid var(--bg-card)',
+                      border: '4px solid var(--bg-card)',
                     }}
                   >
                     RG
@@ -1043,37 +1060,76 @@ export function HeaderNav({
                 )}
               </div>
 
-              <h3 style={{ margin: 0, fontSize: '1.22rem', fontWeight: 900, color: 'var(--text-primary)' }}>
+              <h3 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '-0.015em' }}>
                 Randy A. de Guzman
               </h3>
-              <p style={{ margin: '0.25rem 0 0.7rem', fontSize: '0.86rem', fontWeight: 700, color: 'var(--accent)' }}>
-                Teacher II &bull; English Teacher
-              </p>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  margin: '0.45rem auto 0.9rem',
+                  padding: '0.28rem 0.78rem',
+                  borderRadius: 999,
+                  background: 'var(--accent-soft)',
+                  border: '1px solid var(--accent-border)',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  color: 'var(--accent)',
+                }}
+              >
+                <span>Teacher II &bull; English Teacher</span>
+              </div>
 
               <div
                 style={{
                   background: 'var(--bg-subtle)',
                   border: '1px solid var(--border)',
-                  borderRadius: 12,
-                  padding: '0.65rem 0.8rem',
-                  marginBottom: '1rem',
+                  borderRadius: 14,
+                  padding: '0.8rem 0.95rem',
+                  marginBottom: '0.7rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.75rem',
+                  textAlign: 'left',
                 }}
               >
-                <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  School
+                <div
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 10,
+                    background: 'var(--accent-soft)',
+                    border: '1px solid var(--accent-border)',
+                    color: 'var(--accent)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <GraduationCap size={19} />
                 </div>
-                <strong style={{ display: 'block', fontSize: '0.88rem', color: 'var(--text-primary)', marginTop: 2 }}>
-                  Las Piñas CAA National High School
-                </strong>
-                <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                  (LPCAANHS)
-                </span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.67rem', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                    School
+                  </div>
+                  <strong style={{ display: 'block', fontSize: '0.9rem', color: 'var(--text-primary)', lineHeight: 1.25 }}>
+                    Las Piñas CAA National High School
+                  </strong>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
+                    LPCAANHS
+                  </span>
+                </div>
               </div>
+
+              <p style={{ margin: '0 0 1rem', fontSize: '0.76rem', fontStyle: 'italic', color: 'var(--text-muted)' }}>
+                &ldquo;Para sa Bata, Para sa Paaralan.&rdquo;
+              </p>
 
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
-                style={{ width: '100%' }}
+                className="btn btn-primary"
+                style={{ width: '100%', borderRadius: 12, fontWeight: 800 }}
                 onClick={() => setDevCardOpen(false)}
               >
                 Close
