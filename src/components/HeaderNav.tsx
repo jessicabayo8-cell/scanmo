@@ -473,14 +473,7 @@ export function HeaderNav({
                   <ArrowLeft size={20} />
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className="kp-sheet-close"
-                  onClick={() => setSettingsOpen(false)}
-                  aria-label="Close"
-                >
-                  <X size={20} />
-                </button>
+                <span style={{ width: 34, flexShrink: 0 }} aria-hidden="true" />
               )}
               <h3>
                 {sheetView === 'settings'
@@ -500,36 +493,78 @@ export function HeaderNav({
             {sheetView === 'main' && (
               <>
                 <div className="kp-account-card">
-                  <h4>KeyPop Cloud Account</h4>
-                  <div className="kp-account-meta-row">
-                    <span>KeyPop User</span>
-                    <strong>{currentUserEmail}</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.6rem' }}>
+                    <h4 style={{ margin: 0 }}>My KeyPop Account</h4>
+                    <span className="badge badge-neutral" style={{ fontSize: '0.7rem' }}>
+                      {currentUserEmail}
+                    </span>
                   </div>
-                  <div className="kp-account-meta-row">
-                    <span>Saved Records</span>
-                    <strong>{resultsCount} scanned papers · {studentsCount} students</strong>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: '0.5rem',
+                      marginBottom: '0.65rem',
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: 'var(--bg-subtle)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 10,
+                        padding: '0.55rem 0.65rem',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                        Cloud Synced
+                      </div>
+                      <strong style={{ display: 'block', fontSize: '0.8rem', color: 'var(--green-text)', marginTop: 2 }}>
+                        {syncNotice || 'Scores & Roster'}
+                      </strong>
+                      <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                        {resultsCount} scores · {studentsCount} students
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        background: 'var(--bg-subtle)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 10,
+                        padding: '0.55rem 0.65rem',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                        This Device Only
+                      </div>
+                      <strong style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-primary)', marginTop: 2 }}>
+                        Scanned Photos
+                      </strong>
+                      <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                        Saved locally (private)
+                      </span>
+                    </div>
                   </div>
-                  <div className="kp-account-meta-row">
-                    <span>Sync Status</span>
-                    <strong style={{ color: 'var(--green-text)' }}>
-                      {syncNotice || 'Cloud synced & up to date'}
-                    </strong>
-                  </div>
+
+                  <p style={{ margin: '0 0 0.7rem', fontSize: '0.74rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                    Only lightweight <strong>scores, quizzes, answer keys &amp; student lists</strong> sync across devices. Scanned answer sheet photos stay <strong>locally on your device</strong> so cloud storage never fills up.
+                  </p>
+
                   <div className="kp-account-btn-row">
                     <button
                       type="button"
-                      className="btn-outline btn-sm"
+                      className="btn btn-secondary btn-sm"
                       onClick={() => {
-                        setSyncNotice('Synced just now');
+                        setSyncNotice('Scores & roster updated!');
                         window.setTimeout(() => setSyncNotice(null), 2500);
                       }}
                     >
-                      <RefreshCw size={14} /> Sync
+                      <RefreshCw size={14} /> Refresh Sync
                     </button>
                     <button
                       type="button"
-                      className="btn-outline btn-sm"
-                      style={{ color: 'var(--red-text)', borderColor: 'var(--red-border)' }}
+                      className="btn btn-soft btn-sm"
                       onClick={() => {
                         setSettingsOpen(false);
                         onLogout();
