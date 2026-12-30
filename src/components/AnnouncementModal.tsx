@@ -83,14 +83,15 @@ export function AnnouncementModal({ announcement, onClose }: AnnouncementModalPr
           width: '100%',
           padding: 0,
           overflow: 'hidden',
-          border: '1px solid #bbf7d0',
-          boxShadow: '0 20px 50px rgba(15, 23, 42, 0.35)',
+          border: '1px solid var(--border-strong)',
+          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.42)',
         }}
       >
         {/* Decorative Header */}
         <div
+          className="kp-modal-hero-head"
           style={{
-            background: 'linear-gradient(135deg, #14532d 0%, #15803d 60%, #0d9488 100%)',
+            background: 'linear-gradient(135deg, #18181B 0%, #2B1218 55%, #991B1B 100%)',
             padding: '1.15rem 1.25rem 1rem',
             color: '#ffffff',
             position: 'relative',
@@ -141,8 +142,8 @@ export function AnnouncementModal({ announcement, onClose }: AnnouncementModalPr
           </div>
 
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', paddingRight: '2rem' }}>
-            <Megaphone size={22} style={{ flexShrink: 0, marginTop: 2, color: '#bbf7d0' }} />
-            <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.3 }}>
+            <Megaphone size={22} style={{ flexShrink: 0, marginTop: 2, color: '#fca5a5' }} />
+            <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, lineHeight: 1.3, color: '#ffffff' }}>
               {announcement.title}
             </h2>
           </div>
@@ -152,13 +153,13 @@ export function AnnouncementModal({ announcement, onClose }: AnnouncementModalPr
         <div style={{ padding: '1.15rem 1.25rem' }}>
           <div
             style={{
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
+              background: 'var(--bg-subtle)',
+              border: '1px solid var(--border)',
               borderRadius: 12,
               padding: '0.9rem 1rem',
               fontSize: '0.92rem',
               lineHeight: 1.6,
-              color: '#1e293b',
+              color: 'var(--text-primary)',
               whiteSpace: 'pre-wrap',
             }}
           >
@@ -169,7 +170,7 @@ export function AnnouncementModal({ announcement, onClose }: AnnouncementModalPr
             style={{
               marginTop: '0.6rem',
               fontSize: '0.75rem',
-              color: '#64748b',
+              color: 'var(--text-muted)',
               display: 'flex',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
@@ -186,8 +187,8 @@ export function AnnouncementModal({ announcement, onClose }: AnnouncementModalPr
                 marginTop: '0.65rem',
                 padding: '0.5rem 0.7rem',
                 borderRadius: 8,
-                background: notifStatus === 'granted' ? '#ecfdf5' : '#fef3c7',
-                color: notifStatus === 'granted' ? '#065f46' : '#92400e',
+                background: notifStatus === 'granted' ? 'var(--green-bg)' : 'var(--amber-bg)',
+                color: notifStatus === 'granted' ? 'var(--green-text)' : 'var(--amber-text)',
                 fontSize: '0.78rem',
                 fontWeight: 600,
               }}
@@ -215,7 +216,7 @@ export function AnnouncementModal({ announcement, onClose }: AnnouncementModalPr
                   gap: '0.35rem',
                   fontSize: '0.8rem',
                   fontWeight: 700,
-                  color: '#15803d',
+                  color: 'var(--green-text)',
                 }}
               >
                 <CheckCircle2 size={15} />
