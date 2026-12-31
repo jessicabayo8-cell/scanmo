@@ -534,6 +534,7 @@ export function MyAccount({
     activeDriver: string;
     tursoConfigured: boolean;
     neonConfigured: boolean;
+    redisConfigured?: boolean;
     tursoKeyCount: number | null;
     totalBytes: number;
     metaBytes: number;
@@ -548,6 +549,7 @@ export function MyAccount({
   } | null>(null);
   const [dbStatusLoading, setDbStatusLoading] = useState(false);
   const [migratingDb, setMigratingDb] = useState(false);
+  const [migratingUpstash, setMigratingUpstash] = useState(false);
   const [migrateMsg, setMigrateMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [accountSearch, setAccountSearch] = useState('');
   const [announcements, setAnnouncements] = useState<AdminAnnouncement[]>([]);
@@ -683,6 +685,48 @@ export function MyAccount({
       });
     } finally {
       setMigratingDb(false);
+    }
+  };
+
+  const handleMigrateUpstashToTurso = async () => {
+    if (!isDeveloper) return;
+    setMigratingUpstash(true);
+    setMigrateMsg(null);
+    try {
+      const res = await fetch('/api/admin/migrate-upstash-to-turso', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ developerId: currentUser.id, overwrite: false }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        migratedCount?: number;
+        mergedMetaAccounts?: number;
+        totalUpstashKeys?: number;
+        totalTursoKeys?: number;
+        error?: string;
+      };
+      if (res.ok && data.ok) {
+        setMigrateMsg({
+          type: 'ok',
+          text: `Upstash migration done! ${data.migratedCount ?? 0} record(s) migrated, ${data.mergedMetaAccounts ?? 0} teacher account(s) merged (found ${data.totalUpstashKeys ?? 0} Upstash keys). Total in Turso: ${data.totalTursoKeys ?? 0}.`,
+        });
+        void loadDbStatus();
+        void loadUsageStats();
+        void loadAccounts();
+      } else {
+        setMigrateMsg({
+          type: 'err',
+          text: data.error || 'Could not migrate from Upstash Redis right now.',
+        });
+      }
+    } catch (err) {
+      setMigrateMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Network error during Upstash migration.',
+      });
+    } finally {
+      setMigratingUpstash(false);
     }
   };
 
@@ -2033,10 +2077,21 @@ export function MyAccount({
                         type="button"
                         className="btn btn-primary btn-sm"
                         onClick={() => void handleMigrateNeonToTurso()}
-                        disabled={migratingDb}
+                        disabled={migratingDb || migratingUpstash}
                       >
                         <RefreshCw size={13} className={migratingDb ? 'spin-icon' : ''} />
                         <span>{migratingDb ? 'Migrating…' : 'Migrate Neon → Turso'}</span>
+                      </button>
+                    )}
+                    {dbStatus?.redisConfigured && dbStatus?.tursoConfigured && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => void handleMigrateUpstashToTurso()}
+                        disabled={migratingDb || migratingUpstash}
+                      >
+                        <RefreshCw size={13} className={migratingUpstash ? 'spin-icon' : ''} />
+                        <span>{migratingUpstash ? 'Restoring…' : 'Migrate Upstash → Turso'}</span>
                       </button>
                     )}
                   </div>

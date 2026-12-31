@@ -509,7 +509,246 @@ function getDbEnvConfig() {
     process.env.TURSO_AUTH_TOKEN ??
     process.env.KEYPOP_TURSO_AUTH_TOKEN ??
     process.env.STORAGE_TURSO_AUTH_TOKEN;
-  return { pgUrl, tursoUrl, tursoToken };
+  const redisUrl =
+    process.env.KEYPOP_REDIS_URL ??
+    process.env.UPSTASH_REDIS_REST_URL ??
+    process.env.KV_REST_API_URL;
+  const redisToken =
+    process.env.KEYPOP_REDIS_TOKEN ??
+    process.env.UPSTASH_REDIS_REST_TOKEN ??
+    process.env.KV_REST_API_TOKEN;
+  return { pgUrl, tursoUrl, tursoToken, redisUrl, redisToken };
+}
+
+async function runBulkUpstashToTursoMigration(
+  tursoUrl: string,
+  tursoToken: string | undefined,
+  redisUrl: string,
+  redisToken: string,
+  overwrite = false,
+): Promise<{
+  migratedCount: number;
+  mergedMetaAccounts: number;
+  skippedCount: number;
+  totalUpstashKeys: number;
+  totalTursoKeys: number;
+}> {
+  const client = createClient({ url: tursoUrl, authToken: tursoToken || undefined });
+  await client.execute(
+    `CREATE TABLE IF NOT EXISTS keypop_kv (
+      k TEXT PRIMARY KEY,
+      v TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+  );
+
+  const r = new Redis({ url: redisUrl, token: redisToken });
+  const existingKeys = new Set<string>();
+  const existingRes = await client.execute('SELECT k FROM keypop_kv');
+  for (const row of existingRes.rows) {
+    if (typeof row.k === 'string') existingKeys.add(row.k);
+  }
+
+  let currentTursoMeta: Partial<MetaSchema> | null = null;
+  const existingMetaRes = await client.execute({
+    sql: 'SELECT v FROM keypop_kv WHERE k = ? LIMIT 1',
+    args: [REDIS_META_KEY],
+  });
+  if (existingMetaRes.rows.length > 0 && existingMetaRes.rows[0].v != null) {
+    try {
+      const raw = existingMetaRes.rows[0].v;
+      currentTursoMeta = typeof raw === 'string' ? JSON.parse(raw) : (raw as Partial<MetaSchema>);
+    } catch {
+      currentTursoMeta = null;
+    }
+  }
+
+  const keysToInspect = new Set<string>([REDIS_META_KEY, REDIS_DB_KEY]);
+  try {
+    const wsKeys = (await r.keys('keypop:ws:*')) as string[];
+    if (Array.isArray(wsKeys)) {
+      for (const wk of wsKeys) {
+        if (typeof wk === 'string' && wk) keysToInspect.add(wk);
+      }
+    }
+  } catch {
+    // Fallback if KEYS is restricted; still check meta + legacy DB
+  }
+
+  let migratedCount = 0;
+  let mergedMetaAccounts = 0;
+  let skippedCount = 0;
+  let totalUpstashKeys = 0;
+
+  for (const key of keysToInspect) {
+    const val = await r.get<unknown>(key);
+    if (val === null || val === undefined) continue;
+    totalUpstashKeys += 1;
+
+    // Smart-merge REDIS_META_KEY so all teacher accounts, schools, licenses, and announcements
+    // from Upstash are restored WITHOUT overwriting newer records in Turso.
+    if (key === REDIS_META_KEY && !overwrite && currentTursoMeta) {
+      const upMeta = (typeof val === 'string' ? JSON.parse(val) : val) as Partial<MetaSchema>;
+      const tursoAccounts = Array.isArray(currentTursoMeta.accounts) ? currentTursoMeta.accounts : [];
+      const upAccounts = Array.isArray(upMeta.accounts) ? upMeta.accounts : [];
+      const byAcctId = new Set<string>();
+      const byAcctEmail = new Set<string>();
+      const mergedAccounts: TeacherAccount[] = [];
+      for (const a of tursoAccounts) {
+        if (!a) continue;
+        byAcctId.add(a.id);
+        byAcctEmail.add((a.email || '').toLowerCase());
+        mergedAccounts.push(a);
+      }
+      for (const a of upAccounts) {
+        if (!a) continue;
+        const emailKey = (a.email || '').toLowerCase();
+        if (!byAcctId.has(a.id) && (!emailKey || !byAcctEmail.has(emailKey))) {
+          byAcctId.add(a.id);
+          if (emailKey) byAcctEmail.add(emailKey);
+          mergedAccounts.push(a);
+          mergedMetaAccounts += 1;
+        }
+      }
+
+      const tursoLicenses = Array.isArray(currentTursoMeta.licenses) ? currentTursoMeta.licenses : [];
+      const upLicenses = Array.isArray(upMeta.licenses) ? upMeta.licenses : [];
+      const seenCodes = new Set(tursoLicenses.map((l) => l.code));
+      const mergedLicenses = [...tursoLicenses];
+      for (const l of upLicenses) {
+        if (l && l.code && !seenCodes.has(l.code)) {
+          seenCodes.add(l.code);
+          mergedLicenses.push(l);
+        }
+      }
+
+      const tursoSchools = Array.isArray(currentTursoMeta.schools) ? currentTursoMeta.schools : [];
+      const upSchools = Array.isArray(upMeta.schools) ? upMeta.schools : [];
+      const seenSchoolIds = new Set(tursoSchools.map((s) => s.id));
+      const seenSchoolNorms = new Set(tursoSchools.map((s) => (s.normalizedName || '').toLowerCase()));
+      const mergedSchools = [...tursoSchools];
+      for (const s of upSchools) {
+        if (!s) continue;
+        const norm = (s.normalizedName || '').toLowerCase();
+        if (!seenSchoolIds.has(s.id) && (!norm || !seenSchoolNorms.has(norm))) {
+          seenSchoolIds.add(s.id);
+          if (norm) seenSchoolNorms.add(norm);
+          mergedSchools.push(s);
+        }
+      }
+
+      const tursoAnns = Array.isArray(currentTursoMeta.announcements) ? currentTursoMeta.announcements : [];
+      const upAnns = Array.isArray(upMeta.announcements) ? upMeta.announcements : [];
+      const seenAnnIds = new Set(tursoAnns.map((an) => an.id));
+      const mergedAnns = [...tursoAnns];
+      for (const an of upAnns) {
+        if (an && an.id && !seenAnnIds.has(an.id)) {
+          seenAnnIds.add(an.id);
+          mergedAnns.push(an);
+        }
+      }
+
+      const mergedMeta: MetaSchema = {
+        accounts: mergedAccounts,
+        licenses: mergedLicenses,
+        schools: mergedSchools,
+        announcements: mergedAnns,
+      };
+      await client.execute({
+        sql: `INSERT INTO keypop_kv (k, v, updated_at)
+              VALUES (?, ?, ?)
+              ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at`,
+        args: [REDIS_META_KEY, JSON.stringify(mergedMeta), new Date().toISOString()],
+      });
+      currentTursoMeta = mergedMeta;
+      migratedCount += 1;
+      continue;
+    }
+
+    // Legacy single-doc snapshot (scanmo:db:v1): also extract accounts into meta if missing
+    if (key === REDIS_DB_KEY && !overwrite) {
+      try {
+        const legacyDb = normalizeDb(
+          (typeof val === 'string' ? JSON.parse(val) : val) as Partial<DbSchema>,
+        );
+        if (legacyDb.accounts.length > 0 && currentTursoMeta) {
+          const curAccts = Array.isArray(currentTursoMeta.accounts) ? currentTursoMeta.accounts : [];
+          const byId = new Set(curAccts.map((a) => a.id));
+          const byEmail = new Set(curAccts.map((a) => (a.email || '').toLowerCase()));
+          const nextAccts = [...curAccts];
+          let added = 0;
+          for (const a of legacyDb.accounts) {
+            const ek = (a.email || '').toLowerCase();
+            if (!byId.has(a.id) && (!ek || !byEmail.has(ek))) {
+              byId.add(a.id);
+              if (ek) byEmail.add(ek);
+              nextAccts.push(a);
+              added += 1;
+              mergedMetaAccounts += 1;
+            }
+          }
+          if (added > 0) {
+            const nextMeta: MetaSchema = {
+              accounts: nextAccts,
+              licenses: currentTursoMeta.licenses ?? [],
+              schools: currentTursoMeta.schools ?? [],
+              announcements: currentTursoMeta.announcements ?? [],
+            };
+            await client.execute({
+              sql: `INSERT INTO keypop_kv (k, v, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at`,
+              args: [REDIS_META_KEY, JSON.stringify(nextMeta), new Date().toISOString()],
+            });
+            currentTursoMeta = nextMeta;
+          }
+        }
+        // Migrate each user workspace inside legacyDb if missing in Turso
+        for (const [uid, ws] of Object.entries(legacyDb.userData ?? {})) {
+          const wk = wsKey(uid);
+          if (!existingKeys.has(wk)) {
+            await client.execute({
+              sql: `INSERT INTO keypop_kv (k, v, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at`,
+              args: [wk, JSON.stringify(slimWorkspaceForCloud(ws)), new Date().toISOString()],
+            });
+            existingKeys.add(wk);
+            migratedCount += 1;
+          }
+        }
+      } catch {
+        // ignore legacy parse error
+      }
+      continue;
+    }
+
+    if (!overwrite && existingKeys.has(key)) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const jsonStr = typeof val === 'string' ? val : JSON.stringify(val ?? {});
+    await client.execute({
+      sql: `INSERT INTO keypop_kv (k, v, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at`,
+      args: [key, jsonStr, new Date().toISOString()],
+    });
+    existingKeys.add(key);
+    migratedCount += 1;
+  }
+
+  const countRes = await client.execute('SELECT COUNT(*) AS cnt FROM keypop_kv');
+  const totalTursoKeys = Number(countRes.rows[0]?.cnt ?? 0);
+
+  return {
+    migratedCount,
+    mergedMetaAccounts,
+    skippedCount,
+    totalUpstashKeys,
+    totalTursoKeys,
+  };
 }
 
 async function runBulkNeonToTursoMigration(
@@ -1424,7 +1663,7 @@ export default async function handler(
         sendJson(res, 403, { error: 'Developer Admin access required.' });
         return;
       }
-      const { pgUrl, tursoUrl, tursoToken } = getDbEnvConfig();
+      const { pgUrl, tursoUrl, tursoToken, redisUrl, redisToken } = getDbEnvConfig();
       const TURSO_FREE_QUOTA_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB Starter Plan
       let tursoKeyCount: number | null = null;
       let totalBytes = 0;
@@ -1490,6 +1729,7 @@ export default async function handler(
         activeDriver: tursoUrl ? 'turso' : pgUrl ? 'neon' : 'redis',
         tursoConfigured: Boolean(tursoUrl),
         neonConfigured: Boolean(pgUrl),
+        redisConfigured: Boolean(redisUrl && redisToken),
         tursoKeyCount,
         totalBytes,
         metaBytes,
@@ -1514,7 +1754,7 @@ export default async function handler(
         sendJson(res, 403, { error: 'Developer Admin access required.' });
         return;
       }
-      const { pgUrl, tursoUrl, tursoToken } = getDbEnvConfig();
+      const { pgUrl, tursoUrl, tursoToken, redisUrl, redisToken } = getDbEnvConfig();
       if (!tursoUrl) {
         sendJson(res, 400, { error: 'Turso is not configured (missing TURSO_DATABASE_URL).' });
         return;
@@ -1536,6 +1776,45 @@ export default async function handler(
         sendJson(res, 502, {
           ok: false,
           error: `Could not read from Neon Postgres: ${msg}`,
+        });
+      }
+      return;
+    }
+
+    // POST /api/admin/migrate-upstash-to-turso (smart-merge all accounts & workspaces from Upstash Redis -> Turso)
+    if (url === '/api/admin/migrate-upstash-to-turso' && req.method === 'POST') {
+      const body = await readJsonBody<{ developerId?: string; overwrite?: boolean }>(req);
+      const meta = await readMeta();
+      const devAcct = meta.accounts.find((a) => a.id === (body.developerId ?? '').trim());
+      if (!devAcct || devAcct.role !== 'developer') {
+        sendJson(res, 403, { error: 'Developer Admin access required.' });
+        return;
+      }
+      const { tursoUrl, tursoToken, redisUrl, redisToken } = getDbEnvConfig();
+      if (!tursoUrl) {
+        sendJson(res, 400, { error: 'Turso is not configured (missing TURSO_DATABASE_URL).' });
+        return;
+      }
+      if (!redisUrl || !redisToken) {
+        sendJson(res, 400, {
+          error: 'Upstash Redis is not configured in Vercel Environment Variables (UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN).',
+        });
+        return;
+      }
+      try {
+        const result = await runBulkUpstashToTursoMigration(
+          tursoUrl,
+          tursoToken,
+          redisUrl,
+          redisToken,
+          Boolean(body.overwrite),
+        );
+        sendJson(res, 200, { ok: true, ...result });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        sendJson(res, 502, {
+          ok: false,
+          error: `Could not read from Upstash Redis: ${msg}`,
         });
       }
       return;
