@@ -519,6 +519,7 @@ async function runBulkNeonToTursoMigration(
   overwrite = false,
 ): Promise<{
   migratedCount: number;
+  mergedMetaAccounts: number;
   skippedCount: number;
   totalNeonKeys: number;
   totalTursoKeys: number;
@@ -540,6 +541,20 @@ async function runBulkNeonToTursoMigration(
   }>;
 
   const existingKeys = new Set<string>();
+  const existingMetaRes = await client.execute({
+    sql: 'SELECT v FROM keypop_kv WHERE k = ? LIMIT 1',
+    args: [REDIS_META_KEY],
+  });
+  let currentTursoMeta: Partial<MetaSchema> | null = null;
+  if (existingMetaRes.rows.length > 0 && existingMetaRes.rows[0].v != null) {
+    try {
+      const raw = existingMetaRes.rows[0].v;
+      currentTursoMeta = typeof raw === 'string' ? JSON.parse(raw) : (raw as Partial<MetaSchema>);
+    } catch {
+      currentTursoMeta = null;
+    }
+  }
+
   if (!overwrite) {
     const existingRes = await client.execute('SELECT k FROM keypop_kv');
     for (const row of existingRes.rows) {
@@ -548,10 +563,99 @@ async function runBulkNeonToTursoMigration(
   }
 
   let migratedCount = 0;
+  let mergedMetaAccounts = 0;
   let skippedCount = 0;
   for (const row of neonRows) {
     const key = String(row.k ?? '');
     if (!key) continue;
+
+    // ALWAYS smart-merge REDIS_META_KEY so created teacher accounts, schools,
+    // licenses, and announcements from Neon are NEVER skipped even if Turso
+    // already initialized a fresh meta record.
+    if (key === REDIS_META_KEY && !overwrite && currentTursoMeta) {
+      try {
+        const neonMeta = (
+          typeof row.v === 'string' ? JSON.parse(row.v) : (row.v ?? {})
+        ) as Partial<MetaSchema>;
+
+        const tursoAccounts = Array.isArray(currentTursoMeta.accounts) ? currentTursoMeta.accounts : [];
+        const neonAccounts = Array.isArray(neonMeta.accounts) ? neonMeta.accounts : [];
+        const byAcctId = new Set<string>();
+        const byAcctEmail = new Set<string>();
+        const mergedAccounts: TeacherAccount[] = [];
+        for (const a of tursoAccounts) {
+          if (!a) continue;
+          byAcctId.add(a.id);
+          byAcctEmail.add((a.email || '').toLowerCase());
+          mergedAccounts.push(a);
+        }
+        for (const a of neonAccounts) {
+          if (!a) continue;
+          const emailKey = (a.email || '').toLowerCase();
+          if (!byAcctId.has(a.id) && (!emailKey || !byAcctEmail.has(emailKey))) {
+            byAcctId.add(a.id);
+            if (emailKey) byAcctEmail.add(emailKey);
+            mergedAccounts.push(a);
+            mergedMetaAccounts += 1;
+          }
+        }
+
+        const tursoLicenses = Array.isArray(currentTursoMeta.licenses) ? currentTursoMeta.licenses : [];
+        const neonLicenses = Array.isArray(neonMeta.licenses) ? neonMeta.licenses : [];
+        const seenCodes = new Set(tursoLicenses.map((l) => l.code));
+        const mergedLicenses = [...tursoLicenses];
+        for (const l of neonLicenses) {
+          if (l && l.code && !seenCodes.has(l.code)) {
+            seenCodes.add(l.code);
+            mergedLicenses.push(l);
+          }
+        }
+
+        const tursoSchools = Array.isArray(currentTursoMeta.schools) ? currentTursoMeta.schools : [];
+        const neonSchools = Array.isArray(neonMeta.schools) ? neonMeta.schools : [];
+        const seenSchoolIds = new Set(tursoSchools.map((s) => s.id));
+        const seenSchoolNorms = new Set(tursoSchools.map((s) => (s.normalizedName || '').toLowerCase()));
+        const mergedSchools = [...tursoSchools];
+        for (const s of neonSchools) {
+          if (!s) continue;
+          const norm = (s.normalizedName || '').toLowerCase();
+          if (!seenSchoolIds.has(s.id) && (!norm || !seenSchoolNorms.has(norm))) {
+            seenSchoolIds.add(s.id);
+            if (norm) seenSchoolNorms.add(norm);
+            mergedSchools.push(s);
+          }
+        }
+
+        const tursoAnns = Array.isArray(currentTursoMeta.announcements) ? currentTursoMeta.announcements : [];
+        const neonAnns = Array.isArray(neonMeta.announcements) ? neonMeta.announcements : [];
+        const seenAnnIds = new Set(tursoAnns.map((an) => an.id));
+        const mergedAnns = [...tursoAnns];
+        for (const an of neonAnns) {
+          if (an && an.id && !seenAnnIds.has(an.id)) {
+            seenAnnIds.add(an.id);
+            mergedAnns.push(an);
+          }
+        }
+
+        const mergedMeta: MetaSchema = {
+          accounts: mergedAccounts,
+          licenses: mergedLicenses,
+          schools: mergedSchools,
+          announcements: mergedAnns,
+        };
+        await client.execute({
+          sql: `INSERT INTO keypop_kv (k, v, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(k) DO UPDATE SET v = excluded.v, updated_at = excluded.updated_at`,
+          args: [REDIS_META_KEY, JSON.stringify(mergedMeta), new Date().toISOString()],
+        });
+        migratedCount += 1;
+        continue;
+      } catch {
+        // Fall through to normal skip if JSON parse fails
+      }
+    }
+
     if (!overwrite && existingKeys.has(key)) {
       skippedCount += 1;
       continue;
@@ -574,6 +678,7 @@ async function runBulkNeonToTursoMigration(
 
   return {
     migratedCount,
+    mergedMetaAccounts,
     skippedCount,
     totalNeonKeys: neonRows.length,
     totalTursoKeys,
