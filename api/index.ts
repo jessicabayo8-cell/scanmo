@@ -147,12 +147,20 @@ export interface AdminAnnouncement {
   createdBy?: string;
 }
 
+export interface MaintenanceState {
+  enabled: boolean;
+  message: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 interface MetaSchema {
   accounts: TeacherAccount[];
   licenses: LicenseCodeRecord[];
   announcements?: AdminAnnouncement[];
   eosyBackupReminderActive?: boolean;
   schools?: SchoolRecord[];
+  maintenance?: MaintenanceState;
 }
 
 function slimWorkspaceForCloud(ws: UserWorkspaceData): UserWorkspaceData {
@@ -653,6 +661,8 @@ async function runBulkUpstashToTursoMigration(
         licenses: mergedLicenses,
         schools: mergedSchools,
         announcements: mergedAnns,
+        eosyBackupReminderActive: currentTursoMeta.eosyBackupReminderActive,
+        maintenance: currentTursoMeta.maintenance,
       };
       await client.execute({
         sql: `INSERT INTO keypop_kv (k, v, updated_at)
@@ -881,6 +891,8 @@ async function runBulkNeonToTursoMigration(
           licenses: mergedLicenses,
           schools: mergedSchools,
           announcements: mergedAnns,
+          eosyBackupReminderActive: currentTursoMeta.eosyBackupReminderActive,
+          maintenance: currentTursoMeta.maintenance,
         };
         await client.execute({
           sql: `INSERT INTO keypop_kv (k, v, updated_at)
@@ -1171,6 +1183,14 @@ export default async function handler(
           announcements: Array.isArray(stored.announcements) ? stored.announcements : [],
           eosyBackupReminderActive: Boolean(stored.eosyBackupReminderActive),
           schools: Array.isArray(stored.schools) ? stored.schools : [],
+          maintenance: stored.maintenance && typeof stored.maintenance === 'object'
+            ? {
+                enabled: Boolean(stored.maintenance.enabled),
+                message: typeof stored.maintenance.message === 'string' ? stored.maintenance.message : '',
+                updatedAt: stored.maintenance.updatedAt,
+                updatedBy: stored.maintenance.updatedBy,
+              }
+            : { enabled: false, message: '' },
         };
       }
       const migrated = await migrateLegacyIfNeeded();
@@ -1778,6 +1798,44 @@ export default async function handler(
           error: `Could not read from Neon Postgres: ${msg}`,
         });
       }
+      return;
+    }
+
+    // GET /api/maintenance (public — allows all clients to show polite maintenance notice)
+    if (url === '/api/maintenance' && req.method === 'GET') {
+      const meta = await readMeta();
+      const m = meta.maintenance;
+      sendJson(res, 200, {
+        enabled: Boolean(m?.enabled),
+        message: typeof m?.message === 'string' ? m.message : '',
+        updatedAt: m?.updatedAt ?? null,
+        updatedBy: m?.updatedBy ?? null,
+      });
+      return;
+    }
+
+    // POST /api/admin/maintenance (developer admin ONLY — toggle maintenance mode & polite message)
+    if (url === '/api/admin/maintenance' && req.method === 'POST') {
+      const body = await readJsonBody<{
+        developerId?: string;
+        enabled?: boolean;
+        message?: string;
+      }>(req);
+      const meta = await readMeta();
+      const devAcct = meta.accounts.find((a) => a.id === (body.developerId ?? '').trim());
+      if (!devAcct || devAcct.role !== 'developer') {
+        sendJson(res, 403, { error: 'Developer Admin access required.' });
+        return;
+      }
+      const nextState: MaintenanceState = {
+        enabled: Boolean(body.enabled),
+        message: typeof body.message === 'string' ? body.message.trim() : '',
+        updatedAt: new Date().toISOString(),
+        updatedBy: devAcct.fullName || devAcct.email,
+      };
+      meta.maintenance = nextState;
+      await writeMeta(meta);
+      sendJson(res, 200, { ok: true, maintenance: nextState });
       return;
     }
 

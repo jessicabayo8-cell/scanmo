@@ -22,6 +22,7 @@ import {
   Save,
   Share2,
   Shield,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -39,6 +40,7 @@ import {
   UserRole,
 } from '../config/accounts';
 import { AdminAnnouncement } from './AnnouncementModal';
+import { DEFAULT_MAINTENANCE_MESSAGE, MaintenanceInfo } from './MaintenanceModal';
 import { KEYPOP_ECR_APPS_SCRIPT } from '../utils/ecrAppsScript';
 import { readFileTextSmart } from '../utils/documentParser';
 import { PublicUser } from './LoginPage';
@@ -551,6 +553,12 @@ export function MyAccount({
   const [migratingDb, setMigratingDb] = useState(false);
   const [migratingUpstash, setMigratingUpstash] = useState(false);
   const [migrateMsg, setMigrateMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [maintState, setMaintState] = useState<MaintenanceInfo>({
+    enabled: false,
+    message: DEFAULT_MAINTENANCE_MESSAGE,
+  });
+  const [maintBusy, setMaintBusy] = useState(false);
+  const [maintMsg, setMaintMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [accountSearch, setAccountSearch] = useState('');
   const [announcements, setAnnouncements] = useState<AdminAnnouncement[]>([]);
   const [eosyBackupReminderActive, setEosyBackupReminderActive] = useState(false);
@@ -631,6 +639,62 @@ export function MyAccount({
       setUsageLoading(false);
     }
   }, [isDeveloper, currentUser.id]);
+
+  const loadMaintenance = useCallback(async () => {
+    if (!isDeveloper) return;
+    try {
+      const res = await fetch(`/api/maintenance?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as MaintenanceInfo;
+      setMaintState({
+        enabled: Boolean(data.enabled),
+        message: data.message?.trim() || DEFAULT_MAINTENANCE_MESSAGE,
+        updatedAt: data.updatedAt,
+        updatedBy: data.updatedBy,
+      });
+    } catch {
+      // ignore
+    }
+  }, [isDeveloper]);
+
+  const handleToggleMaintenance = async (nextEnabled: boolean) => {
+    if (!isDeveloper) return;
+    setMaintBusy(true);
+    setMaintMsg(null);
+    try {
+      const res = await fetch('/api/admin/maintenance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          developerId: currentUser.id,
+          enabled: nextEnabled,
+          message: maintState.message.trim() || DEFAULT_MAINTENANCE_MESSAGE,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; maintenance?: MaintenanceInfo; error?: string };
+      if (res.ok && data.ok && data.maintenance) {
+        setMaintState({
+          enabled: Boolean(data.maintenance.enabled),
+          message: data.maintenance.message?.trim() || DEFAULT_MAINTENANCE_MESSAGE,
+          updatedAt: data.maintenance.updatedAt,
+          updatedBy: data.maintenance.updatedBy,
+        });
+        window.dispatchEvent(new CustomEvent('keypop:maintenance-changed', { detail: data.maintenance }));
+        setMaintMsg({
+          type: 'ok',
+          text: nextEnabled
+            ? 'Maintenance Mode is now ON. Teachers will see the polite maintenance screen.'
+            : 'Maintenance Mode is now OFF. KeyPop is live for all users again!',
+        });
+      } else {
+        setMaintMsg({ type: 'err', text: data.error || 'Could not update maintenance mode.' });
+      }
+    } catch {
+      setMaintMsg({ type: 'err', text: 'Network error while updating maintenance mode.' });
+    } finally {
+      setMaintBusy(false);
+    }
+  };
 
   const loadDbStatus = useCallback(async () => {
     if (!isDeveloper) return;
@@ -810,9 +874,10 @@ export function MyAccount({
     void loadAnnouncements();
     void loadUsageStats();
     void loadDbStatus();
+    void loadMaintenance();
     void loadMyReferrals();
     void loadAdminReferrals();
-  }, [loadAccounts, loadLicenses, loadAnnouncements, loadUsageStats, loadDbStatus, loadMyReferrals, loadAdminReferrals]);
+  }, [loadAccounts, loadLicenses, loadAnnouncements, loadUsageStats, loadDbStatus, loadMaintenance, loadMyReferrals, loadAdminReferrals]);
 
   const handlePublishAnnouncement = async (e: FormEvent) => {
     e.preventDefault();
@@ -2250,6 +2315,76 @@ export function MyAccount({
                   </div>
                 )}
               </div>
+
+          {/* Developer Admin: Maintenance Mode Toggle */}
+          <div className="card" style={{ borderColor: maintState.enabled ? 'var(--amber-border)' : 'var(--border-strong)', background: 'var(--bg-card)' }}>
+            <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <ShieldCheck size={16} style={{ color: maintState.enabled ? 'var(--amber-text)' : 'var(--accent)' }} />
+                <span>Maintenance Mode (Developer Admin)</span>
+              </span>
+              <span className={`badge ${maintState.enabled ? 'badge-amber' : 'badge-green'}`}>
+                {maintState.enabled ? 'ON — Active' : 'OFF — Live'}
+              </span>
+            </div>
+            <p style={{ margin: '0 0 0.7rem', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+              Turn this ON when updating KeyPop. All teachers will see a polite maintenance notice on their screen (your Developer Admin account stays unlocked).
+            </p>
+            <div className="field" style={{ marginBottom: '0.7rem' }}>
+              <label htmlFor="maint-message">Maintenance Message Shown to Users</label>
+              <textarea
+                id="maint-message"
+                className="input"
+                rows={4}
+                value={maintState.message}
+                onChange={(e) => setMaintState((prev) => ({ ...prev, message: e.target.value }))}
+                style={{ fontSize: '0.86rem', lineHeight: 1.5 }}
+              />
+            </div>
+            {maintMsg && (
+              <div
+                style={{
+                  marginBottom: '0.7rem',
+                  padding: '0.55rem 0.75rem',
+                  borderRadius: 10,
+                  border: `1px solid ${maintMsg.type === 'ok' ? 'var(--green-border)' : 'var(--red-border)'}`,
+                  background: maintMsg.type === 'ok' ? 'var(--green-bg)' : 'var(--red-bg)',
+                  color: maintMsg.type === 'ok' ? 'var(--green-text)' : 'var(--red-text)',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                }}
+              >
+                {maintMsg.text}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${maintState.enabled ? 'btn-secondary' : 'btn-primary'}`}
+                disabled={maintBusy}
+                onClick={() => void handleToggleMaintenance(!maintState.enabled)}
+              >
+                <ShieldCheck size={14} />
+                <span>
+                  {maintBusy
+                    ? 'Saving…'
+                    : maintState.enabled
+                      ? 'Turn OFF Maintenance Mode'
+                      : 'Turn ON Maintenance Mode'}
+                </span>
+              </button>
+              {maintState.enabled && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={maintBusy}
+                  onClick={() => void handleToggleMaintenance(true)}
+                >
+                  <span>Update Message</span>
+                </button>
+              )}
+            </div>
+          </div>
 
           {/* Global Announcement Broadcaster */}
           <div className="card">

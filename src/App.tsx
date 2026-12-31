@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Lock, RefreshCw, Unlock, WifiOff, X } from 'lucide-react';
 import { AboutPage } from './components/AboutPage';
 import { AdminAnnouncement, AnnouncementModal } from './components/AnnouncementModal';
+import { MaintenanceInfo, MaintenanceModal } from './components/MaintenanceModal';
 import { AnswerSheetGenerator } from './components/AnswerSheetGenerator';
 import { BackupSafetyModal } from './components/BackupSafetyModal';
 import { ClassesView } from './components/ClassesView';
@@ -108,6 +109,8 @@ export function App() {
   const knownResultIdsRef = useRef<Set<string> | null>(null);
   const [docxModalSection, setDocxModalSection] = useState<string>('ALL');
   const [activeAnnouncement, setActiveAnnouncement] = useState<AdminAnnouncement | null>(null);
+  const [maintenanceInfo, setMaintenanceInfo] = useState<MaintenanceInfo | null>(null);
+  const [maintenanceChecking, setMaintenanceChecking] = useState(false);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
   const [eosyForceActive, setEosyForceActive] = useState(false);
   const [eosySnoozed, setEosySnoozed] = useState(false);
@@ -205,15 +208,39 @@ export function App() {
       }
     };
 
+    const loadMaintenanceStatus = async () => {
+      try {
+        const mRes = await fetch(`/api/maintenance?t=${Date.now()}`, { cache: 'no-store' });
+        if (!mRes.ok || cancelled) return;
+        const mData = (await mRes.json()) as MaintenanceInfo;
+        setMaintenanceInfo(mData);
+      } catch {
+        // ignore offline
+      }
+    };
+
     void loadLatestAnnouncement();
+    void loadMaintenanceStatus();
+
+    const onMaintChanged = (ev: Event) => {
+      const custom = ev as CustomEvent<MaintenanceInfo>;
+      if (custom.detail) setMaintenanceInfo(custom.detail);
+    };
+    window.addEventListener('keypop:maintenance-changed', onMaintChanged);
 
     const onFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
         void loadLatestAnnouncement();
+        void loadMaintenanceStatus();
       }
     };
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
+    const pollId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadMaintenanceStatus();
+      }
+    }, 30000);
     const annPollId = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void loadLatestAnnouncement();
@@ -222,8 +249,10 @@ export function App() {
 
     return () => {
       cancelled = true;
+      window.removeEventListener('keypop:maintenance-changed', onMaintChanged);
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(pollId);
       window.clearInterval(annPollId);
     };
   }, [currentUser?.id]);
@@ -832,10 +861,26 @@ export function App() {
         <DecemberSnowTheme />
         {showSplash && <SplashScreen onDone={() => setShowSplash(false)} />}
         <LoginPage onLoginSuccess={(user) => setCurrentUser(user)} />
-        {!showSplash && activeAnnouncement && !announcementDismissed && (
+        {!showSplash && activeAnnouncement && !announcementDismissed && !maintenanceInfo?.enabled && (
           <AnnouncementModal
             announcement={activeAnnouncement}
             onClose={() => setAnnouncementDismissed(true)}
+          />
+        )}
+        {!showSplash && maintenanceInfo?.enabled && (
+          <MaintenanceModal
+            info={maintenanceInfo}
+            checking={maintenanceChecking}
+            onRefresh={() => {
+              setMaintenanceChecking(true);
+              void fetch(`/api/maintenance?t=${Date.now()}`, { cache: 'no-store' })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d: MaintenanceInfo | null) => {
+                  if (d) setMaintenanceInfo(d);
+                })
+                .catch(() => {})
+                .finally(() => setMaintenanceChecking(false));
+            }}
           />
         )}
       </>
@@ -1833,6 +1878,42 @@ export function App() {
             })()}
           </div>
         </div>
+      )}
+
+      {maintenanceInfo?.enabled && currentUser.role === 'developer' && (
+        <div
+          className="no-print"
+          style={{
+            position: 'sticky',
+            top: 0,
+            zIndex: 120,
+            background: '#92400e',
+            color: '#fef3c7',
+            padding: '0.45rem 0.9rem',
+            fontSize: '0.78rem',
+            fontWeight: 700,
+            textAlign: 'center',
+          }}
+        >
+          Maintenance Mode is currently ON for teachers (your Developer Admin view stays unlocked). Turn it off under My Account.
+        </div>
+      )}
+
+      {!showSplash && maintenanceInfo?.enabled && currentUser.role !== 'developer' && (
+        <MaintenanceModal
+          info={maintenanceInfo}
+          checking={maintenanceChecking}
+          onRefresh={() => {
+            setMaintenanceChecking(true);
+            void fetch(`/api/maintenance?t=${Date.now()}`, { cache: 'no-store' })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((d: MaintenanceInfo | null) => {
+                if (d) setMaintenanceInfo(d);
+              })
+              .catch(() => {})
+              .finally(() => setMaintenanceChecking(false));
+          }}
+        />
       )}
 
       {activeAnnouncement && !announcementDismissed && (
