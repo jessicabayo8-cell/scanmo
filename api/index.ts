@@ -1414,7 +1414,7 @@ export default async function handler(
       return;
     }
 
-    // GET /api/admin/db-status?developerId=... (check active database driver & migration status)
+    // GET /api/admin/db-status?developerId=... (check active database driver, exact storage usage & migration status)
     if (url === '/api/admin/db-status' && req.method === 'GET') {
       const parsed = new URL(req.url ?? '/', 'http://localhost');
       const developerId = (parsed.searchParams.get('developerId') ?? '').trim();
@@ -1425,21 +1425,82 @@ export default async function handler(
         return;
       }
       const { pgUrl, tursoUrl, tursoToken } = getDbEnvConfig();
+      const TURSO_FREE_QUOTA_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB Starter Plan
       let tursoKeyCount: number | null = null;
+      let totalBytes = 0;
+      let metaBytes = 0;
+      let workspaceCount = 0;
+      let workspaceBytes = 0;
+      let legacyBytes = 0;
+      let largestKeys: Array<{ key: string; bytes: number; label: string }> = [];
+      let dbError: string | null = null;
+
       if (tursoUrl) {
         try {
           const client = createClient({ url: tursoUrl, authToken: tursoToken || undefined });
-          const c = await client.execute('SELECT COUNT(*) AS cnt FROM keypop_kv');
-          tursoKeyCount = Number(c.rows[0]?.cnt ?? 0);
-        } catch {
+          const resRows = await client.execute(
+            `SELECT k,
+                    LENGTH(CAST(k AS BLOB)) + LENGTH(CAST(v AS BLOB)) + LENGTH(CAST(updated_at AS BLOB)) AS bytes,
+                    updated_at
+             FROM keypop_kv
+             ORDER BY bytes DESC`,
+          );
+          tursoKeyCount = resRows.rows.length;
+          const acctNameById = new Map<string, string>();
+          for (const a of meta.accounts) {
+            acctNameById.set(a.id, `${a.fullName || a.email} (${a.email})`);
+          }
+          for (const row of resRows.rows) {
+            const k = String(row.k ?? '');
+            const b = Number(row.bytes ?? 0);
+            totalBytes += b;
+            if (k === REDIS_META_KEY) {
+              metaBytes += b;
+            } else if (k.startsWith('keypop:ws:')) {
+              workspaceCount += 1;
+              workspaceBytes += b;
+            } else if (k === REDIS_DB_KEY) {
+              legacyBytes += b;
+            }
+            if (largestKeys.length < 6) {
+              let label = k;
+              if (k === REDIS_META_KEY) {
+                label = 'Accounts, Schools, Licenses & Announcements';
+              } else if (k.startsWith('keypop:ws:')) {
+                const uid = k.slice('keypop:ws:'.length);
+                label = acctNameById.get(uid) || `Workspace: ${uid}`;
+              } else if (k === REDIS_DB_KEY) {
+                label = 'Legacy Database Snapshot';
+              }
+              largestKeys.push({ key: k, bytes: b, label });
+            }
+          }
+        } catch (err) {
           tursoKeyCount = -1;
+          dbError = err instanceof Error ? err.message : String(err);
         }
       }
+
+      const usedPercent =
+        TURSO_FREE_QUOTA_BYTES > 0
+          ? Number(((totalBytes / TURSO_FREE_QUOTA_BYTES) * 100).toFixed(4))
+          : 0;
+
       sendJson(res, 200, {
         activeDriver: tursoUrl ? 'turso' : pgUrl ? 'neon' : 'redis',
         tursoConfigured: Boolean(tursoUrl),
         neonConfigured: Boolean(pgUrl),
         tursoKeyCount,
+        totalBytes,
+        metaBytes,
+        workspaceCount,
+        workspaceBytes,
+        legacyBytes,
+        quotaBytes: TURSO_FREE_QUOTA_BYTES,
+        usedPercent,
+        largestKeys,
+        dbError,
+        checkedAt: new Date().toISOString(),
       });
       return;
     }

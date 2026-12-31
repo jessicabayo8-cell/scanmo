@@ -530,6 +530,25 @@ export function MyAccount({
     redeemedLicenses: number;
   } | null>(null);
   const [usageLoading, setUsageLoading] = useState(false);
+  const [dbStatus, setDbStatus] = useState<{
+    activeDriver: string;
+    tursoConfigured: boolean;
+    neonConfigured: boolean;
+    tursoKeyCount: number | null;
+    totalBytes: number;
+    metaBytes: number;
+    workspaceCount: number;
+    workspaceBytes: number;
+    legacyBytes: number;
+    quotaBytes: number;
+    usedPercent: number;
+    largestKeys: Array<{ key: string; bytes: number; label: string }>;
+    dbError: string | null;
+    checkedAt: string;
+  } | null>(null);
+  const [dbStatusLoading, setDbStatusLoading] = useState(false);
+  const [migratingDb, setMigratingDb] = useState(false);
+  const [migrateMsg, setMigrateMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [accountSearch, setAccountSearch] = useState('');
   const [announcements, setAnnouncements] = useState<AdminAnnouncement[]>([]);
   const [eosyBackupReminderActive, setEosyBackupReminderActive] = useState(false);
@@ -611,6 +630,70 @@ export function MyAccount({
     }
   }, [isDeveloper, currentUser.id]);
 
+  const loadDbStatus = useCallback(async () => {
+    if (!isDeveloper) return;
+    setDbStatusLoading(true);
+    try {
+      const res = await fetch(`/api/admin/db-status?developerId=${encodeURIComponent(currentUser.id)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as typeof dbStatus;
+      if (data && typeof data.activeDriver === 'string') setDbStatus(data);
+    } catch {
+      // Ignore
+    } finally {
+      setDbStatusLoading(false);
+    }
+  }, [isDeveloper, currentUser.id]);
+
+  const handleMigrateNeonToTurso = async () => {
+    if (!isDeveloper) return;
+    setMigratingDb(true);
+    setMigrateMsg(null);
+    try {
+      const res = await fetch('/api/admin/migrate-neon-to-turso', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ developerId: currentUser.id, overwrite: false }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        migratedCount?: number;
+        mergedMetaAccounts?: number;
+        totalTursoKeys?: number;
+        error?: string;
+      };
+      if (res.ok && data.ok) {
+        setMigrateMsg({
+          type: 'ok',
+          text: `Migration done! ${data.migratedCount ?? 0} record(s) migrated, ${data.mergedMetaAccounts ?? 0} teacher account(s) merged. Total in Turso: ${data.totalTursoKeys ?? 0}.`,
+        });
+        void loadDbStatus();
+        void loadUsageStats();
+        void loadAccounts();
+      } else {
+        setMigrateMsg({
+          type: 'err',
+          text: data.error || 'Could not migrate from Neon right now.',
+        });
+      }
+    } catch (err) {
+      setMigrateMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Network error during migration.',
+      });
+    } finally {
+      setMigratingDb(false);
+    }
+  };
+
+  const formatBytes = (bytes: number): string => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(2)} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(3)} GB`;
+  };
+
   const loadAnnouncements = useCallback(async () => {
     if (!isDeveloper) return;
     try {
@@ -682,9 +765,10 @@ export function MyAccount({
     void loadLicenses();
     void loadAnnouncements();
     void loadUsageStats();
+    void loadDbStatus();
     void loadMyReferrals();
     void loadAdminReferrals();
-  }, [loadAccounts, loadLicenses, loadAnnouncements, loadUsageStats, loadMyReferrals, loadAdminReferrals]);
+  }, [loadAccounts, loadLicenses, loadAnnouncements, loadUsageStats, loadDbStatus, loadMyReferrals, loadAdminReferrals]);
 
   const handlePublishAnnouncement = async (e: FormEvent) => {
     e.preventDefault();
@@ -1828,10 +1912,10 @@ export function MyAccount({
           {isDeveloper && (
             <>
               {/* Developer Admin Usage Stats Card */}
-              <div className="card" style={{ borderColor: '#bae6fd', background: 'linear-gradient(180deg, #f8fafc 0%, #ffffff 100%)' }}>
+              <div className="card" style={{ borderColor: 'var(--border-strong)', background: 'var(--bg-card)' }}>
                 <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
                   <span>
-                    <BarChart3 size={16} style={{ verticalAlign: 'middle', marginRight: 6, color: '#0284c7' }} />
+                    <BarChart3 size={16} style={{ verticalAlign: 'middle', marginRight: 6, color: 'var(--accent)' }} />
                     KeyPop Usage Overview (Developer Admin)
                   </span>
                   <button
@@ -1857,51 +1941,51 @@ export function MyAccount({
                         marginBottom: '0.85rem',
                       }}
                     >
-                      <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
-                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#1d4ed8', textTransform: 'uppercase' }}>
+                      <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
                           Registered Users
                         </div>
-                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#1e3a8a', lineHeight: 1.2 }}>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.2 }}>
                           {usageStats.totalUsers}
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: 2 }}>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 2 }}>
                           {usageStats.totalSchools} school{usageStats.totalSchools === 1 ? '' : 's'}
                         </div>
                       </div>
-                      <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
-                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#047857', textTransform: 'uppercase' }}>
+                      <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--green-text)', textTransform: 'uppercase' }}>
                           Active Today (24h)
                         </div>
-                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#065f46', lineHeight: 1.2 }}>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.2 }}>
                           {usageStats.activeToday}
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: 2 }}>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 2 }}>
                           {usageStats.totalUsers > 0
                             ? `${Math.round((usageStats.activeToday / usageStats.totalUsers) * 100)}% of users`
                             : '—'}
                         </div>
                       </div>
-                      <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
-                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#15803d', textTransform: 'uppercase' }}>
+                      <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--accent)', textTransform: 'uppercase' }}>
                           Active (7 Days)
                         </div>
-                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#14532d', lineHeight: 1.2 }}>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.2 }}>
                           {usageStats.activeLast7Days}
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: 2 }}>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 2 }}>
                           {usageStats.totalUsers > 0
                             ? `${Math.round((usageStats.activeLast7Days / usageStats.totalUsers) * 100)}% weekly`
                             : '—'}
                         </div>
                       </div>
-                      <div style={{ background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
-                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#7e22ce', textTransform: 'uppercase' }}>
+                      <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 12, padding: '0.7rem 0.85rem' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
                           Active (30 Days)
                         </div>
-                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: '#581c87', lineHeight: 1.2 }}>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.2 }}>
                           {usageStats.activeLast30Days}
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: 2 }}>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 2 }}>
                           {usageStats.paidUsersCount} paid • {usageStats.trialUsersCount} trial
                         </div>
                       </div>
@@ -1918,6 +2002,196 @@ export function MyAccount({
                 ) : (
                   <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                     {usageLoading ? 'Loading usage statistics…' : 'Tap Refresh to load usage statistics.'}
+                  </div>
+                )}
+              </div>
+
+              {/* Developer Admin: Turso Database Storage Monitor */}
+              <div className="card" style={{ borderColor: 'var(--border-strong)', background: 'var(--bg-card)' }}>
+                <div className="card-title" style={{ flexWrap: 'wrap', gap: '0.65rem' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <HardDrive size={16} style={{ color: 'var(--accent)' }} />
+                    <span>Turso Database Storage Monitor</span>
+                    {dbStatus && (
+                      <span className="badge badge-neutral" style={{ fontSize: '0.68rem', textTransform: 'uppercase' }}>
+                        {dbStatus.activeDriver}
+                      </span>
+                    )}
+                  </span>
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => void loadDbStatus()}
+                      disabled={dbStatusLoading}
+                    >
+                      <RefreshCw size={13} className={dbStatusLoading ? 'spin-icon' : ''} />
+                      <span>{dbStatusLoading ? 'Checking…' : 'Refresh'}</span>
+                    </button>
+                    {dbStatus?.neonConfigured && dbStatus?.tursoConfigured && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => void handleMigrateNeonToTurso()}
+                        disabled={migratingDb}
+                      >
+                        <RefreshCw size={13} className={migratingDb ? 'spin-icon' : ''} />
+                        <span>{migratingDb ? 'Migrating…' : 'Migrate Neon → Turso'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <p style={{ margin: '0 0 0.85rem', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                  Exact live UTF-8 byte usage inside <strong>keypop_kv</strong> compared against the <strong>5 GB</strong> Turso Starter free quota.
+                </p>
+
+                {migrateMsg && (
+                  <div
+                    style={{
+                      marginBottom: '0.8rem',
+                      padding: '0.6rem 0.8rem',
+                      borderRadius: 10,
+                      border: `1px solid ${migrateMsg.type === 'ok' ? 'var(--green-border)' : 'var(--red-border)'}`,
+                      background: migrateMsg.type === 'ok' ? 'var(--green-bg)' : 'var(--red-bg)',
+                      color: migrateMsg.type === 'ok' ? 'var(--green-text)' : 'var(--red-text)',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    {migrateMsg.text}
+                  </div>
+                )}
+
+                {dbStatus ? (
+                  <>
+                    {/* Storage Progress Bar */}
+                    <div
+                      style={{
+                        background: 'var(--bg-subtle)',
+                        border: '1px solid var(--border)',
+                        borderRadius: 12,
+                        padding: '0.85rem 1rem',
+                        marginBottom: '0.85rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.45rem' }}>
+                        <strong style={{ fontSize: '1.15rem', color: 'var(--text-primary)' }}>
+                          {formatBytes(dbStatus.totalBytes)}{' '}
+                          <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                            / {formatBytes(dbStatus.quotaBytes)} used
+                          </span>
+                        </strong>
+                        <span
+                          style={{
+                            fontSize: '0.8rem',
+                            fontWeight: 800,
+                            color:
+                              dbStatus.usedPercent >= 80
+                                ? 'var(--red-text)'
+                                : dbStatus.usedPercent >= 50
+                                  ? 'var(--amber-text)'
+                                  : 'var(--green-text)',
+                          }}
+                        >
+                          {dbStatus.usedPercent < 0.01 ? '< 0.01%' : `${dbStatus.usedPercent.toFixed(2)}%`}
+                        </span>
+                      </div>
+                      <div style={{ height: 10, borderRadius: 999, background: 'var(--border)', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            height: '100%',
+                            width: `${Math.max(dbStatus.totalBytes > 0 ? 1.5 : 0, Math.min(100, dbStatus.usedPercent))}%`,
+                            borderRadius: 999,
+                            background:
+                              dbStatus.usedPercent >= 80
+                                ? '#dc2626'
+                                : dbStatus.usedPercent >= 50
+                                  ? '#d97706'
+                                  : 'var(--accent)',
+                            transition: 'width 0.3s ease',
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Category Breakdown Tiles */}
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))',
+                        gap: '0.6rem',
+                        marginBottom: '0.85rem',
+                      }}
+                    >
+                      <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 12, padding: '0.65rem 0.8rem' }}>
+                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                          Total Records
+                        </div>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-primary)' }}>
+                          {dbStatus.tursoKeyCount ?? '—'}
+                        </div>
+                      </div>
+                      <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 12, padding: '0.65rem 0.8rem' }}>
+                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                          Accounts &amp; Meta
+                        </div>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-primary)' }}>
+                          {formatBytes(dbStatus.metaBytes)}
+                        </div>
+                      </div>
+                      <div style={{ background: 'var(--bg-subtle)', border: '1px solid var(--border)', borderRadius: 12, padding: '0.65rem 0.8rem' }}>
+                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                          Workspaces ({dbStatus.workspaceCount})
+                        </div>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'var(--text-primary)' }}>
+                          {formatBytes(dbStatus.workspaceBytes)}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Top Largest Records */}
+                    {dbStatus.largestKeys.length > 0 && (
+                      <div style={{ fontSize: '0.8rem' }}>
+                        <div style={{ fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '0.4rem', fontSize: '0.74rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                          Largest Records in Turso
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                          {dbStatus.largestKeys.map((item) => (
+                            <div
+                              key={item.key}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: '0.5rem',
+                                padding: '0.45rem 0.7rem',
+                                borderRadius: 8,
+                                background: 'var(--bg-subtle)',
+                                border: '1px solid var(--border)',
+                              }}
+                            >
+                              <span style={{ color: 'var(--text-primary)', fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {item.label}
+                              </span>
+                              <strong className="mono-num" style={{ color: 'var(--accent)', flexShrink: 0 }}>
+                                {formatBytes(item.bytes)}
+                              </strong>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {dbStatus.dbError && (
+                      <div style={{ marginTop: '0.65rem', fontSize: '0.78rem', color: 'var(--red-text)' }}>
+                        DB error: {dbStatus.dbError}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                    {dbStatusLoading ? 'Checking Turso database size…' : 'Tap Refresh to inspect Turso storage usage.'}
                   </div>
                 )}
               </div>
