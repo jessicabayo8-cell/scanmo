@@ -740,10 +740,10 @@ export function detectFiducialCornersGuided(
   const solidHits = clusterHits(detectSolidSquareHits(binary, width, height, minSize, maxSize));
   const tol = guide.toleranceRadius;
 
-  const pickBestInZone = (target: Point2D): CandidateHit | null => {
+  const pickBestInZone = (pool: CandidateHit[], target: Point2D): CandidateHit | null => {
     let best: CandidateHit | null = null;
     let bestScore = -1;
-    for (const h of solidHits) {
+    for (const h of pool) {
       const d = Math.hypot(h.x - target.x, h.y - target.y);
       if (d <= tol) {
         const distBonus = 1 - d / (tol * 1.4);
@@ -757,10 +757,80 @@ export function detectFiducialCornersGuided(
     return best;
   };
 
-  const tlHit = pickBestInZone(guide.tl);
-  const trHit = pickBestInZone(guide.tr);
-  const blHit = pickBestInZone(guide.bl);
-  const brHit = pickBestInZone(guide.br);
+  let tlHit = pickBestInZone(solidHits, guide.tl);
+  let trHit = pickBestInZone(solidHits, guide.tr);
+  let blHit = pickBestInZone(solidHits, guide.bl);
+  let brHit = pickBestInZone(solidHits, guide.br);
+
+  // Fallback: if solid-square markers did not match all 4 boxes, also check nested-square
+  // fiducials so both newer solid-square and older nested-square sheets lock in live mode.
+  if (!(tlHit && trHit && blHit && brHit)) {
+    const nestedHits: CandidateHit[] = [];
+    const rowStep = width > 700 ? 2 : 1;
+    for (let y = 4; y < height - 4; y += rowStep) {
+      const rowOffset = y * width;
+      const runs: Array<{ val: number; len: number; endX: number }> = [];
+      let curVal = binary[rowOffset];
+      let curLen = 1;
+      for (let x = 1; x < width; x++) {
+        const val = binary[rowOffset + x];
+        if (val === curVal) curLen++;
+        else {
+          runs.push({ val: curVal, len: curLen, endX: x - 1 });
+          curVal = val;
+          curLen = 1;
+        }
+      }
+      runs.push({ val: curVal, len: curLen, endX: width - 1 });
+      for (let i = 0; i <= runs.length - 5; i++) {
+        if (
+          runs[i].val !== 1 ||
+          runs[i + 1].val !== 0 ||
+          runs[i + 2].val !== 1 ||
+          runs[i + 3].val !== 0 ||
+          runs[i + 4].val !== 1
+        ) {
+          continue;
+        }
+        const d1 = runs[i].len;
+        const w1 = runs[i + 1].len;
+        const d2 = runs[i + 2].len;
+        const w2 = runs[i + 3].len;
+        const d3 = runs[i + 4].len;
+        const hScore = checkFinderPatternRuns(d1, w1, d2, w2, d3, minSize, maxSize);
+        if (hScore <= 0) continue;
+        const spanH = d1 + w1 + d2 + w2 + d3;
+        const startX = runs[i].endX - d1 + 1;
+        const cx = startX + spanH * 0.5;
+        const vCheck = verifyCrossRay(binary, width, height, cx, y, 0, 1, spanH * 0.5, minSize, maxSize);
+        if (!vCheck.ok) continue;
+        const refinedY = y + vCheck.centerOffset;
+        const spanRatio = Math.max(spanH, vCheck.span) / Math.max(1, Math.min(spanH, vCheck.span));
+        if (spanRatio > 1.75) continue;
+        nestedHits.push({
+          x: cx,
+          y: refinedY,
+          size: (spanH + vCheck.span) * 0.5,
+          score: hScore * 0.5 + vCheck.score * 0.5,
+        });
+      }
+    }
+    if (nestedHits.length >= 4) {
+      const clusteredNested = clusterHits(nestedHits);
+      const nTl = pickBestInZone(clusteredNested, guide.tl);
+      const nTr = pickBestInZone(clusteredNested, guide.tr);
+      const nBl = pickBestInZone(clusteredNested, guide.bl);
+      const nBr = pickBestInZone(clusteredNested, guide.br);
+      const solidCount = [tlHit, trHit, blHit, brHit].filter(Boolean).length;
+      const nestedCount = [nTl, nTr, nBl, nBr].filter(Boolean).length;
+      if (nestedCount > solidCount) {
+        tlHit = nTl;
+        trHit = nTr;
+        blHit = nBl;
+        brHit = nBr;
+      }
+    }
+  }
 
   const cornerMatched: CornerMatchedState = {
     tl: Boolean(tlHit),

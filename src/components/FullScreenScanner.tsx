@@ -387,14 +387,21 @@ export function FullScreenScanner({
 
     const canvas = workCanvasRef.current ?? document.createElement('canvas');
     workCanvasRef.current = canvas;
-    canvas.width = sw;
-    canvas.height = sh;
+    if (canvas.width !== sw || canvas.height !== sh) {
+      canvas.width = sw;
+      canvas.height = sh;
+    }
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
 
     ctx.drawImage(video, 0, 0, sw, sh);
     const frameData = ctx.getImageData(0, 0, sw, sh);
     const detection = detectFiducialCorners(frameData);
+    if (!detection.autoDetected || detection.confidence < 0.7) {
+      setSavedToast('Could not find all 4 corner squares — hold steady in good light');
+      window.setTimeout(() => setSavedToast(null), 2400);
+      return;
+    }
     gradeFrame(frameData, detection.corners, true);
   };
 
@@ -433,8 +440,10 @@ export function FullScreenScanner({
 
       const gradeCanvas = gradeCanvasRef.current ?? document.createElement('canvas');
       gradeCanvasRef.current = gradeCanvas;
-      gradeCanvas.width = gw;
-      gradeCanvas.height = gh;
+      if (gradeCanvas.width !== gw || gradeCanvas.height !== gh) {
+        gradeCanvas.width = gw;
+        gradeCanvas.height = gh;
+      }
       const gCtx = gradeCanvas.getContext('2d', { willReadFrequently: true });
       if (!gCtx) return;
       gCtx.drawImage(video, 0, 0, gw, gh);
@@ -447,8 +456,10 @@ export function FullScreenScanner({
 
       const workCanvas = workCanvasRef.current ?? document.createElement('canvas');
       workCanvasRef.current = workCanvas;
-      workCanvas.width = dw;
-      workCanvas.height = dh;
+      if (workCanvas.width !== dw || workCanvas.height !== dh) {
+        workCanvas.width = dw;
+        workCanvas.height = dh;
+      }
       const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
       if (!wCtx) return;
 
@@ -566,6 +577,9 @@ export function FullScreenScanner({
       );
       if (sample) {
         consensusBufferRef.current.push(sample);
+        if (consensusBufferRef.current.length > 4) {
+          consensusBufferRef.current.shift();
+        }
         if (readyToGrade && consensusBufferRef.current.length >= 2) {
           const analysis = gradeFromConsensusSamples(
             consensusBufferRef.current,
@@ -583,7 +597,7 @@ export function FullScreenScanner({
 
     rafId = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(rafId);
-  }, [activeResult, answerKey, applyAnalysisResult, cameraReady, includeOptionE, questionCount]);
+  }, [activeResult, answerKey, applyAnalysisResult, cameraReady, includeOptionE, questionCount, sections]);
 
   const resetToScanLoop = () => {
     lastQuadRef.current = null;
