@@ -13,8 +13,8 @@ export const SHEET_WIDTH = 1000;
 export const SHEET_HEIGHT = 1500;
 
 export function getSheetHeight(questionCount: QuestionCount): number {
-  if (questionCount === 20) return 1340;
-  if (questionCount === 25) return 1360;
+  if (questionCount === 20) return 880;
+  if (questionCount === 25) return 960;
   if (questionCount === 60) return 1480;
   return 1360;
 }
@@ -168,14 +168,14 @@ export function getSheetLayout(
   if (questionCount === 20 || questionCount === 25) {
     const sheetHeight = getSheetHeight(questionCount);
 
-    // Left column (x=130..335): proportional 5-digit Student KeyPop ID + readable Directions box
+    // Left column (x=130..335): compressed 5-digit Student KeyPop ID + compact Directions box
     const idColXs = [170, 204, 238, 272, 306] as const;
-    const idBubbleRadius = 14;
-    const idStepY = 54;
-    const idGrid = buildIdGrid(idColXs, 332, idStepY, idBubbleRadius);
+    const idBubbleRadius = 12.5;
+    const idStepY = 36;
+    const idGrid = buildIdGrid(idColXs, 294, idStepY, idBubbleRadius);
 
-    // Right area (x=368..858): 2 narrower non-overlapping question columns
-    const colXs = [368, 622] as const;
+    // Right area (x=374..864): 2 compressed, non-overlapping question columns
+    const colXs = [374, 628] as const;
     const colWidth = 236;
     const midSplit = questionCount === 20 ? 10 : 13;
 
@@ -202,8 +202,8 @@ export function getSheetLayout(
     const getSecForQ = (q: number): TestSection | undefined =>
       sections?.find((s) => q >= s.startQuestion && q <= s.endQuestion);
 
-    // Count mid-column section header gaps (each adds 54px before that row)
-    const MID_SEC_GAP = 54;
+    // Count mid-column section header gaps (each adds 46px before that row)
+    const MID_SEC_GAP = 46;
     const countMidGaps = (qs: number[]): number => {
       let gaps = 0;
       for (let i = 1; i < qs.length; i++) {
@@ -214,20 +214,26 @@ export function getSheetLayout(
       return gaps;
     };
 
-    const firstRowY = 324;
+    const firstRowY = 296;
     const maxBottomY = sheetHeight - 108;
     const availH = maxBottomY - firstRowY;
 
     const maxUnits = Math.max(
       ...colQuestionLists.map((qs) => {
         const gaps = countMidGaps(qs);
-        return Math.max(1, qs.length - 1) + (gaps * MID_SEC_GAP) / 44;
+        return Math.max(1, qs.length - 1) + (gaps * MID_SEC_GAP) / 42;
       }),
     );
 
     const rowStepY = Math.max(
       34,
-      Math.min(questionCount === 20 ? 84 : 68, Math.floor((availH - Math.max(...colQuestionLists.map(countMidGaps)) * MID_SEC_GAP) / Math.max(1, Math.max(...colQuestionLists.map((q) => q.length)) - 1))),
+      Math.min(
+        questionCount === 20 ? 44 : 42,
+        Math.floor(
+          (availH - Math.max(...colQuestionLists.map(countMidGaps)) * MID_SEC_GAP) /
+            Math.max(1, Math.max(...colQuestionLists.map((q) => q.length)) - 1),
+        ),
+      ),
     );
     void maxUnits;
 
@@ -237,12 +243,12 @@ export function getSheetLayout(
     );
     const bubbleRadius = Math.max(
       12.5,
-      Math.min(maxOptInSheet >= 6 ? 15.5 : 18.5, Math.floor(rowStepY * 0.37)),
+      Math.min(maxOptInSheet >= 6 ? 14 : 15.5, Math.floor(rowStepY * 0.36)),
     );
 
     const makeColBubbleXs = (colX: number, nOpts: number): number[] => {
       const firstBx = colX + 48;
-      const stepX = nOpts >= 6 ? 35 : nOpts === 5 ? 40 : nOpts === 2 ? 48 : 44;
+      const stepX = nOpts >= 6 ? 34 : nOpts === 5 ? 38 : nOpts === 2 ? 46 : 42;
       return Array.from({ length: nOpts }, (_, i) => firstBx + i * stepX);
     };
 
@@ -260,12 +266,12 @@ export function getSheetLayout(
 
       columns.push({
         x: colX,
-        y: 250,
+        y: 238,
         width: colWidth,
-        height: availH + 40,
-        headerY: 274,
+        height: availH + 34,
+        headerY: 262,
         sectionTitle: firstSec?.title,
-        sectionTitleY: 250,
+        sectionTitleY: 238,
         options: firstOpts,
         firstRowIndex: runningIdx,
         rowCount: qs.length,
@@ -288,16 +294,16 @@ export function getSheetLayout(
           rowInCol === 0
             ? {
                 title: firstSec?.title,
-                titleY: 250,
-                headerY: 274,
+                titleY: 238,
+                headerY: 262,
                 options: firstOpts,
                 bubbleXs: firstBubbleXs,
               }
             : isMidNewSection
               ? {
                   title: curSec?.title,
-                  titleY: curY - 46,
-                  headerY: curY - 24,
+                  titleY: curY - 40,
+                  headerY: curY - 20,
                   options: qOpts,
                   bubbleXs,
                 }
@@ -341,12 +347,12 @@ export function getSheetLayout(
       idColXs,
       idGrid,
       idBubbleRadius,
-      idTitleY: 250,
-      idBoxY: 262,
-      idBoxHeight: 42,
+      idTitleY: 232,
+      idBoxY: 242,
+      idBoxHeight: 32,
       idCenterX: 238,
       idLabelX: 136,
-      idLabelFontSize: 15,
+      idLabelFontSize: 14,
     };
   }
 

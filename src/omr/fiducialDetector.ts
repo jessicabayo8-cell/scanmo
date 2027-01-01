@@ -336,7 +336,9 @@ function isValidQuad(quad: CornerQuad, imgW: number, imgH: number): { valid: boo
   }
 
   const area = 0.5 * (Math.abs(c1) + Math.abs(c3));
-  const aspectPenalty = 1 / (1 + Math.abs(aspect - 1.487));
+  // Neutral penalty across compact 20Q/25Q (~0.86-1.02) and tall 50Q/60Q (~1.42-1.55) sheets
+  const inRange = aspect >= 0.80 && aspect <= 1.62;
+  const aspectPenalty = inRange ? 1 : 1 / (1 + Math.min(Math.abs(aspect - 0.80), Math.abs(aspect - 1.62)));
   return { valid: true, areaScore: area * aspectPenalty };
 }
 
