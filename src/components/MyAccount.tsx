@@ -514,6 +514,9 @@ export function MyAccount({
   const [showLicensesList, setShowLicensesList] = useState(false);
   const [showEcrSection, setShowEcrSection] = useState(true);
   const [showAssignAccountsSection, setShowAssignAccountsSection] = useState(true);
+  const [mobileSection, setMobileSection] = useState<
+    'profile' | 'referrals' | 'license' | 'ecr' | 'backup' | 'admin'
+  >('profile');
   const [confirmDeleteAcct, setConfirmDeleteAcct] = useState<PublicUser | null>(null);
   const [deletingAcct, setDeletingAcct] = useState(false);
   const [deletedAcctMsg, setDeletedAcctMsg] = useState<string | null>(null);
@@ -1193,7 +1196,7 @@ export function MyAccount({
   };
 
   return (
-    <section>
+    <section className="kp-account-page" data-mobile-section={mobileSection}>
       <div className="section-header">
         <div>
           <h1 className="section-title">My Account</h1>
@@ -1206,6 +1209,35 @@ export function MyAccount({
           <span>Logout</span>
         </button>
       </div>
+
+      {/* Mobile-only Horizontal Section Tabs (zero conflict with bottom nav bar) */}
+      <nav className="kp-account-mobile-tabs" aria-label="Account sections">
+        {(
+          [
+            { id: 'profile', label: 'Profile', icon: User },
+            { id: 'referrals', label: 'Referrals', icon: Gift },
+            { id: 'license', label: 'License', icon: KeyRound },
+            { id: 'ecr', label: 'eCR', icon: FileSpreadsheet },
+            { id: 'backup', label: 'Backup', icon: HardDrive },
+            ...(isAdmin ? [{ id: 'admin' as const, label: isDeveloper ? 'Admin / DB' : 'Admin', icon: Shield }] : []),
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = mobileSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={`kp-account-tab-pill ${active ? 'active' : ''}`}
+              aria-current={active ? 'page' : undefined}
+              onClick={() => setMobileSection(tab.id)}
+            >
+              <Icon size={14} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {licenseExpired && (
         <div
@@ -1263,7 +1295,7 @@ export function MyAccount({
       )}
 
       <div className="account-two-col">
-        <div className="card">
+        <div className="card kp-acct-card" data-acct-section="profile">
           <h2 className="card-title">
             <span>User Information</span>
             <span className="badge badge-blue">
@@ -1336,36 +1368,40 @@ export function MyAccount({
           const myCode = getUserReferralCode(currentUser);
           const myLink = getUserReferralLink(currentUser);
           return (
-            <div className="card" style={{ borderColor: '#bbf7d0', background: 'linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%)' }}>
+            <div
+              className="card kp-acct-card"
+              data-acct-section="referrals"
+              style={{ borderColor: 'var(--accent-border)', background: 'var(--bg-card)' }}
+            >
               <h2 className="card-title">
-                <span style={{ color: '#14532d' }}>
-                  <Gift size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                <span style={{ color: 'var(--text-primary)' }}>
+                  <Gift size={16} style={{ verticalAlign: 'middle', marginRight: 6, color: 'var(--accent)' }} />
                   My Referral Link &amp; Rewards
                 </span>
                 <span className="badge badge-blue">{myReferrals.length} Referred</span>
               </h2>
-              <p style={{ margin: '0 0 0.75rem', fontSize: '0.86rem', color: '#166534' }}>
+              <p style={{ margin: '0 0 0.75rem', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
                 Share your personal KeyPop link with co-teachers. When they register using your link, your full name and referral count are automatically recorded for the Admin!
               </p>
 
               <div
                 style={{
-                  background: '#ffffff',
-                  border: '1px solid #cbd5e1',
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border)',
                   borderRadius: 10,
                   padding: '0.65rem 0.75rem',
                   marginBottom: '0.65rem',
                 }}
               >
-                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569', marginBottom: '0.25rem' }}>
-                  Your Referral Code: <strong style={{ color: '#14532d' }}>{myCode}</strong>
+                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>
+                  Your Referral Code: <strong style={{ color: 'var(--accent)' }}>{myCode}</strong>
                 </div>
                 <input
                   type="text"
                   readOnly
                   value={myLink}
                   className="input"
-                  style={{ fontSize: '0.8rem', background: '#f8fafc' }}
+                  style={{ fontSize: '0.8rem' }}
                   onFocus={(e) => e.currentTarget.select()}
                 />
               </div>
@@ -1441,7 +1477,7 @@ export function MyAccount({
         })()}
 
         {/* ── Redeem License Code Card (ZipGrade-style) ── */}
-        <div className="card">
+        <div className="card kp-acct-card" data-acct-section="license">
           <h2 className="card-title">
             <span>
               <KeyRound size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
@@ -1523,10 +1559,10 @@ export function MyAccount({
         </div>
 
         {/* ── eCR Google Sheet Link Card ── */}
-        <div className="card">
+        <div className="card kp-acct-card" data-acct-section="ecr">
           <h2 className="card-title" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
             <span>
-              <FileSpreadsheet size={16} style={{ verticalAlign: 'middle', marginRight: 6, color: '#15803d' }} />
+              <FileSpreadsheet size={16} style={{ verticalAlign: 'middle', marginRight: 6, color: 'var(--accent)' }} />
               eCR Web App URL (Apps Script)
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -1810,7 +1846,7 @@ export function MyAccount({
       </div>
 
       {/* ── Device Local Storage & Backup Card ── */}
-      <div className="card" style={{ marginTop: '1rem' }}>
+      <div className="card kp-acct-card" data-acct-section="backup" style={{ marginTop: '1rem' }}>
         <div
           style={{
             display: 'flex',
@@ -2017,7 +2053,7 @@ export function MyAccount({
 
       {/* ── Admin Only: Announcements, License Code Generator & Teacher Assignment ── */}
       {isAdmin && (
-        <div className="account-admin-stack" style={{ marginTop: '1.25rem' }}>
+        <div className="account-admin-stack kp-acct-card" data-acct-section="admin" style={{ marginTop: '1.25rem' }}>
           {isDeveloper && (
             <>
               {/* Developer Admin Usage Stats Card */}

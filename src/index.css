@@ -7722,6 +7722,76 @@ html.kp-light-mode .kp-action-cancel {
   }
 }
 
+/* ── Mobile My Account Horizontal Pill Tabs (zero bottom-nav conflict) ── */
+.kp-account-mobile-tabs {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .kp-account-mobile-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 0.55rem 0.25rem;
+    margin: -0.15rem 0 0.9rem;
+    position: sticky;
+    top: 56px;
+    z-index: 25;
+    background: var(--bg-app);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .kp-account-mobile-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kp-account-tab-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+    padding: 0.48rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .kp-account-tab-pill.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(229, 9, 20, 0.28);
+  }
+
+  /* Show only the selected section on mobile to avoid endless scrolling */
+  .kp-account-page .account-two-col {
+    display: block;
+  }
+
+  .kp-account-page .kp-acct-card {
+    display: none !important;
+  }
+
+  .kp-account-page[data-mobile-section="profile"] [data-acct-section="profile"],
+  .kp-account-page[data-mobile-section="referrals"] [data-acct-section="referrals"],
+  .kp-account-page[data-mobile-section="license"] [data-acct-section="license"],
+  .kp-account-page[data-mobile-section="ecr"] [data-acct-section="ecr"],
+  .kp-account-page[data-mobile-section="backup"] [data-acct-section="backup"],
+  .kp-account-page[data-mobile-section="admin"] [data-acct-section="admin"] {
+    display: block !important;
+    margin-top: 0 !important;
+  }
+}
+
 html.kp-light-mode .kp-toggle-row {
   background: transparent !important;
   box-shadow: none !important;
